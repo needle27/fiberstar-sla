@@ -1,0 +1,402 @@
+import type { Incident, IncidentKind, OpenTimeSource } from "./types";
+import { DEFAULT_SLA_HOURS } from "./sla";
+
+// Port dari TicketParser.swift (versi desktop macOS).
+
+const whatsappPrefix = /^\[\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}[,\s]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\]\s*[^:\n]{1,40}:\s*/;
+const blockStart = /^\[(?:INCIDENT\b|TSHOOT\b|TROUBLESHOOT\b|GANGGUAN\b|TICKET\b)/i;
+const incTicket = /\bINC\d{6,}(?:-\d+)?\b/i;
+const tTicket = /\bT\d{4,}-\d{6}-\d{2}\b/i;
+const crtRe = /\bCRT\d{6,}\b/i;
+const incTimestamp = /^INC(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/i;
+const tTicketDate = /^T\d{4,}-(\d{2})(\d{2})(\d{2})-\d{2}/i;
+const isoDateTime = /(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})[T\s]+(\d{1,2})[:.](\d{2})(?::(\d{2}))?/;
+const dmyDateTime = /(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s+(\d{1,2})[:.](\d{2})(?::(\d{2}))?/;
+const dmyDateOnly = /^(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s*[;:]?$/;
+const isoDateOnly = /^(20\d{2})[/\-](\d{1,2})[/\-](\d{1,2})\s*[;:]?$/;
+const timelineEntry =
+  /^(?:[•*\-–]\s*)?(\d{1,2})[:.](\d{2})(?::(\d{2}))?(?!\d)(?=\s|$|:|-)(?:\s*(?:WIB|WITA|WIT))?\s*(?:[:\-–]\s*)?(.+)?$/i;
+const mention = /(?:^|\s)@~?([A-Za-z0-9][A-Za-z0-9 '._\-]{1,35}?)(?=\s+@|$|,|;|\n)/g;
+const fishboneSite =
+  /\bOLT\s+(?:(?:\d+\s*(?:(?:&|,|\/|\bDAN\b)\s*\d+\s*)*))?([A-Z][A-Z0-9\-_ ]{1,30}?)(?=\s+(?:PON|PORT|DOWN|UP|FLAP|LOS|INTERMITTENT|DEGRADASI)\b|$)/i;
+const headerSuffix = /\s*\(\(([^)]+)\)\)\s*$/;
+
+type Ymd = { year: number; month: number; day: number };
+
+const trim = (s: string) => s.trim();
+const firstNonEmpty = (c: (string | null | undefined)[]) => {
+  for (const x of c) {
+    const t = x?.trim();
+    if (t) return t;
+  }
+  return undefined;
+};
+const between = (n: number, a: number, b: number) => n >= a && n <= b;
+
+function makeJakartaDate(y: number, mo: number, d: number, h: number, mi: number, s: number): number | null {
+  if (!between(mo, 1, 12) || !between(d, 1, 31) || !between(h, 0, 23) || !between(mi, 0, 59) || !between(s, 0, 59))
+    return null;
+  return Date.UTC(y, mo - 1, d, h - 7, mi, s);
+}
+
+function jakartaParts(ts: number): Ymd {
+  const d = new Date(ts + 7 * 3600_000);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+
+export function normalize(raw: string) {
+  return raw
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/\u00A0/g, " ")
+    .replace(/\u200B/g, "")
+    .replace(/\uFEFF/g, "");
+}
+
+const stripWA = (line: string) => line.replace(whatsappPrefix, "");
+const extractFirstTicket = (t: string) => t.match(incTicket)?.[0] ?? t.match(tTicket)?.[0] ?? null;
+
+function splitIntoBlocks(text: string): string[] {
+  const lines = text.split("\n");
+  const heads: number[] = [];
+  lines.forEach((l, i) => {
+    if (blockStart.test(stripWA(l.trim()))) heads.push(i);
+  });
+
+  if (heads.length >= 2) {
+    return heads
+      .map((s, k) => lines.slice(s, k + 1 < heads.length ? heads[k + 1] : lines.length).join("\n").trim())
+      .filter(Boolean);
+  }
+  if (heads.length === 1) {
+    const s = lines.slice(heads[0]).join("\n").trim();
+    return s ? [s] : [];
+  }
+  const nonEmpty = lines.map(trim).filter(Boolean);
+  if (nonEmpty.length >= 2 && nonEmpty.every((l) => !l.includes(":") && extractFirstTicket(l) && l.length <= 80))
+    return nonEmpty;
+  return [text];
+}
+
+function mapKey(key: string): string | null {
+  switch (key) {
+    case "open date/time": case "open date / time": case "open date": case "open time":
+    case "start time": case "down time": case "waktu open": case "tanggal open": case "open":
+      return "open_datetime";
+    case "device": case "ne": case "perangkat": return "device";
+    case "olt": return "olt";
+    case "port / pon": case "port/pon": case "pon": case "port": case "interface": return "port_pon";
+    case "description": case "deskripsi": case "keterangan": case "issue": case "problem": return "description";
+    case "impact": case "dampak": return "impact";
+    case "ticket": case "tiket": case "no ticket": case "no tiket": case "ticket id": case "inc": return "ticket";
+    case "status": return "status";
+    case "nama": case "customer": case "site": case "pelanggan": return "nama";
+    case "alamat": case "address": return "alamat";
+    case "crt": case "cid": case "circuit id": return "crt";
+    case "telp": case "telepon": case "phone": case "no telp": case "kontak": case "contact": return "telp";
+    case "pic": case "handler": case "engineer": return "pic";
+    case "tim": case "team": case "teknisi": return "tim";
+    case "area": case "lokasi": case "location": case "region": case "wilayah": return "area";
+    case "sla": return "sla";
+    default: return null;
+  }
+}
+
+function parseKeyValue(line: string): [string, string] | null {
+  const ci = line.indexOf(":");
+  if (ci < 0) return null;
+  const key = line.slice(0, ci).trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+  const canon = mapKey(key);
+  if (!canon) return null;
+  return [canon, line.slice(ci + 1).trim()];
+}
+
+function parseDateOnlyLine(line: string): Ymd | null {
+  let m = line.match(dmyDateOnly);
+  if (m && between(+m[1], 1, 31) && between(+m[2], 1, 12)) return { year: +m[3], month: +m[2], day: +m[1] };
+  m = line.match(isoDateOnly);
+  if (m && between(+m[3], 1, 31) && between(+m[2], 1, 12)) return { year: +m[1], month: +m[2], day: +m[3] };
+  return null;
+}
+
+function parseTimeline(line: string): [number, number, number, string] | null {
+  const m = line.match(timelineEntry);
+  if (!m) return null;
+  const hh = +m[1], mm = +m[2], ss = m[3] ? +m[3] : 0;
+  if (!between(hh, 0, 23) || !between(mm, 0, 59) || !between(ss, 0, 59)) return null;
+  return [hh, mm, ss, (m[4] ?? "").trim()];
+}
+
+function dateFromTicket(text: string): Ymd | null {
+  const t = text.match(tTicket)?.[0];
+  if (!t) return null;
+  const m = t.match(tTicketDate);
+  if (m && between(+m[1], 1, 31) && between(+m[2], 1, 12)) return { year: 2000 + +m[3], month: +m[2], day: +m[1] };
+  return null;
+}
+
+function dateFromInc(ticket: string): number | null {
+  const m = ticket.match(incTimestamp);
+  if (!m) return null;
+  const [dd, mo, yy, hh, mi, ss] = m.slice(1).map(Number);
+  return makeJakartaDate(2000 + yy, mo, dd, hh, mi, ss);
+}
+
+function parseExplicit(raw: string): number | null {
+  let m = raw.match(isoDateTime);
+  if (m) return makeJakartaDate(+m[1], +m[2], +m[3], +m[4], +m[5], m[6] ? +m[6] : 0);
+  m = raw.match(dmyDateTime);
+  if (m) return makeJakartaDate(+m[3], +m[2], +m[1], +m[4], +m[5], m[6] ? +m[6] : 0);
+  return null;
+}
+
+function parseTickets(field: string, tshoot: string | null, block: string): [string, string] {
+  const c: string[] = [];
+  if (field) c.push(...field.split("/").map(trim).filter((x) => x && x !== "-" && x !== "–"));
+  if (tshoot && !c.some((x) => x.toLowerCase() === tshoot.toLowerCase())) c.unshift(tshoot);
+  if (!c.length) {
+    const inc = block.match(incTicket)?.[0];
+    if (inc) c.push(inc);
+    const t = block.match(tTicket)?.[0];
+    if (t && !c.some((x) => x.toLowerCase() === t.toLowerCase())) c.push(t);
+  }
+  return [c[0] ?? "-", c.length > 1 ? c.slice(1).join(" / ") : ""];
+}
+
+function buildPortPon(base: string | undefined, extra: string[]): string {
+  const b = (base ?? "").trim();
+  if (!extra.length) return b || "-";
+  const grouped: string[] = [];
+  for (let i = 0; i < extra.length; ) {
+    const line = extra[i];
+    if (line.startsWith(">")) {
+      const dev = line.slice(1).trim();
+      if (i + 1 < extra.length && !extra[i + 1].startsWith(">")) {
+        grouped.push(`${dev} (${extra[i + 1]})`);
+        i += 2;
+      } else {
+        grouped.push(dev);
+        i++;
+      }
+    } else {
+      grouped.push(line);
+      i++;
+    }
+  }
+  const joined = grouped.join(" • ");
+  return !b || b === "-" || b === "–" ? joined : `${b} • ${joined}`;
+}
+
+function pickBestMention(ms: string[]): string | undefined {
+  if (!ms.length) return undefined;
+  for (let i = ms.length - 1; i >= 0; i--) {
+    const l = ms[i].toLowerCase();
+    if (l.startsWith("fs ") || l.includes("dispatcher") || l.includes("fop")) return ms[i];
+  }
+  return ms[ms.length - 1];
+}
+
+function contactName(contact: string): string | undefined {
+  if (!contact) return undefined;
+  const tokens = contact.split(/\s+/).filter(Boolean);
+  let k = 0;
+  while (k < tokens.length && /^[\d+\-()]+$/.test(tokens[k])) k++;
+  return tokens.slice(k).join(" ").trim() || undefined;
+}
+
+function parseBlock(block: string, now: number): Incident | null {
+  const lines = block.split("\n").map(stripWA);
+  const first = lines.find((l) => l.trim());
+  if (!first) return null;
+  const headerLine = first.trim();
+  const upper = headerLine.toUpperCase();
+
+  let kind: IncidentKind;
+  if (upper.includes("[TSHOOT") || upper.includes("[TROUBLESHOOT")) kind = "TSHOOT";
+  else if (upper.includes("FISHBONE")) kind = "FISHBONE";
+  else if (upper.startsWith("[INCIDENT")) kind = "INCIDENT";
+  else kind = "TIKET";
+
+  let headerTag: string | undefined;
+  let headerTitle = "";
+  const be = headerLine.indexOf("]");
+  if (be >= 0) {
+    let cleaned = headerLine.slice(be + 1).trim();
+    if (/^[-–:]/.test(cleaned)) cleaned = cleaned.slice(1).trim();
+    const tm = cleaned.match(headerSuffix);
+    if (tm) {
+      headerTag = tm[1].toUpperCase();
+      cleaned = cleaned.replace(headerSuffix, "").trim();
+    }
+    headerTitle = cleaned;
+  }
+
+  const fields: Record<string, string> = {};
+  const portExtra: string[] = [];
+  const complaints: string[] = [];
+  const actionItems: string[] = [];
+  let section: "header" | "complaints" | "diagnostics" | "actions" = "header";
+  let lastKey: string | null = null;
+  let tshootArea: string | null = null;
+  let tshootTicket: string | null = null;
+  let portStatus: string | null = null;
+  let logDate: Ymd | null = null;
+  let earliest: number | null = null;
+  const mentions: string[] = [];
+  let seenKV = false;
+
+  lines.forEach((raw, idx) => {
+    const t = raw.trim();
+    if (!t) return;
+
+    for (const m of t.matchAll(mention)) {
+      const v = m[1].trim();
+      if (v) mentions.push(v);
+    }
+
+    const heading = t.replace(/\*/g, "").trim().toLowerCase();
+    if (heading.startsWith("list user complaint") || heading.startsWith("list complaint") || heading.startsWith("user complaint")) {
+      section = "complaints"; lastKey = null; return;
+    }
+    if (
+      heading.startsWith("action item") || heading.startsWith("action plan") || heading.startsWith("progress") ||
+      heading === "update" || heading === "update :" || heading === "update:"
+    ) {
+      section = "actions"; lastKey = null; return;
+    }
+    const low = t.toLowerCase();
+    if (low.startsWith("interface") && low.includes("description")) { section = "diagnostics"; lastKey = null; return; }
+    if (low.startsWith("port") && low.includes("operate")) { section = "diagnostics"; lastKey = null; return; }
+
+    if (section !== "complaints") {
+      const dmy = parseDateOnlyLine(t);
+      if (dmy) { section = "actions"; lastKey = null; logDate = dmy; return; }
+    }
+
+    switch (section) {
+      case "header": {
+        const kv = parseKeyValue(t);
+        if (kv) {
+          seenKV = true;
+          lastKey = kv[0];
+          if (kv[1]) fields[kv[0]] = kv[1];
+          else if (fields[kv[0]] === undefined) fields[kv[0]] = "";
+          return;
+        }
+        if (lastKey === "port_pon") { portExtra.push(t); return; }
+        if (kind === "TSHOOT" && idx > 0 && !seenKV) {
+          if (low.startsWith("dear ") || low.startsWith("mohon ")) return;
+          const tk = extractFirstTicket(t);
+          if (tk) { if (!tshootTicket) tshootTicket = tk; }
+          else if (!tshootArea && t.length <= 40 && !t.includes(":")) tshootArea = t;
+        }
+        return;
+      }
+      case "complaints": {
+        const c = t.split("\t").map(trim).filter(Boolean).join(" • ");
+        if (c) complaints.push(c);
+        return;
+      }
+      case "diagnostics": {
+        if (low.includes("down(") || (low.includes("enable") && low.includes(" down"))) portStatus = "DOWN";
+        else if (low.includes("up(") && portStatus === null) portStatus = "UP";
+        return;
+      }
+      case "actions": {
+        const te = parseTimeline(t);
+        if (te) {
+          const [hh, mm, ss, msg] = te;
+          const disp = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+          actionItems.push(msg ? `${disp} — ${msg}` : disp);
+          const dp = logDate ?? dateFromTicket(tshootTicket ?? fields["ticket"] ?? block) ?? jakartaParts(now);
+          const built = makeJakartaDate(dp.year, dp.month, dp.day, hh, mm, ss);
+          if (built !== null && (earliest === null || built < earliest)) earliest = built;
+        } else if (!/^[-=]+$/.test(t)) {
+          actionItems.push(t);
+        }
+        return;
+      }
+    }
+  });
+
+  const [primary, secondary] = parseTickets(fields["ticket"] ?? "", tshootTicket, block);
+  const title =
+    firstNonEmpty([fields["description"], fields["nama"], headerTitle, primary !== "-" ? primary : null, headerLine]) ??
+    "Incident Tanpa Judul";
+  const device = firstNonEmpty([fields["device"], fields["olt"]]) ?? "-";
+  const portPon = buildPortPon(fields["port_pon"], portExtra);
+  const crt = firstNonEmpty([fields["crt"], block.match(crtRe)?.[0]]) ?? "";
+
+  const siteFromTitle = (() => {
+    const m = title.match(fishboneSite);
+    return m?.[1]?.trim() || undefined;
+  })();
+  const siteFromDevice = device === "-" ? undefined : device.split("-").filter(Boolean).pop();
+  const location = firstNonEmpty([fields["area"], tshootArea, siteFromTitle, siteFromDevice]) ?? "-";
+
+  let impact: number;
+  const im = fields["impact"]?.match(/(\d+)/);
+  if (im) impact = parseInt(im[1], 10);
+  else if (complaints.length) impact = complaints.length;
+  else impact = kind === "TSHOOT" ? 1 : 0;
+
+  const contact = fields["telp"] ?? "";
+  const pic = firstNonEmpty([fields["pic"], pickBestMention(mentions), contactName(contact)]) ?? "-";
+  const tim = firstNonEmpty([fields["tim"]]) ?? "-";
+
+  let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
+  if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";
+  const isResolved = ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "UP", "DONE"].includes(status) || headerTag === "CLOSED";
+
+  let openedAt: number;
+  let src: OpenTimeSource;
+  const explicit = fields["open_datetime"] ? parseExplicit(fields["open_datetime"]) : null;
+  const fromInc = dateFromInc(primary);
+  if (explicit !== null) { openedAt = explicit; src = "Open Date/Time"; }
+  else if (earliest !== null) { openedAt = earliest; src = "Log Awal"; }
+  else if (fromInc !== null) { openedAt = fromInc; src = "ID Tiket"; }
+  else { openedAt = now; src = "Waktu Paste"; }
+
+  const slaM = fields["sla"]?.match(/(\d+)/);
+  const slaN = slaM ? parseFloat(slaM[1]) : NaN;
+  const slaHours = slaN > 0 && slaN <= 168 ? slaN : DEFAULT_SLA_HOURS;
+
+  return {
+    id: crypto.randomUUID(),
+    kind,
+    title,
+    ticket: primary,
+    secondaryTicket: secondary,
+    crt,
+    location,
+    address: fields["alamat"] ?? "",
+    device,
+    portPon,
+    impact,
+    pic,
+    tim,
+    contact,
+    openedAt,
+    openTimeSource: src,
+    slaHours,
+    status,
+    complaints,
+    actionItems,
+    rawText: block,
+    isPaused: false,
+    pausedSeconds: 0,
+    pauseStartedAt: null,
+    isResolved,
+    resolvedAt: isResolved ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function parseAll(raw: string, now = Date.now()): Incident[] {
+  const text = normalize(raw).trim();
+  if (!text) return [];
+  return splitIntoBlocks(text)
+    .map((b) => parseBlock(b, now))
+    .filter((x): x is Incident => x !== null);
+}
