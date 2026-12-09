@@ -6,8 +6,30 @@ import type { Filter, Incident, Sort } from "@/lib/types";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
 import {
-  badge, counts, countdown, fmtWIB, mergeIngest, progress, signedRemaining, tone, visible,
+  SLA_TARGET, badge, counts, countdown, fmtWIB, kpiAll, kpiByTeam, mergeIngest, progress, signedRemaining, tone, visible,
 } from "@/lib/sla";
+import type { Kpi } from "@/lib/sla";
+
+const CACHE_KEY = "fiberstar_sla_cache_v1";
+
+function readCache(): Incident[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as Incident[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(list: Incident[]) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // abaikan jika storage penuh / mode privat
+  }
+}
 
 const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
   { key: "all", label: "Semua" },
@@ -50,7 +72,11 @@ export default function Dashboard() {
       if (r.status === 401) return unauth();
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      if (inflight.current === 0) setItems(j.incidents as Incident[]);
+      if (inflight.current === 0) {
+        const list = j.incidents as Incident[];
+        setItems(list);
+        writeCache(list);
+      }
       setOnline(true);
     } catch (e) {
       setOnline(false);
@@ -61,6 +87,11 @@ export default function Dashboard() {
   }, [loaded, say, unauth]);
 
   useEffect(() => {
+    const cached = readCache();
+    if (cached && cached.length) {
+      setItems(cached);
+      setLoaded(true);
+    }
     pull();
     const t = setInterval(pull, 15000);
     return () => clearInterval(t);
@@ -97,6 +128,7 @@ export default function Dashboard() {
     if (!parsed.length) return say("Format teks tidak terbaca. Pastikan teks tiket valid.", true);
     const { list, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
     setItems(list);
+    writeCache(list);
     if (filter === "resolved" || filter === "paused") setFilter("all");
     call("POST", { incidents: touched });
     if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
@@ -125,7 +157,11 @@ export default function Dashboard() {
     const cur = itemsRef.current.find((i) => i.id === id);
     if (!cur) return;
     const next = { ...fn({ ...cur }, ts), updatedAt: ts };
-    setItems((l) => l.map((i) => (i.id === id ? next : i)));
+    setItems((l) => {
+      const out = l.map((i) => (i.id === id ? next : i));
+      writeCache(out);
+      return out;
+    });
     call("POST", { incidents: [next] });
   }
 
@@ -163,7 +199,11 @@ export default function Dashboard() {
 
   function remove(ids: string[], msg: string) {
     if (!ids.length) return;
-    setItems((l) => l.filter((i) => !ids.includes(i.id)));
+    setItems((l) => {
+      const out = l.filter((i) => !ids.includes(i.id));
+      writeCache(out);
+      return out;
+    });
     call("DELETE", { ids });
     say(msg);
   }
@@ -175,6 +215,8 @@ export default function Dashboard() {
 
   const c = useMemo(() => counts(items, now), [items, now]);
   const list = useMemo(() => visible(items, filter, sort, query, now), [items, filter, sort, query, now]);
+  const kAll = useMemo(() => kpiAll(items, now), [items, now]);
+  const kTeams = useMemo(() => kpiByTeam(items, now), [items, now]);
   const resolvedIds = items.filter((i) => i.isResolved).map((i) => i.id);
 
   return (
@@ -189,6 +231,8 @@ export default function Dashboard() {
           <button className="link" onClick={logout}>Keluar</button>
         </div>
       </header>
+
+      <KpiPanel all={kAll} teams={kTeams} />
 
       <section className="paste">
         <textarea
@@ -262,6 +306,51 @@ export default function Dashboard() {
   );
 }
 
+const fmtPct = (v: number | null) => (v == null ? "–" : `${v.toFixed(v === 100 ? 0 : 1)}%`);
+const kpiTone = (v: number | null) => (v == null ? "na" : v >= SLA_TARGET ? "good" : "bad");
+
+function KpiPanel({ all, teams }: { all: Kpi; teams: (Kpi & { team: string })[] }) {
+  return (
+    <section className="kpi">
+      <div className="kpi-head">
+        <div className="kpi-title">KPI Tiket</div>
+        <div className="kpi-target">Target SLA {SLA_TARGET}% · semua tiket</div>
+      </div>
+      <div className="kpi-main">
+        <div className={`kpi-big k-${kpiTone(all.pct)}`}>
+          <span className="kpi-num">{fmtPct(all.pct)}</span>
+          <span className="kpi-lbl">{all.pct == null ? "Belum ada tiket final" : all.pct >= SLA_TARGET ? "Target tercapai" : `Di bawah target ${SLA_TARGET}%`}</span>
+          <div className="kpi-bar"><i style={{ width: `${all.pct ?? 0}%` }} /><u style={{ left: `${SLA_TARGET}%` }} /></div>
+        </div>
+        <div className="kpi-stats">
+          <div><b>{all.total}</b><span>Total tiket</span></div>
+          <div className="s-good"><b>{all.met}</b><span>Sesuai SLA</span></div>
+          <div className="s-bad"><b>{all.breached}</b><span>Lewat SLA</span></div>
+          <div><b>{all.running}</b><span>Berjalan</span></div>
+          <div><b>{all.paused}</b><span>Hold</span></div>
+        </div>
+      </div>
+      <div className="kpi-title kpi-sub">KPI Tim</div>
+      {teams.length === 0 ? (
+        <div className="kpi-empty">Belum ada data tim.</div>
+      ) : (
+        <div className="team-grid">
+          {teams.map((t) => (
+            <div key={t.team} className="team">
+              <div className="team-top">
+                <span className="team-name" title={t.team}>{t.team}</span>
+                <span className={`team-pct k-${kpiTone(t.pct)}`}>{fmtPct(t.pct)}</span>
+              </div>
+              <div className="kpi-bar sm"><i className={`k-${kpiTone(t.pct)}`} style={{ width: `${t.pct ?? 0}%` }} /><u style={{ left: `${SLA_TARGET}%` }} /></div>
+              <div className="team-sub">{t.total} tiket · {t.met} ok · {t.breached} lewat · {t.running + t.paused} proses</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Card(p: {
   i: Incident; now: number; expanded: boolean;
   onExpand: () => void; onPause: () => void; onResolve: () => void; onDelete: () => void;
@@ -291,6 +380,7 @@ function Card(p: {
         <div><span>Dampak</span><b>{i.impact} user</b></div>
         <div><span>Device</span><b>{i.device}</b></div>
         <div><span>PIC</span><b>{i.pic}</b></div>
+        <div style={{ gridColumn: "1 / -1" }}><span>Tim</span><b>{i.tim}</b></div>
       </div>
 
       <div className="actions">

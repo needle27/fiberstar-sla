@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "FiberStar SLA",
   description: "Pantau countdown SLA tiket gangguan secara real-time.",
 };
-export const viewport: Viewport = { themeColor: "#f5f4ef" };
+export const viewport: Viewport = { themeColor: "#0a0f1a" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

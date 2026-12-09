@@ -170,3 +170,53 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
   }
   return { list, touched, added, updated };
 }
+
+export const SLA_TARGET = 95;
+
+export type Kpi = {
+  total: number;
+  met: number;
+  breached: number;
+  running: number;
+  paused: number;
+  /** Persentase tiket yang memenuhi SLA dari tiket yang sudah final (selesai / sudah lewat SLA). null jika belum ada data. */
+  pct: number | null;
+};
+
+function emptyKpi(): Kpi {
+  return { total: 0, met: 0, breached: 0, running: 0, paused: 0, pct: null };
+}
+
+function addKpi(k: Kpi, i: Incident, now: number) {
+  k.total++;
+  if (i.isResolved) {
+    if (signedRemaining(i, now) >= 0) k.met++;
+    else k.breached++;
+  } else if (isOverdue(i, now)) k.breached++;
+  else if (i.isPaused) k.paused++;
+  else k.running++;
+}
+
+function finishKpi(k: Kpi) {
+  const done = k.met + k.breached;
+  k.pct = done ? (k.met / done) * 100 : null;
+  return k;
+}
+
+export function kpiAll(list: Incident[], now: number): Kpi {
+  const k = emptyKpi();
+  for (const i of list) addKpi(k, i, now);
+  return finishKpi(k);
+}
+
+export function kpiByTeam(list: Incident[], now: number): (Kpi & { team: string })[] {
+  const m = new Map<string, Kpi>();
+  for (const i of list) {
+    const t = i.tim && i.tim !== "-" ? i.tim.trim() : "Tanpa Tim";
+    if (!m.has(t)) m.set(t, emptyKpi());
+    addKpi(m.get(t)!, i, now);
+  }
+  return [...m.entries()]
+    .map(([team, k]) => ({ team, ...finishKpi(k) }))
+    .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.total - a.total);
+}

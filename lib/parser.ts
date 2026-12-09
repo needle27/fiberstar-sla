@@ -20,6 +20,10 @@ const mention = /(?:^|\s)@~?([A-Za-z0-9][A-Za-z0-9 '._\-]{1,35}?)(?=\s+@|$|,|;|\
 const fishboneSite =
   /\bOLT\s+(?:(?:\d+\s*(?:(?:&|,|\/|\bDAN\b)\s*\d+\s*)*))?([A-Z][A-Z0-9\-_ ]{1,30}?)(?=\s+(?:PON|PORT|DOWN|UP|FLAP|LOS|INTERMITTENT|DEGRADASI)\b|$)/i;
 const headerSuffix = /\s*\(\(([^)]+)\)\)\s*$/;
+// Log berformat "09/12/2026 22:50 TT RELEASE"
+const dmyLogLine = /^(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s+(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(?:WIB|WITA|WIT)?\s*[:\-–]?\s*(.*)$/i;
+// Baris tanggal-waktu berdiri sendiri, mis. "2026-12-10 00:41:04" (penanda output CLI)
+const isoStamp = /^20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}[T\s]+\d{1,2}:\d{2}(?::\d{2})?$/;
 
 type Ymd = { year: number; month: number; day: number };
 
@@ -244,6 +248,7 @@ function parseBlock(block: string, now: number): Incident | null {
   let earliest: number | null = null;
   const mentions: string[] = [];
   let seenKV = false;
+  let teamLine = null as string | null;
 
   lines.forEach((raw, idx) => {
     const t = raw.trim();
@@ -253,6 +258,13 @@ function parseBlock(block: string, now: number): Incident | null {
       const v = m[1].trim();
       if (v) mentions.push(v);
     }
+
+    // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" (huruf kapital semua)
+    if (/^TEAM\s+\S/.test(t) && t === t.toUpperCase()) {
+      if (!teamLine) teamLine = t.replace(/^TEAM\s+/, "").trim();
+      return;
+    }
+    if (/^=+.*=+$/.test(t)) return;
 
     const heading = t.replace(/\*/g, "").trim().toLowerCase();
     if (heading.startsWith("list user complaint") || heading.startsWith("list complaint") || heading.startsWith("user complaint")) {
@@ -267,6 +279,23 @@ function parseBlock(block: string, now: number): Incident | null {
     const low = t.toLowerCase();
     if (low.startsWith("interface") && low.includes("description")) { section = "diagnostics"; lastKey = null; return; }
     if (low.startsWith("port") && low.includes("operate")) { section = "diagnostics"; lastKey = null; return; }
+
+    if (isoStamp.test(t)) { section = "diagnostics"; lastKey = null; return; }
+    const logM = t.match(dmyLogLine);
+    if (logM && section !== "complaints") {
+      section = "actions"; lastKey = null;
+      const [d, mo, y, hh, mi] = [+logM[1], +logM[2], +logM[3], +logM[4], +logM[5]];
+      const ss = logM[6] ? +logM[6] : 0;
+      const built = makeJakartaDate(y, mo, d, hh, mi, ss);
+      if (built !== null) {
+        const p2 = (n: number) => String(n).padStart(2, "0");
+        const msg = logM[7].trim();
+        const disp = `${p2(d)}/${p2(mo)} ${p2(hh)}:${p2(mi)}`;
+        actionItems.push(msg ? `${disp} — ${msg}` : disp);
+        if (earliest === null || built < earliest) earliest = built;
+        return;
+      }
+    }
 
     if (section !== "complaints") {
       const dmy = parseDateOnlyLine(t);
@@ -293,8 +322,16 @@ function parseBlock(block: string, now: number): Incident | null {
         return;
       }
       case "complaints": {
-        const c = t.split("\t").map(trim).filter(Boolean).join(" • ");
-        if (c) complaints.push(c);
+        // Hanya baris yang memuat nomor tiket / CRT yang dianggap komplain.
+        if (tTicket.test(t) || crtRe.test(t)) {
+          if (/^\d+\/\d+\/\d+\s+(enable|disable)/i.test(t)) return;
+          const c = t.split("\t").map(trim).filter(Boolean).join(" • ");
+          if (c) complaints.push(c);
+          return;
+        }
+        // Field lain yang nyelip (PON, Telp, ...) disimpan tanpa menimpa yang sudah ada.
+        const kv = parseKeyValue(t);
+        if (kv && kv[0] !== "port_pon" && !fields[kv[0]] && kv[1]) fields[kv[0]] = kv[1];
         return;
       }
       case "diagnostics": {
@@ -340,9 +377,12 @@ function parseBlock(block: string, now: number): Incident | null {
   else if (complaints.length) impact = complaints.length;
   else impact = kind === "TSHOOT" ? 1 : 0;
 
-  const contact = fields["telp"] ?? "";
-  const pic = firstNonEmpty([fields["pic"], pickBestMention(mentions), contactName(contact)]) ?? "-";
-  const tim = firstNonEmpty([fields["tim"]]) ?? "-";
+  const rawContact = fields["telp"] ?? "";
+  const contact = /\d/.test(rawContact) ? rawContact : ""; // abaikan "On coord", dll.
+  // PIC = nama di baris TEAM (tanpa kode di dalam kurung); Tim = teks lengkap baris TEAM.
+  const teamPic = teamLine ? teamLine.replace(/\(.*$/, "").trim() : undefined;
+  const pic = firstNonEmpty([fields["pic"], teamPic, pickBestMention(mentions), contactName(contact)]) ?? "-";
+  const tim = firstNonEmpty([fields["tim"], teamLine]) ?? "-";
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";
