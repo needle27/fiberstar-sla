@@ -372,3 +372,82 @@ textarea.field { resize: vertical; }
   .crow-actions { justify-content: flex-start; }
   .crow-sub { flex-wrap: wrap; }
 }
+
+/* ---- Leaderboard & KPI Tim Profesional Berbasis Motivasi ---- */
+.team-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 18px 0 10px; }
+.team-sec-meta { font-size: 12.5px; color: var(--muted); }
+
+.spotlight {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 13px 16px; margin-bottom: 12px; border-radius: 12px;
+  background: linear-gradient(120deg, rgba(250,204,21,0.14) 0%, rgba(34,211,238,0.10) 100%);
+  border: 1px solid rgba(250,204,21,0.34);
+}
+.spot-left { min-width: 0; flex: 1 1 240px; }
+.spot-badge { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: #fde047; margin-bottom: 3px; }
+.spot-name { font-size: 16px; font-weight: 750; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot-meta { font-size: 12.5px; color: rgba(255,255,255,0.78); margin-top: 2px; overflow-wrap: anywhere; }
+.spot-meta b { color: #86efac; }
+.spot-btn { flex: none; }
+
+.team-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.team {
+  background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 9px; position: relative; overflow: hidden;
+}
+.team.tier-elite { border-color: rgba(250,204,21,0.35); background: linear-gradient(180deg, rgba(250,204,21,0.07) 0%, rgba(255,255,255,0.05) 100%); }
+.team.tier-target { border-color: rgba(45,212,191,0.30); }
+.team.tier-chase { border-color: rgba(245,158,11,0.32); }
+.team.tier-focus { border-color: rgba(251,113,133,0.30); }
+
+.team-id { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+.rank-pill {
+  flex: none; font-family: var(--mono); font-size: 11px; font-weight: 800;
+  padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.12); color: var(--ink);
+}
+.rank-pill.rk-1 { background: linear-gradient(135deg, #facc15, #eab308); color: #1a1500; }
+.rank-pill.rk-2 { background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #0f172a; }
+.rank-pill.rk-3 { background: linear-gradient(135deg, #fdba74, #c2410c); color: #fff; }
+
+.team-pct { font-size: 20px; }
+.tier-txt-elite { color: #fde047; }
+.tier-txt-target { color: var(--done); }
+.tier-txt-chase { color: #fbbf24; }
+.tier-txt-focus { color: #fda4af; }
+.tier-txt-standby { color: var(--accent); }
+
+.team-tier-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tier-badge {
+  font-size: 10px; font-weight: 800; letter-spacing: .07em; padding: 3px 8px; border-radius: 999px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tb-elite { background: rgba(250,204,21,0.18); color: #fde047; border: 1px solid rgba(250,204,21,0.38); }
+.tb-target { background: rgba(74,222,128,0.16); color: #86efac; border: 1px solid rgba(74,222,128,0.35); }
+.tb-chase { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
+.tb-focus { background: rgba(251,113,133,0.16); color: #fda4af; border: 1px solid rgba(251,113,133,0.35); }
+.tb-standby { background: rgba(34,211,238,0.14); color: var(--accent); border: 1px solid rgba(34,211,238,0.32); }
+
+.tb-fill-elite { background: linear-gradient(90deg, #4ade80, #facc15) !important; }
+.tb-fill-target { background: var(--done) !important; }
+.tb-fill-chase { background: #f59e0b !important; }
+.tb-fill-focus { background: #fb7185 !important; }
+.tb-fill-standby { background: var(--accent) !important; }
+
+.team-wa-btn {
+  border: 1px solid rgba(34,197,94,0.32); background: rgba(34,197,94,0.12); color: #86efac;
+  border-radius: 7px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; flex: none;
+}
+.team-wa-btn:hover { background: rgba(34,197,94,0.24); }
+
+.team-metrics {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  background: rgba(0,0,0,0.22); border-radius: 9px; padding: 7px 6px; text-align: center;
+}
+.team-metrics div { min-width: 0; }
+.team-metrics b { display: block; font-family: var(--mono); font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-metrics span { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.team-motiv {
+  margin-top: auto; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,0.78);
+  padding-top: 2px; overflow-wrap: anywhere;
+}

@@ -329,16 +329,125 @@ export function kpiAll(list: Incident[], now: number): Kpi {
   return finishKpi(k);
 }
 
-export function kpiByTeam(list: Incident[], now: number): (Kpi & { team: string })[] {
+export type TeamTier = "elite" | "target" | "chase" | "focus" | "standby";
+
+export type TeamKpi = Kpi & {
+  team: string;
+  rank: number | null;
+  tier: TeamTier;
+  tierLabel: string;
+  motivation: string;
+  neededForTarget: number;
+};
+
+/** Jumlah minimal tiket on-time berturut-turut untuk mencapai SLA >= 95%. */
+export function neededForSlaTarget(met: number, breached: number): number {
+  const done = met + breached;
+  if (!done || (met / done) * 100 >= SLA_TARGET) return 0;
+  // (met + x) / (met + breached + x) >= 0.95  =>  x >= 19 * breached - met
+  return Math.max(1, Math.ceil((SLA_TARGET * done - 100 * met) / (100 - SLA_TARGET)));
+}
+
+function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: string; neededForTarget: number } {
+  const needed = neededForSlaTarget(k.met, k.breached);
+  if (k.pct == null) {
+    const active = k.running + k.paused;
+    return {
+      tier: "standby",
+      tierLabel: "SIAGA · PROSES",
+      motivation: active > 0 ? `${active} tiket sedang dikawal — tuntaskan sebelum batas SLA!` : "Siap kawal target SLA 95%.",
+      neededForTarget: 0,
+    };
+  }
+  if (k.pct === 100) {
+    return {
+      tier: "elite",
+      tierLabel: "ELITE · ZERO BREACH",
+      motivation: k.met >= 5 ? "Rekor sempurna! Panutan area Jakarta BUP." : "100% on-time — pertahankan ritme solid tim!",
+      neededForTarget: 0,
+    };
+  }
+  if (k.pct >= SLA_TARGET) {
+    return {
+      tier: "target",
+      tierLabel: "ON TARGET ≥95%",
+      motivation: "Target 95% tercapai — jaga konsistensi & kecepatan MTTR!",
+      neededForTarget: 0,
+    };
+  }
+  if (k.pct >= 85) {
+    return {
+      tier: "chase",
+      tierLabel: "KEJAR TARGET",
+      motivation: `Selangkah lagi! Butuh +${needed} tiket on-time untuk tembus 95%.`,
+      neededForTarget: needed,
+    };
+  }
+  return {
+    tier: "focus",
+    tierLabel: "FOKUS RECOVERY",
+    motivation: `Ayo bangkit — fokus +${needed} tiket on-time menuju target 95%.`,
+    neededForTarget: needed,
+  };
+}
+
+export function kpiByTeam(list: Incident[], now: number): TeamKpi[] {
   const m = new Map<string, KpiAcc>();
   for (const i of list) {
     const t = i.tim && i.tim !== "-" ? i.tim.trim() : "Tanpa Tim";
     if (!m.has(t)) m.set(t, emptyKpi());
     addKpi(m.get(t)!, i, now);
   }
-  return [...m.entries()]
-    .map(([team, k]) => ({ team, ...finishKpi(k) }))
-    .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.total - a.total);
+  const sorted = [...m.entries()]
+    .map(([team, acc]) => {
+      const k = finishKpi(acc);
+      return { team, ...k, ...classifyTeam(k), rank: null as number | null };
+    })
+    .sort((a, b) => {
+      const aHas = a.pct != null ? 1 : 0;
+      const bHas = b.pct != null ? 1 : 0;
+      if (aHas !== bHas) return bHas - aHas;
+      if (a.pct != null && b.pct != null && Math.abs(b.pct - a.pct) > 0.01) return b.pct - a.pct;
+      if (b.met !== a.met) return b.met - a.met;
+      const aMttr = a.mttrSeconds ?? Number.POSITIVE_INFINITY;
+      const bMttr = b.mttrSeconds ?? Number.POSITIVE_INFINITY;
+      if (aMttr !== bMttr) return aMttr - bMttr;
+      return b.total - a.total;
+    });
+
+  let rank = 1;
+  for (const item of sorted) {
+    if (item.pct != null && item.team !== "Tanpa Tim") {
+      item.rank = rank++;
+    }
+  }
+  return sorted;
+}
+
+/** Buat pesan apresiasi / penyemangat untuk tim agar mudah dikirim ke grup WA. */
+export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: number): string {
+  const pctStr = t.pct == null ? "-" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`;
+  const medal = t.rank === 1 ? "🏆 " : t.rank === 2 ? "🥈 " : t.rank === 3 ? "🥉 " : "";
+  if (t.pct != null && t.pct >= SLA_TARGET) {
+    return [
+      `${medal}*APRESIASI PERFORMA TIM — TRIDENT JKT*`,
+      `Periode: ${periodLabel} (${fmtWIB(now)})`,
+      `Tim: *${t.team}*`,
+      `Pencapaian: *${pctStr} SLA* (${t.tierLabel})`,
+      `Detail: ${t.met} tuntas tepat waktu · ${t.breached} lewat SLA · MTTR ${formatDurationShort(t.mttrSeconds)}`,
+      ``,
+      `Terima kasih atas kerja cepat & solid di lapangan. Pertahankan performa terbaiknya! 💪`,
+    ].join("\n");
+  }
+  return [
+    `*UPDATE & SEMANGAT TIM — TRIDENT JKT*`,
+    `Periode: ${periodLabel} (${fmtWIB(now)})`,
+    `Tim: *${t.team}*`,
+    `SLA saat ini: *${pctStr}* (${t.met} on-time · ${t.breached} lewat · MTTR ${formatDurationShort(t.mttrSeconds)})`,
+    `Target berikutnya: ${t.motivation}`,
+    ``,
+    `Tetap semangat & koordinasi cepat jika ada kendala di lapangan! 💪`,
+  ].join("\n");
 }
 
 /** Buat pesan follow-up siap tempel ke grup WhatsApp tim lapangan. */
@@ -368,32 +477,45 @@ export function buildFollowUpWA(i: Incident, now: number): string {
 /** Buat ringkasan rekap KPI siap kirim ke WhatsApp koordinator/manajemen. */
 export function buildKpiRecapWA(
   all: Kpi,
-  teams: (Kpi & { team: string })[],
+  teams: TeamKpi[],
   periodLabel: string,
   now: number,
 ): string {
   const pctStr = (v: number | null) => (v == null ? "-" : `${v.toFixed(v === 100 ? 0 : 1)}%`);
+  const neededArea = neededForSlaTarget(all.met, all.breached);
   const status =
     all.pct == null
       ? "Belum ada tiket final"
       : all.pct >= SLA_TARGET
         ? `TERCAPAI (Target ${SLA_TARGET}%)`
-        : `DI BAWAH TARGET ${SLA_TARGET}%`;
+        : `DI BAWAH TARGET ${SLA_TARGET}% (butuh +${neededArea} tiket on-time)`;
 
   const lines = [
     `*TRIDENT JKT — REKAP KPI SLA (${periodLabel.toUpperCase()})*`,
     `Area: Jakarta Barat · Utara · Pusat`,
     `Update: ${fmtWIB(now)}`,
     `SLA Area: *${pctStr(all.pct)}* (${status})`,
-    `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
-    `Tiket: ${all.total} total | ${all.met} sesuai SLA | ${all.breached} lewat SLA | ${all.running} jalan | ${all.paused} hold`,
+    `MTTR Area: ${formatDurationShort(all.mttrSeconds)}`,
+    `Tiket: ${all.total} total | ${all.met} on-time | ${all.breached} lewat | ${all.running} jalan | ${all.paused} hold`,
   ];
   if (teams.length) {
-    lines.push("", "*Performa per Tim:*");
+    lines.push("", "*Leaderboard Performa Tim:*");
     for (const t of teams) {
+      const medal =
+        t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET
+          ? "🥇 "
+          : t.rank === 2 && (t.pct ?? 0) >= SLA_TARGET
+            ? "🥈 "
+            : t.rank === 3 && (t.pct ?? 0) >= SLA_TARGET
+              ? "🥉 "
+              : "• ";
       lines.push(
-        `• ${t.team}: *${pctStr(t.pct)}* (${t.total} tiket: ${t.met} ok, ${t.breached} over, ${t.running + t.paused} proses | MTTR ${formatDurationShort(t.mttrSeconds)})`,
+        `${medal}*${t.team}*: *${pctStr(t.pct)}* [${t.tierLabel}] (${t.met} ok, ${t.breached} over, MTTR ${formatDurationShort(t.mttrSeconds)})`,
       );
+    }
+    const top = teams.find((t) => t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET);
+    if (top) {
+      lines.push("", `Apresiasi untuk *${top.team}* sebagai Top Performer periode ini. Terus jaga target SLA ≥95% bersama! 💪`);
     }
   }
   return lines.join("\n");

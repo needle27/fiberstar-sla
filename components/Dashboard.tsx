@@ -11,6 +11,7 @@ import {
   badge,
   buildFollowUpWA,
   buildKpiRecapWA,
+  buildTeamAppreciationWA,
   counts,
   countdown,
   filterByPeriod,
@@ -21,6 +22,7 @@ import {
   kpiAll,
   kpiByTeam,
   mergeIngest,
+  neededForSlaTarget,
   progress,
   signedRemaining,
   toMapsLink,
@@ -30,7 +32,7 @@ import {
   totalPausedSec,
   visible,
 } from "@/lib/sla";
-import type { Kpi } from "@/lib/sla";
+import type { Kpi, TeamKpi } from "@/lib/sla";
 
 const CACHE_KEY = "fiberstar_sla_cache_v1";
 const QUEUE_KEY = "trident_sla_queue_v1";
@@ -628,6 +630,11 @@ export default function Dashboard() {
     say(ok ? `Rekap KPI (${periodLabel}) disalin — siap tempel ke WA.` : "Gagal menyalin rekap.", !ok);
   }
 
+  async function copyTeamWA(t: TeamKpi) {
+    const ok = await copyText(buildTeamAppreciationWA(t, periodLabel, Date.now()));
+    say(ok ? `Pesan apresiasi untuk ${t.team} disalin ke clipboard.` : "Gagal menyalin pesan.", !ok);
+  }
+
   function exportCsv() {
     if (!periodItems.length) return say("Belum ada tiket pada periode ini untuk di-export.", true);
     const csv = incidentsToCsv(periodItems, Date.now());
@@ -692,6 +699,7 @@ export default function Dashboard() {
         period={period}
         onPeriod={setPeriod}
         onCopyWA={copyKpiWA}
+        onCopyTeamWA={copyTeamWA}
         onExportCsv={exportCsv}
       />
 
@@ -849,15 +857,21 @@ function KpiPanel({
   period,
   onPeriod,
   onCopyWA,
+  onCopyTeamWA,
   onExportCsv,
 }: {
   all: Kpi;
-  teams: (Kpi & { team: string })[];
+  teams: TeamKpi[];
   period: KpiPeriod;
   onPeriod: (p: KpiPeriod) => void;
   onCopyWA: () => void;
+  onCopyTeamWA: (t: TeamKpi) => void;
   onExportCsv: () => void;
 }) {
+  const neededArea = neededForSlaTarget(all.met, all.breached);
+  const topTeam = teams.find((t) => t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET);
+  const onTargetCount = teams.filter((t) => (t.pct ?? 0) >= SLA_TARGET).length;
+
   return (
     <section className="kpi">
       <div className="kpi-head">
@@ -891,8 +905,8 @@ function KpiPanel({
             {all.pct == null
               ? "Belum ada tiket final"
               : all.pct >= SLA_TARGET
-                ? "Target tercapai"
-                : `Di bawah target ${SLA_TARGET}%`}
+                ? "Target 95% tercapai — pertahankan!"
+                : `Butuh +${neededArea} tiket on-time untuk tembus ${SLA_TARGET}%`}
           </span>
           <div className="kpi-bar">
             <i style={{ width: `${all.pct ?? 0}%` }} />
@@ -909,26 +923,80 @@ function KpiPanel({
         </div>
       </div>
 
-      <div className="kpi-title kpi-sub">KPI Tim</div>
+      <div className="team-sec-head">
+        <div className="kpi-title">Leaderboard & Performa Tim</div>
+        {teams.length > 0 && (
+          <span className="team-sec-meta">
+            {onTargetCount} dari {teams.length} tim mencapai target ≥{SLA_TARGET}%
+          </span>
+        )}
+      </div>
+
+      {topTeam && (
+        <div className="spotlight">
+          <div className="spot-left">
+            <div className="spot-badge">★ TOP PERFORMER · #{topTeam.rank}</div>
+            <div className="spot-name" title={topTeam.team}>{topTeam.team}</div>
+            <div className="spot-meta">
+              <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} tiket on-time · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
+            </div>
+          </div>
+          <button className="btn sm wa spot-btn" onClick={() => onCopyTeamWA(topTeam)}>
+            Copy Apresiasi WA
+          </button>
+        </div>
+      )}
+
       {teams.length === 0 ? (
         <div className="kpi-empty">Belum ada data tim pada periode ini.</div>
       ) : (
         <div className="team-grid">
-          {teams.map((t) => (
-            <div key={t.team} className="team">
-              <div className="team-top">
-                <span className="team-name" title={t.team}>{t.team}</span>
-                <span className={`team-pct k-${kpiTone(t.pct)}`}>{fmtPct(t.pct)}</span>
+          {teams.map((t) => {
+            const rankClass =
+              t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET
+                ? "rk-1"
+                : t.rank === 2 && (t.pct ?? 0) >= SLA_TARGET
+                  ? "rk-2"
+                  : t.rank === 3 && (t.pct ?? 0) >= SLA_TARGET
+                    ? "rk-3"
+                    : "";
+            return (
+              <div key={t.team} className={`team tier-${t.tier}`}>
+                <div className="team-top">
+                  <div className="team-id">
+                    {t.rank != null && <span className={`rank-pill ${rankClass}`}>#{t.rank}</span>}
+                    <span className="team-name" title={t.team}>{t.team}</span>
+                  </div>
+                  <span className={`team-pct tier-txt-${t.tier}`}>{fmtPct(t.pct)}</span>
+                </div>
+
+                <div className="team-tier-row">
+                  <span className={`tier-badge tb-${t.tier}`}>{t.tierLabel}</span>
+                  <button
+                    className="team-wa-btn"
+                    onClick={() => onCopyTeamWA(t)}
+                    title="Salin pesan apresiasi / penyemangat WA untuk tim ini"
+                  >
+                    WA ↗
+                  </button>
+                </div>
+
+                <div className="kpi-bar sm">
+                  <i className={`tb-fill-${t.tier}`} style={{ width: `${t.pct ?? 0}%` }} />
+                  <u style={{ left: `${SLA_TARGET}%` }} />
+                </div>
+
+                <div className="team-metrics">
+                  <div><b>{t.met}</b><span>On-time</span></div>
+                  <div><b>{t.breached}</b><span>Lewat</span></div>
+                  <div><b>{t.running + t.paused}</b><span>Proses</span></div>
+                  <div><b>{formatDurationShort(t.mttrSeconds)}</b><span>MTTR</span></div>
+                </div>
+
+                <div className="team-motiv" title={t.motivation}>{t.motivation}</div>
               </div>
-              <div className="kpi-bar sm">
-                <i className={`k-${kpiTone(t.pct)}`} style={{ width: `${t.pct ?? 0}%` }} />
-                <u style={{ left: `${SLA_TARGET}%` }} />
-              </div>
-              <div className="team-sub">
-                {t.total} tiket · {t.met} ok · {t.breached} lewat · MTTR {formatDurationShort(t.mttrSeconds)}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
