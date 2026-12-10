@@ -371,7 +371,7 @@ export default function Dashboard() {
     const a = document.createElement("a");
     const stamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `fiberstar-sla-${period}-${stamp}.csv`;
+    a.download = `trident-jkt-sla-${period}-${stamp}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -383,8 +383,17 @@ export default function Dashboard() {
     <div className="wrap">
       <header className="bar">
         <div className="brand">
-          <div className="logo"><i /></div>
-          FiberStar SLA
+          <div className="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v18" />
+              <path d="M5 7v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V7" />
+              <path d="M12 3l-2 2.5M12 3l2 2.5M5 7l-1.5 2M5 7l1.5 2M19 7l-1.5 2M19 7l1.5 2" />
+            </svg>
+          </div>
+          <div className="brand-text">
+            <span className="brand-title">TRIDENT JKT</span>
+            <span className="brand-sub">Fiber SLA Command · Jakarta Barat · Utara · Pusat</span>
+          </div>
         </div>
         <div className="bar-right">
           <span><span className={`dot ${online ? "" : "off"}`} />{online ? "Tersinkron" : "Offline"}</span>

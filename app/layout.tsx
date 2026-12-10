@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FiberStar SLA",
-  description: "Pantau countdown SLA tiket gangguan secara real-time.",
+  title: "TRIDENT JKT · Fiber SLA Command",
+  description: "Fiber SLA Command · Jakarta Barat · Utara · Pusat — Pantau countdown SLA tiket & KPI 95% secara real-time.",
 };
 export const viewport: Viewport = { themeColor: "#0a0f1a" };
 

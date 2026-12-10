@@ -381,7 +381,8 @@ export function buildKpiRecapWA(
         : `DI BAWAH TARGET ${SLA_TARGET}%`;
 
   const lines = [
-    `*REKAP KPI SLA AREA — ${periodLabel.toUpperCase()}*`,
+    `*TRIDENT JKT — REKAP KPI SLA (${periodLabel.toUpperCase()})*`,
+    `Area: Jakarta Barat · Utara · Pusat`,
     `Update: ${fmtWIB(now)}`,
     `SLA Area: *${pctStr(all.pct)}* (${status})`,
     `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
