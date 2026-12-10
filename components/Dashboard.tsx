@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Filter, Incident, KpiPeriod, Sort } from "@/lib/types";
 import { parseAll } from "@/lib/parser";
@@ -51,6 +51,32 @@ const HOLD_PRESETS = [
   "Izin lokasi / Keamanan",
   "Tunggu material / tim bantu",
 ];
+
+// Jam countdown bersama: hanya kartu yang menampilkan countdown yang render ulang tiap detik.
+let liveNow = Date.now();
+const tickSubs = new Set<() => void>();
+let tickTimer: ReturnType<typeof setInterval> | undefined;
+
+function subscribeTick(cb: () => void) {
+  liveNow = Date.now();
+  tickSubs.add(cb);
+  if (tickTimer === undefined) {
+    tickTimer = setInterval(() => {
+      liveNow = Date.now();
+      tickSubs.forEach((f) => f());
+    }, 1000);
+  }
+  return () => {
+    tickSubs.delete(cb);
+    if (tickSubs.size === 0 && tickTimer !== undefined) {
+      clearInterval(tickTimer);
+      tickTimer = undefined;
+    }
+  };
+}
+
+const getLiveNow = () => liveNow;
+const useLiveNow = () => useSyncExternalStore(subscribeTick, getLiveNow, getLiveNow);
 
 function readCache(): Incident[] | null {
   try {
@@ -345,52 +371,60 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    // Data turunan (KPI, urutan, jumlah tab) cukup segar tiap 15 detik; countdown kartu punya jam sendiri.
+    const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
   }, []);
 
-  // Pengingat kritis (<=60m, <=30m) & Over SLA — maksimal 1x per tiket per level
+  // Pengingat kritis (<=60m, <=30m) & Over SLA — dicek tiap detik, maksimal 1x per tiket per level
   useEffect(() => {
     if (!alertsOn || !loaded) return;
-    const map = alertedRef.current;
-    if (!baselineSeeded.current) {
+    const check = () => {
+      const items = itemsRef.current;
+      const now = Date.now();
+      const map = alertedRef.current;
+      if (!baselineSeeded.current) {
+        for (const i of items) {
+          const lvl = currentAlertLevel(i, now);
+          if (lvl) {
+            const s = map.get(i.id) ?? new Set<AlertLevel>();
+            s.add(lvl);
+            if (lvl === "over") { s.add("30m"); s.add("60m"); }
+            else if (lvl === "30m") s.add("60m");
+            map.set(i.id, s);
+          }
+        }
+        baselineSeeded.current = true;
+        return;
+      }
+
       for (const i of items) {
         const lvl = currentAlertLevel(i, now);
-        if (lvl) {
-          const s = map.get(i.id) ?? new Set<AlertLevel>();
-          s.add(lvl);
-          if (lvl === "over") { s.add("30m"); s.add("60m"); }
-          else if (lvl === "30m") s.add("60m");
-          map.set(i.id, s);
-        }
+        if (!lvl) continue;
+        const seen = map.get(i.id) ?? new Set<AlertLevel>();
+        if (seen.has(lvl)) continue;
+        seen.add(lvl);
+        if (lvl === "over") { seen.add("30m"); seen.add("60m"); }
+        else if (lvl === "30m") seen.add("60m");
+        map.set(i.id, seen);
+
+        const label =
+          lvl === "over"
+            ? `OVER SLA: ${i.ticket}`
+            : lvl === "30m"
+              ? `Sisa ≤30 Menit: ${i.ticket}`
+              : `Sisa ≤1 Jam: ${i.ticket}`;
+        const detail = `${i.title} (${i.tim !== "-" ? i.tim : i.location})`;
+        playAlertTone(lvl);
+        notifyBrowser(`TRIDENT JKT · ${label}`, detail);
+        say(`${label} — ${i.title}`, lvl === "over");
+        break; // Maks 1 bunyi per detik agar tidak tumpang tindih
       }
-      baselineSeeded.current = true;
-      return;
-    }
-
-    for (const i of items) {
-      const lvl = currentAlertLevel(i, now);
-      if (!lvl) continue;
-      const seen = map.get(i.id) ?? new Set<AlertLevel>();
-      if (seen.has(lvl)) continue;
-      seen.add(lvl);
-      if (lvl === "over") { seen.add("30m"); seen.add("60m"); }
-      else if (lvl === "30m") seen.add("60m");
-      map.set(i.id, seen);
-
-      const label =
-        lvl === "over"
-          ? `OVER SLA: ${i.ticket}`
-          : lvl === "30m"
-            ? `Sisa ≤30 Menit: ${i.ticket}`
-            : `Sisa ≤1 Jam: ${i.ticket}`;
-      const detail = `${i.title} (${i.tim !== "-" ? i.tim : i.location})`;
-      playAlertTone(lvl);
-      notifyBrowser(`TRIDENT JKT · ${label}`, detail);
-      say(`${label} — ${i.title}`, lvl === "over");
-      break; // Maks 1 bunyi per detik agar tidak tumpang tindih
-    }
-  }, [alertsOn, items, loaded, now, say]);
+    };
+    check();
+    const t = setInterval(check, 1000);
+    return () => clearInterval(t);
+  }, [alertsOn, loaded, say]);
 
   function switchView(mode: ViewMode) {
     setViewMode(mode);
@@ -780,7 +814,6 @@ export default function Dashboard() {
             <CompactRow
               key={i.id}
               i={i}
-              now={now}
               expanded={open === i.id}
               onExpand={() => setOpen(open === i.id ? null : i.id)}
               onPause={() => (i.isPaused ? resumeHold(i.id) : setHoldTarget(i))}
@@ -798,7 +831,6 @@ export default function Dashboard() {
             <Card
               key={i.id}
               i={i}
-              now={now}
               expanded={open === i.id}
               onExpand={() => setOpen(open === i.id ? null : i.id)}
               onPause={() => (i.isPaused ? resumeHold(i.id) : setHoldTarget(i))}
@@ -1005,7 +1037,6 @@ function KpiPanel({
 
 type ItemActions = {
   i: Incident;
-  now: number;
   expanded: boolean;
   onExpand: () => void;
   onPause: () => void;
@@ -1085,7 +1116,8 @@ function DetailBody({ i }: { i: Incident }) {
 }
 
 function CompactRow(p: ItemActions) {
-  const { i, now } = p;
+  const { i } = p;
+  const now = useLiveNow();
   const t = tone(i, now);
   return (
     <article className={`crow t-${t}`}>
@@ -1128,7 +1160,8 @@ function CompactRow(p: ItemActions) {
 }
 
 function Card(p: ItemActions) {
-  const { i, now } = p;
+  const { i } = p;
+  const now = useLiveNow();
   const t = tone(i, now);
   const rem = signedRemaining(i, now);
   const deadline = i.openedAt + i.slaHours * 3600_000 + totalPausedSec(i, now) * 1000;
