@@ -33,6 +33,14 @@ import {
 import type { Kpi } from "@/lib/sla";
 
 const CACHE_KEY = "fiberstar_sla_cache_v1";
+const QUEUE_KEY = "trident_sla_queue_v1";
+const VIEW_KEY = "trident_sla_view_v1";
+const ALERT_KEY = "trident_sla_alerts_v1";
+
+type ViewMode = "card" | "compact";
+type AlertLevel = "60m" | "30m" | "over";
+type QueuedOp = { id: string; method: "POST" | "DELETE"; body: unknown; ts: number };
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 const HOLD_PRESETS = [
   "Tunggu akses gedung",
@@ -59,6 +67,78 @@ function writeCache(list: Incident[]) {
   } catch {
     // abaikan jika storage penuh / mode privat
   }
+}
+
+function readQueue(): QueuedOp[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as QueuedOp[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(q: QueuedOp[]) {
+  try {
+    if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    else localStorage.removeItem(QUEUE_KEY);
+  } catch {
+    // abaikan
+  }
+}
+
+function playAlertTone(kind: "confirm" | "60m" | "30m" | "over") {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const seq =
+      kind === "over"
+        ? [880, 660, 880]
+        : kind === "30m"
+          ? [740, 880]
+          : kind === "60m"
+            ? [660]
+            : [523, 659];
+    const now = ctx.currentTime;
+    seq.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = kind === "over" ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.15);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), seq.length * 200 + 250);
+  } catch {
+    // abaikan jika audio diblokir browser
+  }
+}
+
+function notifyBrowser(title: string, body: string) {
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, { body, icon: "/icon-192.png", tag: title });
+    }
+  } catch {
+    // abaikan jika browser tidak mendukung Notification constructor (mis. iOS non-PWA)
+  }
+}
+
+function currentAlertLevel(i: Incident, now: number): AlertLevel | null {
+  if (i.isResolved || i.isPaused || i.isArchived) return null;
+  const rem = signedRemaining(i, now);
+  if (rem <= 0) return "over";
+  if (rem <= 1800) return "30m";
+  if (rem <= 3600) return "60m";
+  return null;
 }
 
 async function copyText(str: string): Promise<boolean> {
@@ -99,6 +179,11 @@ export default function Dashboard() {
   const [filter, setFilter] = useState<Filter>("all");
   const [period, setPeriod] = useState<KpiPeriod>("all");
   const [sort, setSort] = useState<Sort>("urgent");
+  const [viewMode, setViewMode] = useState<ViewMode>("card");
+  const [alertsOn, setAlertsOn] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
@@ -110,9 +195,12 @@ export default function Dashboard() {
   const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
 
   const inflight = useRef(0);
+  const flushing = useRef(false);
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const alertedRef = useRef<Map<string, Set<AlertLevel>>>(new Map());
+  const baselineSeeded = useRef(false);
 
   const say = useCallback((msg: string, err = false) => {
     setToast({ msg, err });
@@ -122,14 +210,22 @@ export default function Dashboard() {
 
   const unauth = useCallback(() => router.replace("/login"), [router]);
 
+  const enqueue = useCallback((method: "POST" | "DELETE", body: unknown) => {
+    const q = readQueue();
+    q.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, method, body, ts: Date.now() });
+    writeQueue(q);
+    setPendingCount(q.length);
+  }, []);
+
   const pull = useCallback(async () => {
-    if (inflight.current > 0) return;
+    if (inflight.current > 0 || flushing.current) return;
+    if (readQueue().length > 0) return; // Jangan timpa perubahan lokal yang belum tersinkron.
     try {
       const r = await fetch("/api/incidents", { cache: "no-store" });
       if (r.status === 401) return unauth();
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      if (inflight.current === 0) {
+      if (inflight.current === 0 && readQueue().length === 0) {
         const list = j.incidents as Incident[];
         setItems(list);
         writeCache(list);
@@ -143,15 +239,106 @@ export default function Dashboard() {
     }
   }, [loaded, say, unauth]);
 
+  const flushQueue = useCallback(async (quiet = false) => {
+    if (flushing.current) return;
+    const q = readQueue();
+    if (!q.length) {
+      setPendingCount(0);
+      return;
+    }
+    flushing.current = true;
+    setSyncing(true);
+    let sent = 0;
+    try {
+      const remaining = [...q];
+      while (remaining.length) {
+        const op = remaining[0];
+        const r = await fetch("/api/incidents", {
+          method: op.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(op.body),
+        });
+        if (r.status === 401) {
+          unauth();
+          return;
+        }
+        if (!r.ok) throw new Error("Sync gagal");
+        remaining.shift();
+        sent++;
+        writeQueue(remaining);
+        setPendingCount(remaining.length);
+      }
+      setOnline(true);
+      if (sent > 0 && !quiet) say(`${sent} perubahan offline berhasil tersinkron.`);
+    } catch {
+      setOnline(false);
+    } finally {
+      flushing.current = false;
+      setSyncing(false);
+      if (readQueue().length === 0) pull();
+    }
+  }, [pull, say, unauth]);
+
   useEffect(() => {
+    // Muat preferensi UI & cache lokal di HP/browser
+    try {
+      const v = localStorage.getItem(VIEW_KEY);
+      if (v === "compact" || v === "card") setViewMode(v);
+      if (localStorage.getItem(ALERT_KEY) === "1") setAlertsOn(true);
+    } catch {
+      // abaikan
+    }
+
     const cached = readCache();
     if (cached && cached.length) {
       setItems(cached);
       setLoaded(true);
     }
-    pull();
-    const t = setInterval(pull, 15000);
-    return () => clearInterval(t);
+    const q = readQueue();
+    setPendingCount(q.length);
+    if (q.length) flushQueue(true);
+    else pull();
+
+    // Registrasi PWA service worker
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const onInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as InstallPromptEvent);
+    };
+    const onOnline = () => {
+      setOnline(true);
+      if (readQueue().length > 0) flushQueue();
+      else pull();
+    };
+    const onOffline = () => setOnline(false);
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        if (readQueue().length > 0) flushQueue(true);
+        else pull();
+      }
+    };
+
+    window.addEventListener("beforeinstallprompt", onInstallPrompt);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVis);
+
+    const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      if (readQueue().length > 0) flushQueue(true);
+      else pull();
+    }, 15000);
+
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVis);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -160,7 +347,84 @@ export default function Dashboard() {
     return () => clearInterval(t);
   }, []);
 
+  // Pengingat kritis (<=60m, <=30m) & Over SLA — maksimal 1x per tiket per level
+  useEffect(() => {
+    if (!alertsOn || !loaded) return;
+    const map = alertedRef.current;
+    if (!baselineSeeded.current) {
+      for (const i of items) {
+        const lvl = currentAlertLevel(i, now);
+        if (lvl) {
+          const s = map.get(i.id) ?? new Set<AlertLevel>();
+          s.add(lvl);
+          if (lvl === "over") { s.add("30m"); s.add("60m"); }
+          else if (lvl === "30m") s.add("60m");
+          map.set(i.id, s);
+        }
+      }
+      baselineSeeded.current = true;
+      return;
+    }
+
+    for (const i of items) {
+      const lvl = currentAlertLevel(i, now);
+      if (!lvl) continue;
+      const seen = map.get(i.id) ?? new Set<AlertLevel>();
+      if (seen.has(lvl)) continue;
+      seen.add(lvl);
+      if (lvl === "over") { seen.add("30m"); seen.add("60m"); }
+      else if (lvl === "30m") seen.add("60m");
+      map.set(i.id, seen);
+
+      const label =
+        lvl === "over"
+          ? `OVER SLA: ${i.ticket}`
+          : lvl === "30m"
+            ? `Sisa ≤30 Menit: ${i.ticket}`
+            : `Sisa ≤1 Jam: ${i.ticket}`;
+      const detail = `${i.title} (${i.tim !== "-" ? i.tim : i.location})`;
+      playAlertTone(lvl);
+      notifyBrowser(`TRIDENT JKT · ${label}`, detail);
+      say(`${label} — ${i.title}`, lvl === "over");
+      break; // Maks 1 bunyi per detik agar tidak tumpang tindih
+    }
+  }, [alertsOn, items, loaded, now, say]);
+
+  function switchView(mode: ViewMode) {
+    setViewMode(mode);
+    try { localStorage.setItem(VIEW_KEY, mode); } catch { /* abaikan */ }
+  }
+
+  async function toggleAlerts() {
+    const next = !alertsOn;
+    setAlertsOn(next);
+    baselineSeeded.current = false;
+    try { localStorage.setItem(ALERT_KEY, next ? "1" : "0"); } catch { /* abaikan */ }
+    if (next) {
+      playAlertTone("confirm");
+      if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        await Notification.requestPermission().catch(() => {});
+      }
+      say("Pengingat SLA aktif (bunyi & notifikasi saat ≤1 jam, ≤30 menit, atau Over SLA).");
+    } else {
+      say("Pengingat SLA dimatikan.");
+    }
+  }
+
+  async function triggerInstall() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const res = await installPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+    if (res.outcome === "accepted") setInstallPrompt(null);
+  }
+
   async function call(method: "POST" | "DELETE", body: unknown) {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setOnline(false);
+      enqueue(method, body);
+      say("Offline — perubahan disimpan di HP & otomatis sinkron saat sinyal kembali.");
+      return;
+    }
     inflight.current++;
     try {
       const r = await fetch("/api/incidents", {
@@ -171,9 +435,10 @@ export default function Dashboard() {
       if (r.status === 401) return unauth();
       if (!r.ok) throw new Error((await r.json()).error ?? "Gagal menyimpan");
       setOnline(true);
-    } catch (e) {
+    } catch {
       setOnline(false);
-      say(e instanceof Error ? e.message : "Gagal menyimpan", true);
+      enqueue(method, body);
+      say("Koneksi terganggu — perubahan masuk antrean HP & otomatis sinkron saat online.");
     } finally {
       inflight.current--;
     }
@@ -396,7 +661,27 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="bar-right">
-          <span><span className={`dot ${online ? "" : "off"}`} />{online ? "Tersinkron" : "Offline"}</span>
+          {installPrompt && (
+            <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
+          )}
+          <button
+            className={`btn sm alert-btn ${alertsOn ? "on" : ""}`}
+            onClick={toggleAlerts}
+            title="Bunyi & notifikasi saat tiket ≤1 jam, ≤30 menit, atau Over SLA"
+          >
+            {alertsOn ? "Alert ON" : "Alert OFF"}
+          </button>
+          {pendingCount > 0 ? (
+            <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
+              <span className="dot off" />
+              {syncing ? "Menyinkron…" : `Antrean (${pendingCount})`}
+            </button>
+          ) : (
+            <span className="sync-stat">
+              <span className={`dot ${online ? "" : "off"}`} />
+              {online ? "Tersinkron" : "Offline"}
+            </span>
+          )}
           <button className="link" onClick={logout}>Keluar</button>
         </div>
       </header>
@@ -446,6 +731,10 @@ export default function Dashboard() {
           <option value="newest">Terbaru</option>
           <option value="ticket">No. tiket</option>
         </select>
+        <div className="seg view-seg" role="tablist" aria-label="Mode tampilan">
+          <button className={`seg-btn ${viewMode === "card" ? "on" : ""}`} onClick={() => switchView("card")}>Kartu</button>
+          <button className={`seg-btn ${viewMode === "compact" ? "on" : ""}`} onClick={() => switchView("compact")}>Ringkas</button>
+        </div>
         {resolvedActiveIds.length > 0 && (
           <button
             className="btn"
@@ -476,6 +765,24 @@ export default function Dashboard() {
           {loaded && !items.length && (
             <button className="btn" onClick={() => ingest(SAMPLE_TEXT)}>Muat contoh tiket</button>
           )}
+        </div>
+      ) : viewMode === "compact" ? (
+        <div className="compact-list">
+          {list.map((i) => (
+            <CompactRow
+              key={i.id}
+              i={i}
+              now={now}
+              expanded={open === i.id}
+              onExpand={() => setOpen(open === i.id ? null : i.id)}
+              onPause={() => (i.isPaused ? resumeHold(i.id) : setHoldTarget(i))}
+              onResolve={() => toggleResolve(i.id)}
+              onArchive={() => toggleArchive(i.id)}
+              onCopyWA={() => copyFollowUp(i)}
+              onEdit={() => setEditTarget(i)}
+              onDelete={() => setDeleteTarget(i)}
+            />
+          ))}
         </div>
       ) : (
         <div className="grid">
@@ -628,7 +935,7 @@ function KpiPanel({
   );
 }
 
-function Card(p: {
+type ItemActions = {
   i: Incident;
   now: number;
   expanded: boolean;
@@ -639,13 +946,124 @@ function Card(p: {
   onCopyWA: () => void;
   onEdit: () => void;
   onDelete: () => void;
-}) {
+};
+
+function DetailBody({ i }: { i: Incident }) {
+  const mapsUrl = toMapsLink(i.address, i.location);
+  const waUrl = toWaLink(i.contact);
+  return (
+    <div className="detail">
+      <div><b>Port/PON:</b> {i.portPon}</div>
+      {i.crt && <div><b>CRT:</b> {i.crt}</div>}
+      {i.contact && (
+        <div>
+          <b>Kontak:</b> {i.contact}{" "}
+          {waUrl && (
+            <a className="ext-link" href={waUrl} target="_blank" rel="noreferrer">
+              Chat WA ↗
+            </a>
+          )}
+        </div>
+      )}
+      {i.address && (
+        <div className="addr">
+          {i.address}{" "}
+          {mapsUrl && (
+            <a className="ext-link" href={mapsUrl} target="_blank" rel="noreferrer">
+              Google Maps ↗
+            </a>
+          )}
+        </div>
+      )}
+      {!i.address && mapsUrl && (
+        <div>
+          <a className="ext-link" href={mapsUrl} target="_blank" rel="noreferrer">
+            Cari lokasi di Google Maps ↗
+          </a>
+        </div>
+      )}
+      {i.notes && (
+        <div className="note-box">
+          <b>Catatan PIC:</b> {i.notes}
+        </div>
+      )}
+      <div className="addr">Sumber waktu open: {i.openTimeSource} · SLA {i.slaHours} jam</div>
+      {i.holdHistory && i.holdHistory.length > 0 && (
+        <>
+          <h4>Riwayat Hold ({i.holdHistory.length})</h4>
+          <ul>
+            {i.holdHistory.map((h, k) => (
+              <li key={k}>
+                {fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "sekarang"}: {h.reason}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {i.complaints.length > 0 && (
+        <>
+          <h4>Komplain user ({i.complaints.length})</h4>
+          <ul>{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul>
+        </>
+      )}
+      {i.actionItems.length > 0 && (
+        <>
+          <h4>Action item</h4>
+          <ul>{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CompactRow(p: ItemActions) {
+  const { i, now } = p;
+  const t = tone(i, now);
+  return (
+    <article className={`crow t-${t}`}>
+      <div className="crow-main">
+        <div className="crow-info" onClick={p.onExpand}>
+          <div className="crow-top">
+            <span className="kind">{i.kind}</span>
+            <span className="crow-ticket" title={i.ticket}>{i.ticket}</span>
+            <span className="badge">{badge(i, now)}</span>
+            {i.isPaused && i.holdReason && <span className="crow-hold" title={i.holdReason}>Hold: {i.holdReason}</span>}
+          </div>
+          <div className="crow-title" title={i.title}>{i.title}</div>
+          <div className="crow-sub">
+            <span title={i.location}>{i.location}</span>
+            <span title={i.tim}>· {i.tim}</span>
+            <span>· Open {fmtWIB(i.openedAt)}</span>
+            {i.isResolved && i.resolvedAt && <span>· Selesai {fmtWIB(i.resolvedAt)}</span>}
+          </div>
+        </div>
+        <div className="crow-right">
+          <div className="crow-count">{countdown(i, now)}</div>
+          <div className="crow-actions">
+            <button className="btn sm wa" onClick={p.onCopyWA}>FU WA</button>
+            {!i.isResolved && (
+              <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjut" : "Hold"}</button>
+            )}
+            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka" : "Done"}</button>
+            {i.isResolved && (
+              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulih" : "Arsip"}</button>
+            )}
+            <button className="btn sm" onClick={p.onEdit}>Edit</button>
+            <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
+            <button className="btn sm danger" onClick={p.onDelete}>Hapus</button>
+          </div>
+        </div>
+      </div>
+      {p.expanded && <DetailBody i={i} />}
+    </article>
+  );
+}
+
+function Card(p: ItemActions) {
   const { i, now } = p;
   const t = tone(i, now);
   const rem = signedRemaining(i, now);
   const deadline = i.openedAt + i.slaHours * 3600_000 + totalPausedSec(i, now) * 1000;
-  const mapsUrl = toMapsLink(i.address, i.location);
-  const waUrl = toWaLink(i.contact);
 
   return (
     <article className={`card t-${t}`}>
@@ -697,69 +1115,7 @@ function Card(p: {
         <button className="btn sm danger" onClick={p.onDelete}>Hapus</button>
       </div>
 
-      {p.expanded && (
-        <div className="detail">
-          <div><b>Port/PON:</b> {i.portPon}</div>
-          {i.crt && <div><b>CRT:</b> {i.crt}</div>}
-          {i.contact && (
-            <div>
-              <b>Kontak:</b> {i.contact}{" "}
-              {waUrl && (
-                <a className="ext-link" href={waUrl} target="_blank" rel="noreferrer">
-                  Chat WA ↗
-                </a>
-              )}
-            </div>
-          )}
-          {i.address && (
-            <div className="addr">
-              {i.address}{" "}
-              {mapsUrl && (
-                <a className="ext-link" href={mapsUrl} target="_blank" rel="noreferrer">
-                  Google Maps ↗
-                </a>
-              )}
-            </div>
-          )}
-          {!i.address && mapsUrl && (
-            <div>
-              <a className="ext-link" href={mapsUrl} target="_blank" rel="noreferrer">
-                Cari lokasi di Google Maps ↗
-              </a>
-            </div>
-          )}
-          {i.notes && (
-            <div className="note-box">
-              <b>Catatan PIC:</b> {i.notes}
-            </div>
-          )}
-          <div className="addr">Sumber waktu open: {i.openTimeSource} · SLA {i.slaHours} jam</div>
-          {i.holdHistory && i.holdHistory.length > 0 && (
-            <>
-              <h4>Riwayat Hold ({i.holdHistory.length})</h4>
-              <ul>
-                {i.holdHistory.map((h, k) => (
-                  <li key={k}>
-                    {fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "sekarang"}: {h.reason}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {i.complaints.length > 0 && (
-            <>
-              <h4>Komplain user ({i.complaints.length})</h4>
-              <ul>{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul>
-            </>
-          )}
-          {i.actionItems.length > 0 && (
-            <>
-              <h4>Action item</h4>
-              <ul>{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul>
-            </>
-          )}
-        </div>
-      )}
+      {p.expanded && <DetailBody i={i} />}
     </article>
   );
 }
