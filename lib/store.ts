@@ -32,26 +32,40 @@ function parseItem(v: unknown): Incident | null {
   return v as Incident;
 }
 
+// Teks WA asli tidak dikirim ke daftar (tidak dipakai di UI, hemat bandwidth); tetap tersimpan di server.
+function stripRaw(i: Incident): Incident {
+  return { ...i, rawText: "" };
+}
+
+// Klien yang memuat daftar tanpa teks asli mengirim rawText kosong; teks yang sudah tersimpan dipertahankan.
+function withRaw(i: Incident, prev: Incident | null | undefined): Incident {
+  return i.rawText || !prev?.rawText ? i : { ...i, rawText: prev.rawText };
+}
+
 export async function listIncidents(): Promise<Incident[]> {
-  if (!hasRedis()) return readFile();
+  if (!hasRedis()) return (await readFile()).map(stripRaw);
   const map = await getRedis().hgetall<Record<string, unknown>>(KEY);
   if (!map) return [];
   return Object.values(map)
     .map(parseItem)
-    .filter((i): i is Incident => i !== null);
+    .filter((i): i is Incident => i !== null)
+    .map(stripRaw);
 }
 
 export async function upsertIncidents(items: Incident[]) {
   if (!items.length) return;
   if (!hasRedis()) {
     const map = new Map((await readFile()).map((i) => [i.id, i]));
-    items.forEach((i) => map.set(i.id, i));
+    items.forEach((i) => map.set(i.id, withRaw(i, map.get(i.id))));
     return writeFile([...map.values()]);
   }
+  const prev = await Promise.all(
+    items.map((i) => (i.rawText ? null : getRedis().hget(KEY, String(i.id)).then(parseItem))),
+  );
   const record: Record<string, Incident> = {};
-  for (const i of items) {
-    record[String(i.id)] = i;
-  }
+  items.forEach((i, k) => {
+    record[String(i.id)] = withRaw(i, prev[k]);
+  });
   await getRedis().hset(KEY, record);
 }
 
