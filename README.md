@@ -1,7 +1,6 @@
 # FiberStar SLA
 
 Dashboard web untuk memantau countdown SLA tiket gangguan (Next.js + Upstash Redis, siap deploy ke Vercel).
-Versi aplikasi macOS asli ada di [`desktop-macos/`](desktop-macos).
 
 ## Setup
 
