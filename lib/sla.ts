@@ -236,9 +236,10 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
       if (p.complaints.length) e.complaints = p.complaints;
       if (p.actionItems.length) e.actionItems = p.actionItems;
       e.rawText = p.rawText;
-      if (p.isResolved && !e.isResolved) {
+      if (p.notes && !e.notes) e.notes = p.notes;
+      if (p.isResolved) {
         e.isResolved = true;
-        e.resolvedAt = now;
+        e.resolvedAt = p.resolvedAt ?? e.resolvedAt ?? now;
       } else if (!p.isResolved && e.isArchived) {
         e.isArchived = false;
         e.archivedAt = null;

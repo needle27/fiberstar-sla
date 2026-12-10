@@ -24,6 +24,10 @@ const headerSuffix = /\s*\(\(([^)]+)\)\)\s*$/;
 const dmyLogLine = /^(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s+(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(?:WIB|WITA|WIT)?\s*[:\-–]?\s*(.*)$/i;
 // Baris tanggal-waktu berdiri sendiri, mis. "2026-12-10 00:41:04" (penanda output CLI)
 const isoStamp = /^20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}[T\s]+\d{1,2}:\d{2}(?::\d{2})?$/;
+const closedMarker = /^[*_~`(\s]*(?:CLOSED|TT\s*CLOSE(?:D)?|DONE|CLEAR|RESOLVED|SOLVED)[*_~`)\s]*$/i;
+const rfoHeading = /^[*_\s]*RFO[*_\s:]*$/i;
+const closeLogText = /\b(?:tt\s*close(?:d)?|tiket\s*close(?:d)?|closed|clear|resolved|solved|done)\b/i;
+const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 
 type Ymd = { year: number; month: number; day: number };
 
@@ -87,6 +91,9 @@ function mapKey(key: string): string | null {
     case "open date/time": case "open date / time": case "open date": case "open time":
     case "start time": case "down time": case "waktu open": case "tanggal open": case "open":
       return "open_datetime";
+    case "close date/time": case "close date / time": case "close date": case "close time":
+    case "waktu close": case "waktu selesai": case "resolved time": case "closed at": case "close":
+      return "close_datetime";
     case "device": case "ne": case "perangkat": return "device";
     case "olt": return "olt";
     case "port / pon": case "port/pon": case "pon": case "port": case "interface": return "port_pon";
@@ -246,9 +253,22 @@ function parseBlock(block: string, now: number): Incident | null {
   let portStatus: string | null = null;
   let logDate: Ymd | null = null;
   let earliest: number | null = null;
+  let latest: number | null = null;
+  let explicitCloseLog: number | null = null;
+  let bodyClosed = false;
+  let inRfo = false;
+  let rfoProblem = "";
   const mentions: string[] = [];
   let seenKV = false;
   let teamLine = null as string | null;
+
+  const recordLogTs = (ts: number, msg: string) => {
+    if (earliest === null || ts < earliest) earliest = ts;
+    if (latest === null || ts > latest) latest = ts;
+    if (closeLogText.test(msg) && !closeJbText.test(msg)) {
+      if (explicitCloseLog === null || ts > explicitCloseLog) explicitCloseLog = ts;
+    }
+  };
 
   lines.forEach((raw, idx) => {
     const t = raw.trim();
@@ -257,6 +277,31 @@ function parseBlock(block: string, now: number): Incident | null {
     for (const m of t.matchAll(mention)) {
       const v = m[1].trim();
       if (v) mentions.push(v);
+    }
+
+    if (closedMarker.test(t)) {
+      bodyClosed = true;
+      return;
+    }
+
+    if (rfoHeading.test(t)) {
+      inRfo = true;
+      section = "diagnostics";
+      lastKey = null;
+      return;
+    }
+
+    if (inRfo) {
+      const ci = t.indexOf(":");
+      if (ci > 0) {
+        const k = t.slice(0, ci).trim().toLowerCase().replace(/\s+/g, " ");
+        const v = t.slice(ci + 1).trim();
+        if (k === "problem" && v && !rfoProblem) rfoProblem = v;
+        if (k === "keterangan" && (v.includes("🆙") || /^(?:up|closed|done|clear|selesai)\b/i.test(v))) {
+          bodyClosed = true;
+        }
+      }
+      return;
     }
 
     // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" (huruf kapital semua)
@@ -292,7 +337,7 @@ function parseBlock(block: string, now: number): Incident | null {
         const msg = logM[7].trim();
         const disp = `${p2(d)}/${p2(mo)} ${p2(hh)}:${p2(mi)}`;
         actionItems.push(msg ? `${disp} — ${msg}` : disp);
-        if (earliest === null || built < earliest) earliest = built;
+        recordLogTs(built, msg);
         return;
       }
     }
@@ -347,7 +392,7 @@ function parseBlock(block: string, now: number): Incident | null {
           actionItems.push(msg ? `${disp} — ${msg}` : disp);
           const dp = logDate ?? dateFromTicket(tshootTicket ?? fields["ticket"] ?? block) ?? jakartaParts(now);
           const built = makeJakartaDate(dp.year, dp.month, dp.day, hh, mm, ss);
-          if (built !== null && (earliest === null || built < earliest)) earliest = built;
+          if (built !== null) recordLogTs(built, msg);
         } else if (!/^[-=]+$/.test(t)) {
           actionItems.push(t);
         }
@@ -386,7 +431,11 @@ function parseBlock(block: string, now: number): Incident | null {
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";
-  const isResolved = ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "UP", "DONE"].includes(status) || headerTag === "CLOSED";
+  const isResolved =
+    bodyClosed ||
+    ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "UP", "DONE"].includes(status) ||
+    headerTag === "CLOSED";
+  if (bodyClosed) status = "CLOSED";
 
   let openedAt: number;
   let src: OpenTimeSource;
@@ -396,6 +445,15 @@ function parseBlock(block: string, now: number): Incident | null {
   else if (earliest !== null) { openedAt = earliest; src = "Log Awal"; }
   else if (fromInc !== null) { openedAt = fromInc; src = "ID Tiket"; }
   else { openedAt = now; src = "Waktu Paste"; }
+
+  const explicitClose = fields["close_datetime"] ? parseExplicit(fields["close_datetime"]) : null;
+  let resolvedAt: number | null = null;
+  if (isResolved) {
+    if (explicitClose !== null) resolvedAt = explicitClose;
+    else if (explicitCloseLog !== null && explicitCloseLog >= openedAt) resolvedAt = explicitCloseLog;
+    else if (latest !== null && latest >= openedAt) resolvedAt = latest;
+    else resolvedAt = now;
+  }
 
   const slaM = fields["sla"]?.match(/(\d+)/);
   const slaN = slaM ? parseFloat(slaM[1]) : NaN;
@@ -427,7 +485,8 @@ function parseBlock(block: string, now: number): Incident | null {
     pausedSeconds: 0,
     pauseStartedAt: null,
     isResolved,
-    resolvedAt: isResolved ? now : null,
+    resolvedAt,
+    notes: rfoProblem ? `RFO: ${rfoProblem}` : "",
     createdAt: now,
     updatedAt: now,
   };

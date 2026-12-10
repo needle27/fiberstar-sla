@@ -188,8 +188,11 @@ export default function Dashboard() {
     writeCache(list);
     if (filter === "resolved" || filter === "paused" || filter === "archived") setFilter("all");
     call("POST", { incidents: touched });
+    const resolvedCount = touched.filter((t) => t.isResolved).length;
     if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
+    else if (added === 1 && resolvedCount === 1) say(`Tiket close ditambahkan: ${touched[0].ticket} (cek jam selesai lalu klik Arsipkan Done).`);
     else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
+    else if (added && resolvedCount === added) say(`+${added} tiket close ditambahkan (cek jam selesai lalu klik Arsipkan Done).`);
     else if (added) say(`+${added} tiket ditambahkan & countdown dimulai.`);
     else say(`${updated} tiket diperbarui.`);
   }
@@ -650,7 +653,13 @@ function Card(p: {
       <div className="meter"><i style={{ width: `${Math.round(progress(i, now) * 100)}%` }} /></div>
       <div className="count-sub">
         <span>Open {fmtWIB(i.openedAt)}</span>
-        <span>{rem > 0 || i.isResolved ? `Batas ${fmtWIB(deadline)}` : "Lewat SLA"}</span>
+        <span>
+          {i.isResolved && i.resolvedAt
+            ? `Selesai ${fmtWIB(i.resolvedAt)}`
+            : rem > 0
+              ? `Batas ${fmtWIB(deadline)}`
+              : "Lewat SLA"}
+        </span>
       </div>
 
       {i.isPaused && i.holdReason && (
@@ -809,13 +818,19 @@ function EditModal({
   const [portPon, setPortPon] = useState(incident.portPon === "-" ? "" : incident.portPon);
   const [slaHours, setSlaHours] = useState(String(incident.slaHours));
   const [openWib, setOpenWib] = useState(() => toWibInputValue(incident.openedAt));
+  const [isResolved, setIsResolved] = useState(incident.isResolved);
+  const [closeWib, setCloseWib] = useState(() => toWibInputValue(incident.resolvedAt ?? Date.now()));
+  const [holdMins, setHoldMins] = useState(() => String(Math.round(incident.pausedSeconds / 60)));
   const [notes, setNotes] = useState(incident.notes ?? "");
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const parsedOpen = fromWibInputValue(openWib);
+    const parsedClose = isResolved ? fromWibInputValue(closeWib) : null;
     const parsedSla = parseFloat(slaHours);
+    const parsedHold = parseFloat(holdMins);
     const validSla = Number.isFinite(parsedSla) && parsedSla > 0 && parsedSla <= 168 ? parsedSla : incident.slaHours;
+    const validHoldSec = Number.isFinite(parsedHold) && parsedHold >= 0 ? Math.round(parsedHold * 60) : incident.pausedSeconds;
     const openChanged = parsedOpen !== null && Math.abs(parsedOpen - incident.openedAt) >= 60_000;
     onSave({
       ...incident,
@@ -828,6 +843,12 @@ function EditModal({
       slaHours: validSla,
       openedAt: openChanged && parsedOpen !== null ? parsedOpen : incident.openedAt,
       openTimeSource: openChanged ? "Manual" : incident.openTimeSource,
+      pausedSeconds: validHoldSec,
+      isResolved,
+      resolvedAt: isResolved ? (parsedClose ?? incident.resolvedAt ?? Date.now()) : null,
+      status: isResolved ? "CLOSED" : incident.status === "CLOSED" || incident.status === "DONE" ? "DOWN" : incident.status,
+      isPaused: isResolved ? false : incident.isPaused,
+      pauseStartedAt: isResolved ? null : incident.pauseStartedAt,
       notes: notes.trim(),
     });
   }
@@ -872,6 +893,27 @@ function EditModal({
             <span>Target SLA (Jam)</span>
             <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
           </label>
+          <label>
+            <span>Total Hold (Menit)</span>
+            <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
+          </label>
+          <label>
+            <span>Status Tiket</span>
+            <button
+              type="button"
+              className={`btn ${isResolved ? "wa" : ""}`}
+              style={{ height: 40 }}
+              onClick={() => setIsResolved((v) => !v)}
+            >
+              {isResolved ? "Sudah Close (Done)" : "Masih Aktif"}
+            </button>
+          </label>
+          {isResolved && (
+            <label className="full">
+              <span>Waktu Selesai / Close (WIB)</span>
+              <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
+            </label>
+          )}
           <label className="full">
             <span>Catatan PIC Area</span>
             <textarea className="field" rows={3} placeholder="Catatan koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
