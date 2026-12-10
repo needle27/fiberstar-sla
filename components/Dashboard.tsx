@@ -729,11 +729,9 @@ export default function Dashboard() {
 
       <KpiPanel
         all={kAll}
-        teams={kTeams}
         period={period}
         onPeriod={setPeriod}
         onCopyWA={copyKpiWA}
-        onCopyTeamWA={copyTeamWA}
         onExportCsv={exportCsv}
       />
 
@@ -844,6 +842,8 @@ export default function Dashboard() {
         </div>
       )}
 
+      <LeaderboardPanel teams={kTeams} onCopyTeamWA={copyTeamWA} />
+
       {holdTarget && (
         <HoldModal
           incident={holdTarget}
@@ -885,24 +885,18 @@ const kpiTone = (v: number | null) => (v == null ? "na" : v >= SLA_TARGET ? "goo
 
 function KpiPanel({
   all,
-  teams,
   period,
   onPeriod,
   onCopyWA,
-  onCopyTeamWA,
   onExportCsv,
 }: {
   all: Kpi;
-  teams: TeamKpi[];
   period: KpiPeriod;
   onPeriod: (p: KpiPeriod) => void;
   onCopyWA: () => void;
-  onCopyTeamWA: (t: TeamKpi) => void;
   onExportCsv: () => void;
 }) {
   const neededArea = neededForSlaTarget(all.met, all.breached);
-  const topTeam = teams.find((t) => t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET);
-  const onTargetCount = teams.filter((t) => (t.pct ?? 0) >= SLA_TARGET).length;
 
   return (
     <section className="kpi">
@@ -954,7 +948,16 @@ function KpiPanel({
           <div><b>{all.paused}</b><span>Hold</span></div>
         </div>
       </div>
+    </section>
+  );
+}
 
+function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTeamWA: (t: TeamKpi) => void }) {
+  const topTeam = teams.find((t) => t.rank === 1 && (t.pct ?? 0) >= SLA_TARGET);
+  const onTargetCount = teams.filter((t) => (t.pct ?? 0) >= SLA_TARGET).length;
+
+  return (
+    <section className="kpi">
       <div className="team-sec-head">
         <div className="kpi-title">Leaderboard & Performa Tim</div>
         {teams.length > 0 && (
@@ -1018,11 +1021,8 @@ function KpiPanel({
                   <u style={{ left: `${SLA_TARGET}%` }} />
                 </div>
 
-                <div className="team-metrics">
-                  <div><b>{t.met}</b><span>On-time</span></div>
-                  <div><b>{t.breached}</b><span>Lewat</span></div>
-                  <div><b>{t.running + t.paused}</b><span>Proses</span></div>
-                  <div><b>{formatDurationShort(t.mttrSeconds)}</b><span>MTTR</span></div>
+                <div className="team-stats">
+                  {t.met} on-time · {t.breached} lewat · {t.running + t.paused} proses · MTTR {formatDurationShort(t.mttrSeconds)}
                 </div>
 
                 <div className="team-motiv" title={t.motivation}>{t.motivation}</div>
