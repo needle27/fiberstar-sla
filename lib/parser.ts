@@ -24,9 +24,9 @@ const headerSuffix = /\s*\(\(([^)]+)\)\)\s*$/;
 const dmyLogLine = /^(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s+(\d{1,2})[:.](\d{2})(?::(\d{2}))?\s*(?:WIB|WITA|WIT)?\s*[:\-–]?\s*(.*)$/i;
 // Baris tanggal-waktu berdiri sendiri, mis. "2026-12-10 00:41:04" (penanda output CLI)
 const isoStamp = /^20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}[T\s]+\d{1,2}:\d{2}(?::\d{2})?$/;
-const closedMarker = /^[*_~`(\s]*(?:CLOSED|TT\s*CLOSE(?:D)?|DONE|CLEAR|RESOLVED|SOLVED)[*_~`)\s]*$/i;
+const closedMarker = /^[=\-*_~`(\s]*(?:CLOSED?|TT\s*CLOSED?|DONE|CLEAR|RESOLVED|SOLVED)[=\-*_~`)\s]*$/i;
 const rfoHeading = /^[*_\s]*RFO[*_\s:]*$/i;
-const closeLogText = /\b(?:tt\s*close(?:d)?|tiket\s*close(?:d)?|closed|clear|resolved|solved|done)\b/i;
+const closeLogText = /\b(?:tt\s*closed?|tiket\s*closed?|closed|clear|resolved|solved|done)\b/i;
 const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 
 type Ymd = { year: number; month: number; day: number };
@@ -291,17 +291,19 @@ function parseBlock(block: string, now: number): Incident | null {
       return;
     }
 
-    if (inRfo) {
+    // Deteksi KETERANGAN : 🆙 / UP / CLOSED (di mana saja setelah header) dan PROBLEM RFO
+    if (inRfo || section === "diagnostics" || section === "actions") {
       const ci = t.indexOf(":");
       if (ci > 0) {
-        const k = t.slice(0, ci).trim().toLowerCase().replace(/\s+/g, " ");
-        const v = t.slice(ci + 1).trim();
-        if (k === "problem" && v && !rfoProblem) rfoProblem = v;
-        if (k === "keterangan" && (v.includes("🆙") || /^(?:up|closed|done|clear|selesai)\b/i.test(v))) {
+        const k = t.slice(0, ci).replace(/[*_]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
+        const v = t.slice(ci + 1).replace(/[*_]/g, "").trim();
+        if ((inRfo || section === "diagnostics") && k === "problem" && v && !rfoProblem) rfoProblem = v;
+        if (k === "keterangan" && (v.includes("🆙") || /^(?:up|closed?|done|clear|selesai)\b/i.test(v))) {
           bodyClosed = true;
+          return;
         }
       }
-      return;
+      if (inRfo) return;
     }
 
     // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" (huruf kapital semua)
