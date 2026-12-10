@@ -454,23 +454,65 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
 export function buildFollowUpWA(i: Incident, now: number): string {
   const rem = signedRemaining(i, now);
   const deadline = i.openedAt + i.slaHours * 3600_000 + totalPausedSec(i, now) * 1000;
+  const clean = (v: string) => (v && v.trim() && v.trim() !== "-" ? v.trim() : "");
+  const team = clean(i.tim);
+  const pic = clean(i.pic);
+  const notes = clean(i.notes ?? "");
+  const hasProgress = i.actionItems.length > 0;
   const slaLine = i.isResolved
     ? `Status: DONE (${rem >= 0 ? "Sesuai SLA" : `Lewat SLA ${countdown(i, now)}`})`
     : i.isPaused
       ? `Status: HOLD${i.holdReason ? ` (${i.holdReason})` : ""} | Sisa: ${countdown(i, now)}`
       : rem > 0
-        ? `Status: ${i.status || "DOWN"} | Sisa SLA: *${countdown(i, now)}* (Batas ${fmtWIB(deadline)})`
+        ? `Status: ${clean(i.status) || "OPEN"} | Sisa SLA: *${countdown(i, now)}* (Batas ${fmtWIB(deadline)})`
         : `Status: *OVER SLA (${countdown(i, now)})*`;
 
-  const lines = [
-    `*FOLLOW UP SLA — ${i.ticket}*`,
-    `Site: ${i.title}`,
-    `Lokasi: ${i.location} | Device: ${i.device}${i.portPon && i.portPon !== "-" ? ` (${i.portPon})` : ""}`,
-    `Tim: ${i.tim}${i.pic && i.pic !== "-" ? ` | PIC: ${i.pic}` : ""}`,
-    slaLine,
-  ];
-  if (i.notes) lines.push(`Catatan: ${i.notes}`);
-  if (!i.isResolved) lines.push(`Mohon update progress terakhir tim di lapangan. Terima kasih.`);
+  const lines = [`*FOLLOW UP SLA — ${i.ticket}*`];
+  if (clean(i.title)) lines.push(`Site: ${clean(i.title)}`);
+  const place = [clean(i.location), clean(i.device)].filter(Boolean).join(" | ");
+  if (place) lines.push(`Lokasi: ${place}${clean(i.portPon) ? ` (${clean(i.portPon)})` : ""}`);
+  lines.push(
+    team
+      ? `Tim: ${team}${pic ? ` | PIC: ${pic}` : ""}`
+      : `Tim: *belum ada* (menunggu penugasan)${pic ? ` | PIC: ${pic}` : ""}`,
+  );
+  lines.push(slaLine);
+
+  if (i.isResolved) {
+    lines.push(`Selesai: ${fmtWIB(i.resolvedAt ?? i.updatedAt)}`);
+  } else if (hasProgress) {
+    lines.push(`Progress terakhir: ${i.actionItems[i.actionItems.length - 1]}`);
+  } else {
+    lines.push(`Progress: *belum ada update* dari lapangan sejak ${fmtWIB(i.createdAt)}`);
+  }
+
+  if (i.complaints.length) {
+    lines.push(`Komplain user (${i.complaints.length}): ${i.complaints[i.complaints.length - 1]}`);
+  }
+  if (notes) lines.push(`Catatan: ${notes}`);
+
+  if (i.isResolved) {
+    lines.push(``, `Terima kasih atas penanganan & konfirmasi selesainya. 🙏`);
+  } else if (i.isPaused) {
+    lines.push(
+      ``,
+      team
+        ? `Tiket sedang Hold — mohon info ETA lanjut penanganan. Terima kasih.`
+        : `Tiket sedang Hold — mohon konfirmasi tim yang menangani & ETA lanjut. Terima kasih.`,
+    );
+  } else if (!team) {
+    lines.push(
+      ``,
+      hasProgress
+        ? `Mohon konfirmasi tim yang menangani & update progress terakhir. Terima kasih.`
+        : `Mohon konfirmasi tim yang menangani & info progress penanganan. Terima kasih.`,
+    );
+  } else if (!hasProgress) {
+    lines.push(``, `Mohon info progress penanganan dari tim ${team}. Terima kasih.`);
+  } else {
+    lines.push(``, `Mohon update progress berikutnya / ETA selesai. Terima kasih.`);
+  }
+
   return lines.join("\n");
 }
 
