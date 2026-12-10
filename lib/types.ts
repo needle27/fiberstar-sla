@@ -6,6 +6,12 @@ export type OpenTimeSource =
   | "Waktu Paste"
   | "Manual";
 
+export interface HoldEntry {
+  startedAt: number;
+  endedAt: number | null;
+  reason: string;
+}
+
 /** Semua waktu disimpan sebagai epoch milidetik. */
 export interface Incident {
   id: string;
@@ -32,11 +38,18 @@ export interface Incident {
   isPaused: boolean;
   pausedSeconds: number;
   pauseStartedAt: number | null;
+  holdReason?: string;
+  holdHistory?: HoldEntry[];
   isResolved: boolean;
   resolvedAt: number | null;
+  isArchived?: boolean;
+  archivedAt?: number | null;
+  notes?: string;
+  version?: number;
   createdAt: number;
   updatedAt: number;
 }
 
-export type Filter = "all" | "active" | "critical" | "overdue" | "paused" | "resolved";
+export type Filter = "all" | "active" | "critical" | "overdue" | "paused" | "resolved" | "archived";
 export type Sort = "urgent" | "newest" | "ticket";
+export type KpiPeriod = "today" | "7d" | "month" | "all";

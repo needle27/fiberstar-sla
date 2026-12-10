@@ -1,8 +1,19 @@
-import type { Filter, Incident, Sort } from "./types";
+import type { Filter, Incident, KpiPeriod, Sort } from "./types";
 
 export const DEFAULT_SLA_HOURS = 6;
+export const SLA_TARGET = 95;
+const WIB_OFFSET_MS = 7 * 3600_000;
 
 export const slaDurationSec = (i: Incident) => Math.max(60, i.slaHours * 3600);
+
+/** Total detik Hold (termasuk sesi Hold yang sedang berjalan). */
+export function totalPausedSec(i: Incident, now: number): number {
+  const running =
+    i.isPaused && i.pauseStartedAt != null && !i.isResolved
+      ? Math.max(0, (now - i.pauseStartedAt) / 1000)
+      : 0;
+  return i.pausedSeconds + running;
+}
 
 /** Detik tersisa; <= 0 berarti lewat SLA. */
 export function signedRemaining(i: Incident, now: number): number {
@@ -14,6 +25,12 @@ export function signedRemaining(i: Incident, now: number): number {
         : now;
   const deadline = i.openedAt + slaDurationSec(i) * 1000;
   return (deadline - ref) / 1000 + i.pausedSeconds;
+}
+
+/** Durasi kerja efektif (detik) dari open sampai selesai, dikurangi waktu Hold. */
+export function repairDurationSec(i: Incident): number | null {
+  if (!i.isResolved || i.resolvedAt == null) return null;
+  return Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - i.pausedSeconds);
 }
 
 export const isOverdue = (i: Incident, now: number) =>
@@ -42,13 +59,22 @@ export function formatHMS(total: number) {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 }
 
+export function formatDurationShort(sec: number | null) {
+  if (sec == null) return "–";
+  const mins = Math.max(0, Math.round(sec / 60));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}j` : `${h}j ${m}m`;
+}
+
 export function countdown(i: Incident, now: number) {
   const r = signedRemaining(i, now);
   return r > 0 ? formatHMS(Math.ceil(r)) : `+${formatHMS(Math.floor(-r))}`;
 }
 
 export function badge(i: Incident, now: number) {
-  if (i.isResolved) return "DONE";
+  if (i.isResolved) return i.isArchived ? "ARSIP" : "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
   return i.status || "DOWN";
@@ -65,8 +91,21 @@ export function tone(i: Incident, now: number): Tone {
 }
 
 export function counts(list: Incident[], now: number) {
-  const c = { all: list.length, active: 0, critical: 0, overdue: 0, paused: 0, resolved: 0 };
+  const c: Record<Filter, number> = {
+    all: 0,
+    active: 0,
+    critical: 0,
+    overdue: 0,
+    paused: 0,
+    resolved: 0,
+    archived: 0,
+  };
   for (const i of list) {
+    if (i.isArchived) {
+      c.archived++;
+      continue;
+    }
+    c.all++;
     if (i.isResolved) c.resolved++;
     else {
       if (i.isPaused) c.paused++;
@@ -77,19 +116,34 @@ export function counts(list: Incident[], now: number) {
       if (isOverdue(i, now)) c.overdue++;
     }
   }
-  return c as Record<Filter, number>;
+  return c;
 }
 
 function matches(i: Incident, q: string) {
   if (!q) return true;
-  return [i.title, i.ticket, i.secondaryTicket, i.crt, i.location, i.device, i.portPon, i.pic, i.tim, i.status, i.kind]
-    .some((v) => v.toLowerCase().includes(q));
+  return [
+    i.title,
+    i.ticket,
+    i.secondaryTicket,
+    i.crt,
+    i.location,
+    i.device,
+    i.portPon,
+    i.pic,
+    i.tim,
+    i.status,
+    i.kind,
+    i.notes ?? "",
+    i.holdReason ?? "",
+  ].some((v) => v.toLowerCase().includes(q));
 }
 
 export function visible(list: Incident[], filter: Filter, sort: Sort, query: string, now: number) {
   const q = query.trim().toLowerCase();
   const f = list.filter((i) => {
     if (!matches(i, q)) return false;
+    if (filter === "archived") return !!i.isArchived;
+    if (i.isArchived) return false;
     switch (filter) {
       case "all": return true;
       case "active": return !i.isResolved && !i.isPaused;
@@ -121,6 +175,34 @@ const wibFmt = new Intl.DateTimeFormat("id-ID", {
 });
 export function fmtWIB(ts: number) {
   return wibFmt.format(new Date(ts)).replace(",", "").replace(/\./g, ":") + " WIB";
+}
+
+const wibFullFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+export function fmtWIBFull(ts: number) {
+  return wibFullFmt.format(new Date(ts)).replace(",", "").replace(/\./g, ":") + " WIB";
+}
+
+/** Konversi epoch ms ke string input datetime-local dalam WIB (YYYY-MM-DDTHH:mm). */
+export function toWibInputValue(ts: number): string {
+  const d = new Date(ts + WIB_OFFSET_MS);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
+/** Parse nilai input datetime-local (dianggap WIB) menjadi epoch ms. */
+export function fromWibInputValue(val: string): number | null {
+  const m = val.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi) - WIB_OFFSET_MS;
 }
 
 /** Gabungkan hasil parse ke daftar yang ada (cocokkan lewat nomor tiket). */
@@ -157,21 +239,42 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
       if (p.isResolved && !e.isResolved) {
         e.isResolved = true;
         e.resolvedAt = now;
+      } else if (!p.isResolved && e.isArchived) {
+        e.isArchived = false;
+        e.archivedAt = null;
       }
+      e.version = (e.version ?? 0) + 1;
       e.updatedAt = now;
       list[idx] = e;
       touched.push(e);
       updated++;
     } else {
-      list.unshift(p);
-      touched.push(p);
+      const item = { ...p, version: 1 };
+      list.unshift(item);
+      touched.push(item);
       added++;
     }
   }
   return { list, touched, added, updated };
 }
 
-export const SLA_TARGET = 95;
+export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
+  { key: "today", label: "Hari ini" },
+  { key: "7d", label: "7 Hari" },
+  { key: "month", label: "Bulan ini" },
+  { key: "all", label: "Semua" },
+];
+
+/** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
+export function filterByPeriod(list: Incident[], period: KpiPeriod, now: number): Incident[] {
+  if (period === "all") return list;
+  const d = new Date(now + WIB_OFFSET_MS);
+  const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
+  let start = todayStart;
+  if (period === "7d") start = todayStart - 6 * 86_400_000;
+  else if (period === "month") start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS;
+  return list.filter((i) => i.openedAt >= start);
+}
 
 export type Kpi = {
   total: number;
@@ -181,26 +284,42 @@ export type Kpi = {
   paused: number;
   /** Persentase tiket yang memenuhi SLA dari tiket yang sudah final (selesai / sudah lewat SLA). null jika belum ada data. */
   pct: number | null;
+  /** Rata-rata durasi perbaikan (detik) untuk tiket yang sudah selesai (dikurangi waktu Hold). */
+  mttrSeconds: number | null;
 };
 
-function emptyKpi(): Kpi {
-  return { total: 0, met: 0, breached: 0, running: 0, paused: 0, pct: null };
+type KpiAcc = Kpi & { _durSum: number; _durCnt: number };
+
+function emptyKpi(): KpiAcc {
+  return { total: 0, met: 0, breached: 0, running: 0, paused: 0, pct: null, mttrSeconds: null, _durSum: 0, _durCnt: 0 };
 }
 
-function addKpi(k: Kpi, i: Incident, now: number) {
+function addKpi(k: KpiAcc, i: Incident, now: number) {
   k.total++;
   if (i.isResolved) {
     if (signedRemaining(i, now) >= 0) k.met++;
     else k.breached++;
+    const dur = repairDurationSec(i);
+    if (dur != null) {
+      k._durSum += dur;
+      k._durCnt++;
+    }
   } else if (isOverdue(i, now)) k.breached++;
   else if (i.isPaused) k.paused++;
   else k.running++;
 }
 
-function finishKpi(k: Kpi) {
+function finishKpi(k: KpiAcc): Kpi {
   const done = k.met + k.breached;
-  k.pct = done ? (k.met / done) * 100 : null;
-  return k;
+  return {
+    total: k.total,
+    met: k.met,
+    breached: k.breached,
+    running: k.running,
+    paused: k.paused,
+    pct: done ? (k.met / done) * 100 : null,
+    mttrSeconds: k._durCnt ? k._durSum / k._durCnt : null,
+  };
 }
 
 export function kpiAll(list: Incident[], now: number): Kpi {
@@ -210,7 +329,7 @@ export function kpiAll(list: Incident[], now: number): Kpi {
 }
 
 export function kpiByTeam(list: Incident[], now: number): (Kpi & { team: string })[] {
-  const m = new Map<string, Kpi>();
+  const m = new Map<string, KpiAcc>();
   for (const i of list) {
     const t = i.tim && i.tim !== "-" ? i.tim.trim() : "Tanpa Tim";
     if (!m.has(t)) m.set(t, emptyKpi());
@@ -219,4 +338,142 @@ export function kpiByTeam(list: Incident[], now: number): (Kpi & { team: string 
   return [...m.entries()]
     .map(([team, k]) => ({ team, ...finishKpi(k) }))
     .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.total - a.total);
+}
+
+/** Buat pesan follow-up siap tempel ke grup WhatsApp tim lapangan. */
+export function buildFollowUpWA(i: Incident, now: number): string {
+  const rem = signedRemaining(i, now);
+  const deadline = i.openedAt + i.slaHours * 3600_000 + totalPausedSec(i, now) * 1000;
+  const slaLine = i.isResolved
+    ? `Status: DONE (${rem >= 0 ? "Sesuai SLA" : `Lewat SLA ${countdown(i, now)}`})`
+    : i.isPaused
+      ? `Status: HOLD${i.holdReason ? ` (${i.holdReason})` : ""} | Sisa: ${countdown(i, now)}`
+      : rem > 0
+        ? `Status: ${i.status || "DOWN"} | Sisa SLA: *${countdown(i, now)}* (Batas ${fmtWIB(deadline)})`
+        : `Status: *OVER SLA (${countdown(i, now)})*`;
+
+  const lines = [
+    `*FOLLOW UP SLA — ${i.ticket}*`,
+    `Site: ${i.title}`,
+    `Lokasi: ${i.location} | Device: ${i.device}${i.portPon && i.portPon !== "-" ? ` (${i.portPon})` : ""}`,
+    `Tim: ${i.tim}${i.pic && i.pic !== "-" ? ` | PIC: ${i.pic}` : ""}`,
+    slaLine,
+  ];
+  if (i.notes) lines.push(`Catatan: ${i.notes}`);
+  if (!i.isResolved) lines.push(`Mohon update progress terakhir tim di lapangan. Terima kasih.`);
+  return lines.join("\n");
+}
+
+/** Buat ringkasan rekap KPI siap kirim ke WhatsApp koordinator/manajemen. */
+export function buildKpiRecapWA(
+  all: Kpi,
+  teams: (Kpi & { team: string })[],
+  periodLabel: string,
+  now: number,
+): string {
+  const pctStr = (v: number | null) => (v == null ? "-" : `${v.toFixed(v === 100 ? 0 : 1)}%`);
+  const status =
+    all.pct == null
+      ? "Belum ada tiket final"
+      : all.pct >= SLA_TARGET
+        ? `TERCAPAI (Target ${SLA_TARGET}%)`
+        : `DI BAWAH TARGET ${SLA_TARGET}%`;
+
+  const lines = [
+    `*REKAP KPI SLA AREA — ${periodLabel.toUpperCase()}*`,
+    `Update: ${fmtWIB(now)}`,
+    `SLA Area: *${pctStr(all.pct)}* (${status})`,
+    `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
+    `Tiket: ${all.total} total | ${all.met} sesuai SLA | ${all.breached} lewat SLA | ${all.running} jalan | ${all.paused} hold`,
+  ];
+  if (teams.length) {
+    lines.push("", "*Performa per Tim:*");
+    for (const t of teams) {
+      lines.push(
+        `• ${t.team}: *${pctStr(t.pct)}* (${t.total} tiket: ${t.met} ok, ${t.breached} over, ${t.running + t.paused} proses | MTTR ${formatDurationShort(t.mttrSeconds)})`,
+      );
+    }
+  }
+  return lines.join("\n");
+}
+
+function csvCell(v: string | number | boolean | null | undefined): string {
+  const s = v == null ? "" : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Generate file CSV (UTF-8 BOM agar rapi dibuka di Excel). */
+export function incidentsToCsv(list: Incident[], now: number): string {
+  const header = [
+    "Tiket",
+    "Tiket Sekunder",
+    "Jenis",
+    "Site / Judul",
+    "Lokasi",
+    "Device",
+    "Port/PON",
+    "Dampak User",
+    "PIC",
+    "Tim",
+    "Open (WIB)",
+    "Selesai (WIB)",
+    "SLA (Jam)",
+    "Durasi Hold (Menit)",
+    "MTTR (Menit)",
+    "Status",
+    "Status SLA",
+    "Alasan Hold",
+    "Arsip",
+    "Catatan",
+  ];
+  const rows = list.map((i) => {
+    const rem = signedRemaining(i, now);
+    const slaStatus = i.isResolved
+      ? rem >= 0
+        ? "SESUAI SLA"
+        : "LEWAT SLA"
+      : isOverdue(i, now)
+        ? "OVER SLA"
+        : i.isPaused
+          ? "HOLD"
+          : "BERJALAN";
+    const dur = repairDurationSec(i);
+    const holdMin = Math.round(totalPausedSec(i, now) / 60);
+    return [
+      i.ticket,
+      i.secondaryTicket,
+      i.kind,
+      i.title,
+      i.location,
+      i.device,
+      i.portPon,
+      i.impact,
+      i.pic,
+      i.tim,
+      fmtWIBFull(i.openedAt),
+      i.resolvedAt ? fmtWIBFull(i.resolvedAt) : "",
+      i.slaHours,
+      holdMin,
+      dur != null ? Math.round(dur / 60) : "",
+      i.status,
+      slaStatus,
+      i.holdReason ?? "",
+      i.isArchived ? "Ya" : "Tidak",
+      i.notes ?? "",
+    ].map(csvCell).join(",");
+  });
+  return "\uFEFF" + [header.map(csvCell).join(","), ...rows].join("\r\n");
+}
+
+export function toMapsLink(address: string, location: string): string | null {
+  const q = (address || (location !== "-" ? location : "")).trim();
+  if (!q) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
+export function toWaLink(contact: string): string | null {
+  const digits = contact.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const intl = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  return `https://wa.me/${intl}`;
 }
