@@ -638,6 +638,7 @@ export default function Dashboard() {
       if (i.isResolved) {
         i.isResolved = false;
         i.resolvedAt = null;
+        i.restoredAt = null;
         i.isArchived = false;
         i.archivedAt = null;
         if (i.status === "DONE" || i.status === "CLOSED") i.status = "DOWN";
@@ -1379,6 +1380,7 @@ function EditModal({
       pausedSeconds: validHoldSec,
       isResolved,
       resolvedAt: isResolved ? Math.max(parsedClose ?? incident.resolvedAt ?? Date.now(), nextOpen) : null,
+      restoredAt: isResolved ? null : incident.restoredAt ?? null,
       status: isResolved ? "CLOSED" : incident.status === "CLOSED" || incident.status === "DONE" ? "DOWN" : incident.status,
       isPaused: isResolved ? false : incident.isPaused,
       pauseStartedAt: isResolved || !incident.isPaused ? null : endedAt,

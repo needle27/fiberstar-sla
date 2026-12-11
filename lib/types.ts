@@ -4,6 +4,7 @@ export type OpenTimeSource =
   | "Log Awal"
   | "ID Tiket"
   | "Waktu Paste"
+  | "TT Release"
   | "Manual";
 
 export interface HoldEntry {
@@ -44,6 +45,8 @@ export interface Incident {
   resolvedAt: number | null;
   isArchived?: boolean;
   archivedAt?: number | null;
+  /** Waktu link up (SLA berhenti, tiket menunggu RFO/close). */
+  restoredAt?: number | null;
   notes?: string;
   version?: number;
   createdAt: number;

@@ -28,6 +28,9 @@ const closedMarker = /^[=\-*_~`(\s]*(?:CLOSED?|TT\s*CLOSED?|DONE|CLEAR|RESOLVED|
 const rfoHeading = /^[*_\s]*RFO[*_\s:]*$/i;
 const closeLogText = /\b(?:tt\s*closed?|tiket\s*closed?|closed|clear|resolved|solved|done)\b/i;
 const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
+// "TT release" = tiket mulai (SLA dimulai). "link up" = link sudah up (SLA berhenti, tunggu RFO).
+const ttReleaseRe = /\btt\s*release\b/i;
+const linkUpRe = /\blink\s*up\b|\binfo\w*\s+link\s+up\b/i;
 
 type Ymd = { year: number; month: number; day: number };
 
@@ -255,6 +258,8 @@ function parseBlock(block: string, now: number): Incident | null {
   let earliest: number | null = null;
   let latest: number | null = null;
   let explicitCloseLog: number | null = null;
+  let ttReleaseAt: number | null = null;
+  let linkUpAt: number | null = null;
   let bodyClosed = false;
   let inRfo = false;
   let rfoProblem = "";
@@ -265,6 +270,8 @@ function parseBlock(block: string, now: number): Incident | null {
   const recordLogTs = (ts: number, msg: string) => {
     if (earliest === null || ts < earliest) earliest = ts;
     if (latest === null || ts > latest) latest = ts;
+    if (ttReleaseRe.test(msg) && (ttReleaseAt === null || ts < ttReleaseAt)) ttReleaseAt = ts;
+    if (linkUpRe.test(msg) && (linkUpAt === null || ts > linkUpAt)) linkUpAt = ts;
     if (closeLogText.test(msg) && !closeJbText.test(msg)) {
       if (explicitCloseLog === null || ts > explicitCloseLog) explicitCloseLog = ts;
     }
@@ -309,7 +316,7 @@ function parseBlock(block: string, now: number): Incident | null {
         const head =
           /^(action (item|plan)|progress|update|list (user )?complaint)/.test(h) ||
           dmyLogLine.test(t) ||
-          /^TEAM\s+\S/.test(t);
+          /^TEAM\s*:?\s*\S/.test(t);
         if (!head) return;
         inRfo = false;
         section = "header";
@@ -317,9 +324,9 @@ function parseBlock(block: string, now: number): Incident | null {
       }
     }
 
-    // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" (huruf kapital semua)
-    if (/^TEAM\s+\S/.test(t) && t === t.toUpperCase()) {
-      if (!teamLine) teamLine = t.replace(/^TEAM\s+/, "").trim();
+    // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" atau "TEAM:FAHIZAL JK2-FO3" (huruf kapital semua)
+    if (/^TEAM\s*:?\s*\S/.test(t) && t === t.toUpperCase()) {
+      if (!teamLine) teamLine = t.replace(/^TEAM\s*:?\s*/, "").trim();
       return;
     }
     if (/^=+.*=+$/.test(t)) return;
@@ -337,6 +344,12 @@ function parseBlock(block: string, now: number): Incident | null {
     const low = t.toLowerCase();
     if (low.startsWith("interface") && low.includes("description")) { section = "diagnostics"; lastKey = null; return; }
     if (low.startsWith("port") && low.includes("operate")) { section = "diagnostics"; lastKey = null; return; }
+    // Bagian "Last physical up time" dan seterusnya berisi status interface (Rx/Tx, up/down), bukan action item.
+    if (low.startsWith("last physical up time")) {
+      const up = parseExplicit(t.slice(t.indexOf(":") + 1));
+      if (up !== null && (linkUpAt === null || up > linkUpAt)) linkUpAt = up;
+      section = "diagnostics"; lastKey = null; return;
+    }
 
     if (isoStamp.test(t)) { section = "diagnostics"; lastKey = null; return; }
     const logM = t.match(dmyLogLine);
@@ -439,24 +452,27 @@ function parseBlock(block: string, now: number): Incident | null {
 
   const rawContact = fields["telp"] ?? "";
   const contact = /\d/.test(rawContact) ? rawContact : ""; // abaikan "On coord", dll.
-  // PIC = nama di baris TEAM (tanpa kode di dalam kurung); Tim = teks lengkap baris TEAM.
-  const teamPic = teamLine ? teamLine.replace(/\(.*$/, "").trim() : undefined;
+  // PIC = nama di baris TEAM (tanpa kode di dalam kurung / kode tim seperti JK2-FO3); Tim = teks lengkap baris TEAM.
+  const teamPic = teamLine ? teamLine.replace(/\(.*$/, "").replace(/\s+[A-Z]{1,3}\d[\w-]*$/i, "").trim() : undefined;
   const pic = firstNonEmpty([fields["pic"], teamPic, pickBestMention(mentions), contactName(contact)]) ?? "-";
   const tim = firstNonEmpty([fields["tim"], teamLine]) ?? "-";
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";
+  // Hanya close/closed yang menyelesaikan tiket. Link up (UP) hanya menghentikan SLA: menunggu RFO.
   const isResolved =
     bodyClosed ||
-    ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "UP", "DONE"].includes(status) ||
+    ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "DONE"].includes(status) ||
     headerTag === "CLOSED";
   if (bodyClosed) status = "CLOSED";
 
+  // "TT release" = mulai tiket (SLA dihitung dari sini). Baris ini ada di log, jadi pakai waktu log pertama.
   let openedAt: number;
   let src: OpenTimeSource;
   const explicit = fields["open_datetime"] ? parseExplicit(fields["open_datetime"]) : null;
   const fromInc = dateFromInc(primary);
   if (explicit !== null) { openedAt = explicit; src = "Open Date/Time"; }
+  else if (ttReleaseAt !== null) { openedAt = ttReleaseAt; src = "TT Release"; }
   else if (earliest !== null) { openedAt = earliest; src = "Log Awal"; }
   else if (fromInc !== null) { openedAt = fromInc; src = "ID Tiket"; }
   else { openedAt = now; src = "Waktu Paste"; }
@@ -469,6 +485,8 @@ function parseBlock(block: string, now: number): Incident | null {
     else if (latest !== null && latest >= openedAt) resolvedAt = latest;
     else resolvedAt = now;
   }
+  // Link up: waktu SLA berhenti sementara (menunggu RFO / close).
+  const restoredAt = !isResolved && linkUpAt !== null && linkUpAt >= openedAt ? linkUpAt : null;
 
   const slaM = fields["sla"]?.match(/(\d+)/);
   const slaN = slaM ? parseFloat(slaM[1]) : NaN;
@@ -501,6 +519,7 @@ function parseBlock(block: string, now: number): Incident | null {
     pauseStartedAt: null,
     isResolved,
     resolvedAt,
+    restoredAt,
     notes: rfoProblem ? `RFO: ${rfoProblem}` : "",
     createdAt: now,
     updatedAt: now,

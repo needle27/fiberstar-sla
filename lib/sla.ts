@@ -6,6 +6,13 @@ const WIB_OFFSET_MS = 7 * 3600_000;
 
 export const slaDurationSec = (i: Incident) => Math.max(60, i.slaHours * 3600);
 
+/** Link up / close sudah terjadi: SLA berhenti (tiket Done atau menunggu RFO). */
+export const isStopped = (i: Incident) => i.isResolved || (i.restoredAt ?? null) !== null;
+
+/** Waktu SLA berhenti: close (Done) atau link up (waiting RFO). */
+export const stopTime = (i: Incident): number | null =>
+  i.isResolved && i.resolvedAt != null ? i.resolvedAt : i.restoredAt ?? null;
+
 /** Total detik Hold (termasuk sesi Hold yang sedang berjalan). */
 export function totalPausedSec(i: Incident, now: number): number {
   const running =
@@ -15,11 +22,12 @@ export function totalPausedSec(i: Incident, now: number): number {
   return i.pausedSeconds + running;
 }
 
-/** Detik tersisa; <= 0 berarti lewat SLA. */
+/** Detik tersisa; <= 0 berarti lewat SLA. Berhenti saat Done atau link up. */
 export function signedRemaining(i: Incident, now: number): number {
+  const stop = stopTime(i);
   const ref =
-    i.isResolved && i.resolvedAt != null
-      ? i.resolvedAt
+    stop != null
+      ? stop
       : i.isPaused && i.pauseStartedAt != null
         ? i.pauseStartedAt
         : now;
@@ -33,21 +41,22 @@ export function repairDurationSec(i: Incident): number | null {
   return Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - i.pausedSeconds);
 }
 
+/** Tiket masih berjalan dan sudah lewat SLA (belum link up / close). */
 export const isOverdue = (i: Incident, now: number) =>
-  !i.isResolved && signedRemaining(i, now) <= 0;
+  !isStopped(i) && signedRemaining(i, now) <= 0;
 
-/** Breached SLA, whether still running past the deadline or closed after it. */
+/** Breached SLA: masih berjalan lewat deadline, atau berhenti (link up/close) setelah deadline. */
 export const isLate = (i: Incident, now: number) =>
-  isOverdue(i, now) || (i.isResolved && signedRemaining(i, now) < 0);
+  isOverdue(i, now) || (isStopped(i) && signedRemaining(i, now) < 0);
 
 export function isCritical(i: Incident, now: number) {
-  if (i.isResolved || i.isPaused) return false;
+  if (isStopped(i) || i.isPaused) return false;
   const r = signedRemaining(i, now);
   return r > 0 && r <= 3600;
 }
 
 export function isWarning(i: Incident, now: number) {
-  if (i.isResolved || i.isPaused) return false;
+  if (isStopped(i) || i.isPaused) return false;
   const r = signedRemaining(i, now);
   return r > 3600 && r <= 7200;
 }
@@ -81,6 +90,7 @@ export function badge(i: Incident, now: number) {
   if (i.isResolved) return i.isArchived ? "ARCHIVED" : "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
+  if (i.restoredAt != null) return "WAITING RFO";
   return i.status || "DOWN";
 }
 
@@ -124,6 +134,7 @@ export function normalizeIncident(input: Incident): Incident {
   i.resolvedAt = i.resolvedAt ?? null;
   i.isArchived = !!i.isArchived;
   i.archivedAt = i.archivedAt ?? null;
+  i.restoredAt = i.restoredAt ?? null;
   if (!Number.isFinite(i.version)) i.version = 1;
   if (!Number.isFinite(i.createdAt)) i.createdAt = i.openedAt;
   if (!Number.isFinite(i.updatedAt)) i.updatedAt = i.createdAt;
@@ -291,6 +302,7 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
         e.isArchived = false;
         e.archivedAt = null;
       }
+      e.restoredAt = p.restoredAt ?? null;
       e.version = (e.version ?? 0) + 1;
       e.updatedAt = now;
       list[idx] = e;
