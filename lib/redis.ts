@@ -16,7 +16,7 @@ export function getRedis() {
   if (!client) {
     const c = creds();
     if (!c) {
-      throw new Error("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN belum diset");
+      throw new Error("UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN is not set");
     }
     client = new Redis(c);
   }

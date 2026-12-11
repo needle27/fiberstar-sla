@@ -50,6 +50,6 @@ export interface Incident {
   updatedAt: number;
 }
 
-export type Filter = "all" | "active" | "critical" | "overdue" | "paused" | "resolved" | "archived";
+export type Filter = "all" | "active" | "critical" | "overdue" | "late" | "paused" | "resolved" | "archived";
 export type Sort = "urgent" | "newest" | "ticket";
 export type KpiPeriod = "today" | "7d" | "month" | "all";

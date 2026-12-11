@@ -419,7 +419,7 @@ function parseBlock(block: string, now: number): Incident | null {
   if (!incTicket.test(primary) && !tTicket.test(primary)) return null;
   const title =
     firstNonEmpty([fields["description"], fields["nama"], headerTitle, primary !== "-" ? primary : null, headerLine]) ??
-    "Incident Tanpa Judul";
+    "Untitled incident";
   const device = firstNonEmpty([fields["device"], fields["olt"]]) ?? "-";
   const portPon = buildPortPon(fields["port_pon"], portExtra);
   const crt = firstNonEmpty([fields["crt"], block.match(crtRe)?.[0]]) ?? "";

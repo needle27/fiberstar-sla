@@ -5,7 +5,7 @@ export const COOKIE = "fs_session";
 
 function secret() {
   const s = process.env.SESSION_SECRET;
-  if (!s) throw new Error("SESSION_SECRET belum diset");
+  if (!s) throw new Error("SESSION_SECRET is not set");
   return s;
 }
 

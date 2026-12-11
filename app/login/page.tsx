@@ -24,7 +24,7 @@ export default function Login() {
       router.refresh();
     } else {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      setErr(j.error ?? "Password salah.");
+      setErr(j.error ?? "Wrong password.");
     }
   }
 
@@ -40,10 +40,10 @@ export default function Login() {
         </div>
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">Fiber SLA Command · Jakarta Barat · Utara · Pusat</p>
-        <p>Masukkan password untuk melihat dashboard.</p>
+        <p>Enter the password to view the dashboard.</p>
         <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
         {err && <div className="err">{err}</div>}
-        <button className="btn primary" disabled={busy || !pw}>{busy ? "Memeriksa…" : "Masuk"}</button>
+        <button className="btn primary" disabled={busy || !pw}>{busy ? "Checking…" : "Sign in"}</button>
       </form>
     </main>
   );

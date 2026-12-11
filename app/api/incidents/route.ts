@@ -23,12 +23,12 @@ export async function POST(req: Request) {
   try {
     const { incidents } = (await req.json()) as { incidents: Incident[] };
     if (!Array.isArray(incidents) || incidents.length > 500)
-      return NextResponse.json({ error: "Payload tidak valid" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     // Hanya simpan objek yang punya id: item rusak tidak boleh masuk Redis/berkas.
     const valid = incidents.filter(
       (i): i is Incident => !!i && typeof i === "object" && typeof i.id === "string" && i.id !== "",
     );
-    if (!valid.length) return NextResponse.json({ error: "Payload tidak valid" }, { status: 400 });
+    if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     await upsertIncidents(valid);
     return NextResponse.json({ ok: true });
   } catch (e) {

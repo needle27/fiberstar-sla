@@ -46,11 +46,11 @@ type QueuedOp = { id: string; method: "POST" | "DELETE"; body: unknown; ts: numb
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 const HOLD_PRESETS = [
-  "Tunggu akses gedung",
-  "Tunggu pelanggan",
-  "Kendala PLN / Cuaca",
-  "Izin lokasi / Keamanan",
-  "Tunggu material / tim bantu",
+  "Waiting for building access",
+  "Waiting for customer",
+  "PLN issue / weather",
+  "Site permit / security",
+  "Waiting for material / backup team",
 ];
 
 // Jam countdown bersama: hanya kartu yang menampilkan countdown yang render ulang tiap detik.
@@ -211,13 +211,14 @@ async function copyText(str: string): Promise<boolean> {
 }
 
 const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
-  { key: "all", label: "Semua" },
-  { key: "active", label: "Aktif" },
-  { key: "critical", label: "≤1 Jam", alert: true },
+  { key: "all", label: "All" },
+  { key: "active", label: "Active" },
+  { key: "critical", label: "≤1 Hour", alert: true },
   { key: "overdue", label: "Over SLA", alert: true },
+  { key: "late", label: "Late SLA", alert: true },
   { key: "paused", label: "Hold" },
-  { key: "resolved", label: "Selesai" },
-  { key: "archived", label: "Arsip" },
+  { key: "resolved", label: "Done" },
+  { key: "archived", label: "Archive" },
 ];
 
 export default function Dashboard() {
@@ -286,7 +287,7 @@ export default function Dashboard() {
     } catch (e) {
       setOnline(false);
       // Tampilkan error hanya saat belum ada data sama sekali, bukan tiap 15 detik saat offline.
-      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Gagal memuat data", true);
+      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Failed to load data", true);
     } finally {
       pulling.current = false;
       setLoaded(true);
@@ -329,8 +330,8 @@ export default function Dashboard() {
       setOnline(true);
       if (!quiet && (sent > 0 || dropped > 0)) {
         const parts: string[] = [];
-        if (sent > 0) parts.push(`${sent} perubahan offline tersinkron`);
-        if (dropped > 0) parts.push(`${dropped} perubahan ditolak server & dibuang`);
+        if (sent > 0) parts.push(`${sent} offline change(s) synced`);
+        if (dropped > 0) parts.push(`${dropped} change(s) rejected by server and discarded`);
         say(`${parts.join(", ")}.`, dropped > 0);
       }
     } catch {
@@ -453,8 +454,8 @@ export default function Dashboard() {
           lvl === "over"
             ? `OVER SLA: ${i.ticket}`
             : lvl === "30m"
-              ? `Sisa ≤30 Menit: ${i.ticket}`
-              : `Sisa ≤1 Jam: ${i.ticket}`;
+              ? `≤30 min left: ${i.ticket}`
+              : `≤1 hour left: ${i.ticket}`;
         const detail = `${i.title} (${i.tim !== "-" ? i.tim : i.location})`;
         playAlertTone(lvl);
         notifyBrowser(`TRIDENT JKT · ${label}`, detail);
@@ -482,9 +483,9 @@ export default function Dashboard() {
       if (typeof Notification !== "undefined" && Notification.permission === "default") {
         await Notification.requestPermission().catch(() => {});
       }
-      say("Pengingat SLA aktif (bunyi & notifikasi saat ≤1 jam, ≤30 menit, atau Over SLA).");
+      say("SLA alerts on (sound & notification at ≤1 hour, ≤30 min, or Over SLA).");
     } else {
-      say("Pengingat SLA dimatikan.");
+      say("SLA alerts off.");
     }
   }
 
@@ -499,7 +500,7 @@ export default function Dashboard() {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setOnline(false);
       enqueue(method, body);
-      say("Offline — perubahan disimpan di HP & otomatis sinkron saat sinyal kembali.");
+      say("Offline — changes are saved on this device and sync automatically when back online.");
       return;
     }
     inflight.current++;
@@ -513,18 +514,18 @@ export default function Dashboard() {
       if (r.status >= 400 && r.status < 500 && r.status !== 429) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         setOnline(true);
-        say(j.error ?? "Perubahan ditolak server.", true);
+        say(j.error ?? "Change rejected by server.", true);
         return;
       }
       if (!r.ok) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(j.error ?? "Gagal menyimpan");
+        throw new Error(j.error ?? "Failed to save");
       }
       setOnline(true);
     } catch {
       setOnline(false);
       enqueue(method, body);
-      say("Koneksi terganggu — perubahan masuk antrean HP & otomatis sinkron saat online.");
+      say("Connection lost — changes are queued on this device and will sync when online.");
     } finally {
       inflight.current--;
     }
@@ -534,7 +535,7 @@ export default function Dashboard() {
     const ts = Date.now();
     const parsed = parseAll(raw, ts);
     if (!parsed.length) {
-      say("Format teks tidak terbaca. Pastikan teks tiket valid.", true);
+      say("Could not read the text. Make sure it contains valid ticket text.", true);
       return false;
     }
     const { list, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
@@ -544,12 +545,12 @@ export default function Dashboard() {
     if (filter === "resolved" || filter === "paused" || filter === "archived") setFilter("all");
     call("POST", { incidents: touched });
     const resolvedCount = touched.filter((t) => t.isResolved).length;
-    if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
-    else if (added === 1 && resolvedCount === 1) say(`Tiket close ditambahkan: ${touched[0].ticket} (cek jam selesai lalu klik Arsipkan Selesai).`);
-    else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
-    else if (added && resolvedCount === added) say(`+${added} tiket close ditambahkan (cek jam selesai lalu klik Arsipkan Selesai).`);
-    else if (added) say(`+${added} tiket ditambahkan & countdown dimulai.`);
-    else say(`${updated} tiket diperbarui.`);
+    if (added && updated) say(`+${added} new ticket(s), ${updated} updated.`);
+    else if (added === 1 && resolvedCount === 1) say(`Closed ticket added: ${touched[0].ticket} (check the close time, then click Archive Done).`);
+    else if (added === 1) say(`Countdown started: ${touched[0].ticket}`);
+    else if (added && resolvedCount === added) say(`+${added} closed ticket(s) added (check close times, then click Archive Done).`);
+    else if (added) say(`+${added} ticket(s) added & countdown started.`);
+    else say(`${updated} ticket(s) updated.`);
     return true;
   }
 
@@ -560,10 +561,10 @@ export default function Dashboard() {
   async function addFromClipboard() {
     try {
       const t = await navigator.clipboard.readText();
-      if (!t.trim()) return say("Clipboard kosong.", true);
+      if (!t.trim()) return say("Clipboard is empty.", true);
       ingest(t);
     } catch {
-      say("Tidak bisa membaca clipboard. Tempel manual ke kotak teks.", true);
+      say("Can't read the clipboard. Paste manually into the text box.", true);
     }
   }
 
@@ -603,7 +604,7 @@ export default function Dashboard() {
     mutate(id, (i, ts) => {
       if (i.isResolved || i.isPaused) return i;
       const hist = [...(i.holdHistory ?? [])];
-      hist.push({ startedAt: ts, endedAt: null, reason: clean || "Tanpa catatan" });
+      hist.push({ startedAt: ts, endedAt: null, reason: clean || "No note" });
       i.pauseStartedAt = ts;
       i.isPaused = true;
       i.holdReason = clean;
@@ -611,7 +612,7 @@ export default function Dashboard() {
       return i;
     });
     setHoldTarget(null);
-    say(clean ? `Tiket di-Hold: ${clean}` : "Tiket di-Hold.");
+    say(clean ? `Ticket on hold: ${clean}` : "Ticket on hold.");
   };
 
   const resumeHold = (id: string) => {
@@ -629,7 +630,7 @@ export default function Dashboard() {
       }
       return i;
     });
-    say("Countdown dilanjutkan.");
+    say("Countdown resumed.");
   };
 
   const toggleResolve = (id: string) =>
@@ -669,7 +670,7 @@ export default function Dashboard() {
       i.archivedAt = archiving ? ts : null;
       return i;
     });
-    say(archiving ? "Tiket diarsipkan (tetap masuk hitungan KPI)." : "Tiket dikembalikan dari Arsip.");
+    say(archiving ? "Ticket archived (still counted in KPI)." : "Ticket restored from Archive.");
   };
 
   function saveEdit(updated: Incident) {
@@ -681,7 +682,7 @@ export default function Dashboard() {
     writeCache(out);
     call("POST", { incidents: [next] });
     setEditTarget(null);
-    say(`Perubahan ${next.ticket} disimpan.`);
+    say(`Changes to ${next.ticket} saved.`);
   }
 
   function remove(ids: string[], msg: string) {
@@ -696,7 +697,7 @@ export default function Dashboard() {
 
   async function copyFollowUp(i: Incident) {
     const ok = await copyText(buildFollowUpWA(i, Date.now()));
-    say(ok ? `Pesan FU WA untuk ${i.ticket} disalin.` : "Gagal menyalin pesan.", !ok);
+    say(ok ? `FU message for ${i.ticket} copied.` : "Failed to copy message.", !ok);
   }
 
   async function logout() {
@@ -705,7 +706,7 @@ export default function Dashboard() {
   }
 
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
-  const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "Semua";
+  const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
   const kTeams = useMemo(() => kpiByTeam(periodItems, now), [periodItems, now]);
   const c = useMemo(() => counts(items, now), [items, now]);
@@ -714,16 +715,16 @@ export default function Dashboard() {
 
   async function copyKpiWA() {
     const ok = await copyText(buildKpiRecapWA(kAll, kTeams, periodLabel, Date.now()));
-    say(ok ? `Rekap KPI (${periodLabel}) disalin — siap tempel ke WA.` : "Gagal menyalin rekap.", !ok);
+    say(ok ? `KPI recap (${periodLabel}) copied — ready to paste.` : "Failed to copy recap.", !ok);
   }
 
   async function copyTeamWA(t: TeamKpi) {
     const ok = await copyText(buildTeamAppreciationWA(t, periodLabel, Date.now()));
-    say(ok ? `Pesan apresiasi untuk ${t.team} disalin ke clipboard.` : "Gagal menyalin pesan.", !ok);
+    say(ok ? `Appreciation message for ${t.team} copied.` : "Failed to copy message.", !ok);
   }
 
   function exportCsv() {
-    if (!periodItems.length) return say("Belum ada tiket pada periode ini untuk di-export.", true);
+    if (!periodItems.length) return say("No tickets in this period to export.", true);
     const csv = incidentsToCsv(periodItems, Date.now());
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -735,7 +736,7 @@ export default function Dashboard() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    say(`Export CSV (${periodItems.length} tiket) selesai.`);
+    say(`CSV export done (${periodItems.length} tickets).`);
   }
 
   return (
@@ -761,22 +762,22 @@ export default function Dashboard() {
           <button
             className={`btn sm alert-btn ${alertsOn ? "on" : ""}`}
             onClick={toggleAlerts}
-            title="Bunyi & notifikasi saat tiket ≤1 jam, ≤30 menit, atau Over SLA"
+            title="Sound & notification when a ticket is ≤1 hour, ≤30 min, or Over SLA"
           >
             {alertsOn ? "Alert ON" : "Alert OFF"}
           </button>
           {pendingCount > 0 ? (
             <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
               <span className="dot off" />
-              {syncing ? "Menyinkron…" : `Antrean (${pendingCount})`}
+              {syncing ? "Syncing…" : `Queue (${pendingCount})`}
             </button>
           ) : (
             <span className="sync-stat">
               <span className={`dot ${online ? "" : "off"}`} />
-              {online ? "Tersinkron" : "Offline"}
+              {online ? "Synced" : "Offline"}
             </span>
           )}
-          <button className="link" onClick={logout}>Keluar</button>
+          <button className="link" onClick={logout}>Sign out</button>
         </div>
       </header>
 
@@ -790,15 +791,15 @@ export default function Dashboard() {
 
       <section className="paste">
         <textarea
-          placeholder="Tempel teks tiket dari WA di sini (bisa banyak tiket sekaligus)…"
+          placeholder="Paste ticket text from WhatsApp here (many tickets at once)…"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
         <div className="paste-actions">
-          <span className="hint">Countdown 6 jam dimulai otomatis dari waktu open tiket.</span>
+          <span className="hint">6-hour countdown starts automatically from the ticket's open time.</span>
           <div className="row">
-            <button className="btn" onClick={addFromClipboard}>Dari clipboard</button>
-            <button className="btn primary" onClick={addFromText} disabled={!text.trim()}>Tambah tiket</button>
+            <button className="btn" onClick={addFromClipboard}>From clipboard</button>
+            <button className="btn primary" onClick={addFromText} disabled={!text.trim()}>Add ticket</button>
           </div>
         </div>
       </section>
@@ -818,15 +819,15 @@ export default function Dashboard() {
       </nav>
 
       <div className="tools">
-        <input type="search" placeholder="Cari tiket, lokasi, device, PIC, tim, catatan…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder="Search ticket, location, device, PIC, team, notes…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="urgent">Paling kritis</option>
-          <option value="newest">Terbaru</option>
-          <option value="ticket">No. tiket</option>
+          <option value="urgent">Most urgent</option>
+          <option value="newest">Newest</option>
+          <option value="ticket">Ticket no.</option>
         </select>
         <div className="seg view-seg" role="tablist" aria-label="Mode tampilan">
-          <button className={`seg-btn ${viewMode === "card" ? "on" : ""}`} onClick={() => switchView("card")}>Kartu</button>
-          <button className={`seg-btn ${viewMode === "compact" ? "on" : ""}`} onClick={() => switchView("compact")}>Ringkas</button>
+          <button className={`seg-btn ${viewMode === "card" ? "on" : ""}`} onClick={() => switchView("card")}>Cards</button>
+          <button className={`seg-btn ${viewMode === "compact" ? "on" : ""}`} onClick={() => switchView("compact")}>Compact</button>
         </div>
         {resolvedActiveIds.length > 0 && (
           <button
@@ -835,11 +836,11 @@ export default function Dashboard() {
               mutateMany(
                 resolvedActiveIds,
                 (i, ts) => ({ ...i, isArchived: true, archivedAt: ts }),
-                `${resolvedActiveIds.length} tiket Selesai diarsipkan (tetap masuk KPI).`,
+                `${resolvedActiveIds.length} done ticket(s) archived (still counted in KPI).`,
               )
             }
           >
-            Arsipkan Selesai ({resolvedActiveIds.length})
+            Archive Done ({resolvedActiveIds.length})
           </button>
         )}
       </div>
@@ -848,15 +849,15 @@ export default function Dashboard() {
         <div className="empty">
           <p>
             {!loaded
-              ? "Memuat…"
+              ? "Loading…"
               : filter === "archived"
-                ? "Belum ada tiket di Arsip."
+                ? "No tickets in Archive."
                 : items.length
-                  ? "Tidak ada tiket yang cocok."
-                  : "Belum ada tiket."}
+                  ? "No matching tickets."
+                  : "No tickets yet."}
           </p>
           {loaded && !items.length && (
-            <button className="btn" onClick={() => ingest(SAMPLE_TEXT)}>Muat contoh tiket</button>
+            <button className="btn" onClick={() => ingest(SAMPLE_TEXT)}>Load sample tickets</button>
           )}
         </div>
       ) : viewMode === "compact" ? (
@@ -925,7 +926,7 @@ export default function Dashboard() {
           onConfirm={() => {
             const id = deleteTarget.id;
             setDeleteTarget(null);
-            remove([id], "Tiket dihapus permanen.");
+            remove([id], "Ticket deleted permanently.");
           }}
         />
       )}
@@ -955,8 +956,8 @@ function KpiPanel({
     <section className="kpi">
       <div className="kpi-head">
         <div>
-          <div className="kpi-title">KPI Area & Tiket</div>
-          <div className="kpi-target">Target SLA {SLA_TARGET}% · termasuk tiket di Arsip</div>
+          <div className="kpi-title">Area KPI & Tickets</div>
+          <div className="kpi-target">SLA target {SLA_TARGET}% · includes archived tickets</div>
         </div>
         <div className="kpi-controls">
           <div className="seg" role="tablist" aria-label="Periode KPI">
@@ -971,7 +972,7 @@ function KpiPanel({
             ))}
           </div>
           <div className="row">
-            <button className="btn sm" onClick={onCopyWA}>Copy Rekap WA</button>
+            <button className="btn sm" onClick={onCopyWA}>Copy WA recap</button>
             <button className="btn sm" onClick={onExportCsv}>Export CSV</button>
           </div>
         </div>
@@ -982,10 +983,10 @@ function KpiPanel({
           <span className="kpi-num">{fmtPct(all.pct)}</span>
           <span className="kpi-lbl">
             {all.pct == null
-              ? "Belum ada tiket final"
+              ? "No closed tickets yet"
               : all.pct >= SLA_TARGET
-                ? "Target 95% tercapai — pertahankan!"
-                : `Butuh +${neededArea} tiket on-time untuk tembus ${SLA_TARGET}%`}
+                ? "95% target reached — keep it up!"
+                : `Need +${neededArea} on-time tickets to reach ${SLA_TARGET}%`}
           </span>
           <div className="kpi-bar">
             <i style={{ width: `${all.pct ?? 0}%` }} />
@@ -993,11 +994,11 @@ function KpiPanel({
           </div>
         </div>
         <div className="kpi-stats">
-          <div><b>{all.total}</b><span>Total tiket</span></div>
-          <div className="s-good"><b>{all.met}</b><span>Sesuai SLA</span></div>
-          <div className="s-bad"><b>{all.breached}</b><span>Lewat SLA</span></div>
+          <div><b>{all.total}</b><span>Total tickets</span></div>
+          <div className="s-good"><b>{all.met}</b><span>Within SLA</span></div>
+          <div className="s-bad"><b>{all.breached}</b><span>Breached</span></div>
           <div><b>{formatDurationShort(all.mttrSeconds)}</b><span>MTTR</span></div>
-          <div><b>{all.running}</b><span>Berjalan</span></div>
+          <div><b>{all.running}</b><span>Running</span></div>
           <div><b>{all.paused}</b><span>Hold</span></div>
         </div>
       </div>
@@ -1012,10 +1013,10 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
   return (
     <section className="kpi">
       <div className="team-sec-head">
-        <div className="kpi-title">Leaderboard & Performa Tim</div>
+        <div className="kpi-title">Team Leaderboard</div>
         {teams.length > 0 && (
           <span className="team-sec-meta">
-            {onTargetCount} dari {teams.length} tim mencapai target ≥{SLA_TARGET}%
+            {onTargetCount} of {teams.length} teams at ≥{SLA_TARGET}% target
           </span>
         )}
       </div>
@@ -1026,17 +1027,17 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
             <div className="spot-badge">★ TOP PERFORMER · #{topTeam.rank}</div>
             <div className="spot-name" title={topTeam.team}>{topTeam.team}</div>
             <div className="spot-meta">
-              <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} tiket on-time · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
+              <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} on-time tickets · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
             </div>
           </div>
           <button className="btn sm wa spot-btn" onClick={() => onCopyTeamWA(topTeam)}>
-            Copy Apresiasi WA
+            Copy appreciation (WA)
           </button>
         </div>
       )}
 
       {teams.length === 0 ? (
-        <div className="kpi-empty">Belum ada data tim pada periode ini.</div>
+        <div className="kpi-empty">No team data for this period.</div>
       ) : (
         <div className="team-grid">
           {teams.map((t) => {
@@ -1063,7 +1064,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                   <button
                     className="team-wa-btn"
                     onClick={() => onCopyTeamWA(t)}
-                    title="Salin pesan apresiasi / penyemangat WA untuk tim ini"
+                    title="Copy WA appreciation message for this team"
                   >
                     WA ↗
                   </button>
@@ -1075,7 +1076,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                 </div>
 
                 <div className="team-stats">
-                  {t.met} on-time · {t.breached} lewat · {t.running + t.paused} proses · MTTR {formatDurationShort(t.mttrSeconds)}
+                  {t.met} on-time · {t.breached} breached · {t.running + t.paused} in progress · MTTR {formatDurationShort(t.mttrSeconds)}
                 </div>
 
                 <div className="team-motiv" title={t.motivation}>{t.motivation}</div>
@@ -1100,6 +1101,15 @@ type ItemActions = {
   onDelete: () => void;
 };
 
+const OPEN_SRC_EN: Record<string, string> = {
+  "Open Date/Time": "Open date/time",
+  "Log Awal": "First log entry",
+  "ID Tiket": "Ticket ID",
+  "Waktu Paste": "Pasted time",
+  Manual: "Manual",
+};
+const kindLabel = (k: string) => (k === "TIKET" ? "TICKET" : k);
+
 function DetailBody({ i }: { i: Incident }) {
   const mapsUrl = toMapsLink(i.address, i.location);
   const waUrl = toWaLink(i.contact);
@@ -1109,7 +1119,7 @@ function DetailBody({ i }: { i: Incident }) {
       {i.crt && <div><b>CRT:</b> {i.crt}</div>}
       {i.contact && (
         <div>
-          <b>Kontak:</b> {i.contact}{" "}
+          <b>Contact:</b> {i.contact}{" "}
           {waUrl && (
             <a className="ext-link" href={waUrl} target="_blank" rel="noreferrer">
               Chat WA ↗
@@ -1130,23 +1140,23 @@ function DetailBody({ i }: { i: Incident }) {
       {!i.address && mapsUrl && (
         <div>
           <a className="ext-link" href={mapsUrl} target="_blank" rel="noreferrer">
-            Cari lokasi di Google Maps ↗
+            Find location on Google Maps ↗
           </a>
         </div>
       )}
       {i.notes && (
         <div className="note-box">
-          <b>Catatan PIC:</b> {i.notes}
+          <b>PIC notes:</b> {i.notes}
         </div>
       )}
-      <div className="addr">Sumber waktu open: {i.openTimeSource} · SLA {i.slaHours} jam</div>
+      <div className="addr">Open time source: {OPEN_SRC_EN[i.openTimeSource] ?? i.openTimeSource} · SLA {i.slaHours} h</div>
       {i.holdHistory && i.holdHistory.length > 0 && (
         <>
-          <h4>Riwayat Hold ({i.holdHistory.length})</h4>
+          <h4>Hold history ({i.holdHistory.length})</h4>
           <ul>
             {i.holdHistory.map((h, k) => (
               <li key={k}>
-                {fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "sekarang"}: {h.reason}
+                {fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "now"}: {h.reason}
               </li>
             ))}
           </ul>
@@ -1154,13 +1164,13 @@ function DetailBody({ i }: { i: Incident }) {
       )}
       {i.complaints.length > 0 && (
         <>
-          <h4>Komplain user ({i.complaints.length})</h4>
+          <h4>User complaints ({i.complaints.length})</h4>
           <ul>{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul>
         </>
       )}
       {i.actionItems.length > 0 && (
         <>
-          <h4>Action item</h4>
+          <h4>Action items</h4>
           <ul>{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul>
         </>
       )}
@@ -1177,7 +1187,7 @@ function CompactRow(p: ItemActions) {
       <div className="crow-main">
         <div className="crow-info" onClick={p.onExpand}>
           <div className="crow-top">
-            <span className="kind">{i.kind}</span>
+            <span className="kind">{kindLabel(i.kind)}</span>
             <span className="crow-ticket" title={i.ticket}>{i.ticket}</span>
             <span className="badge">{badge(i, now)}</span>
             {i.isPaused && i.holdReason && <span className="crow-hold" title={i.holdReason}>Hold: {i.holdReason}</span>}
@@ -1186,8 +1196,8 @@ function CompactRow(p: ItemActions) {
           <div className="crow-sub">
             <span title={i.location}>{i.location}</span>
             <span title={i.tim}>· {i.tim}</span>
-            <span>· Open {fmtWIB(i.openedAt)}</span>
-            {i.isResolved && i.resolvedAt && <span>· Selesai {fmtWIB(i.resolvedAt)}</span>}
+            <span>· Opened {fmtWIB(i.openedAt)}</span>
+            {i.isResolved && i.resolvedAt && <span>· Done {fmtWIB(i.resolvedAt)}</span>}
           </div>
         </div>
         <div className="crow-right">
@@ -1195,15 +1205,15 @@ function CompactRow(p: ItemActions) {
           <div className="crow-actions">
             <button className="btn sm wa" onClick={p.onCopyWA}>FU WA</button>
             {!i.isResolved && (
-              <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjut" : "Hold"}</button>
+              <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Resume" : "Hold"}</button>
             )}
-            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka lagi" : "Selesai"}</button>
+            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Reopen" : "Done"}</button>
             {i.isResolved && (
-              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulihkan" : "Arsipkan"}</button>
+              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Restore" : "Archive"}</button>
             )}
             <button className="btn sm" onClick={p.onEdit}>Edit</button>
-            <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
-            <button className="btn sm danger" onClick={p.onDelete}>Hapus</button>
+            <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Close" : "Detail"}</button>
+            <button className="btn sm danger" onClick={p.onDelete}>Delete</button>
           </div>
         </div>
       </div>
@@ -1222,7 +1232,7 @@ function Card(p: ItemActions) {
   return (
     <article className={`card t-${t}`}>
       <div className="card-top">
-        <span className="kind">{i.kind}</span>
+        <span className="kind">{kindLabel(i.kind)}</span>
         <span className="badge">{badge(i, now)}</span>
       </div>
       <div className="ticket" title={i.ticket}>
@@ -1238,8 +1248,8 @@ function Card(p: ItemActions) {
           {i.isResolved && i.resolvedAt
             ? `Selesai ${fmtWIB(i.resolvedAt)}`
             : rem > 0
-              ? `Batas ${fmtWIB(deadline)}`
-              : "Lewat SLA"}
+              ? `Due ${fmtWIB(deadline)}`
+              : "Breached"}
         </span>
       </div>
 
@@ -1248,25 +1258,25 @@ function Card(p: ItemActions) {
       )}
 
       <div className="meta">
-        <div><span>Lokasi</span><b title={i.location}>{i.location}</b></div>
-        <div><span>Dampak</span><b>{i.impact} user</b></div>
+        <div><span>Location</span><b title={i.location}>{i.location}</b></div>
+        <div><span>Impact</span><b>{i.impact} users</b></div>
         <div><span>Device</span><b title={i.device}>{i.device}</b></div>
         <div><span>PIC</span><b title={i.pic}>{i.pic}</b></div>
-        <div style={{ gridColumn: "1 / -1" }}><span>Tim</span><b title={i.tim}>{i.tim}</b></div>
+        <div style={{ gridColumn: "1 / -1" }}><span>Team</span><b title={i.tim}>{i.tim}</b></div>
       </div>
 
       <div className="actions">
         <button className="btn sm wa" onClick={p.onCopyWA}>Copy FU WA</button>
         {!i.isResolved && (
-          <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjut" : "Hold"}</button>
+          <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Resume" : "Hold"}</button>
         )}
-        <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka lagi" : "Selesai"}</button>
+        <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Reopen" : "Done"}</button>
         {i.isResolved && (
-          <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulihkan" : "Arsip"}</button>
+          <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Restore" : "Archive"}</button>
         )}
         <button className="btn sm" onClick={p.onEdit}>Edit</button>
-        <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
-        <button className="btn sm danger" onClick={p.onDelete}>Hapus</button>
+        <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Close" : "Detail"}</button>
+        <button className="btn sm danger" onClick={p.onDelete}>Delete</button>
       </div>
 
       {p.expanded && <DetailBody i={i} />}
@@ -1288,10 +1298,10 @@ function HoldModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hold Tiket · {incident.ticket}</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Hold ticket · {incident.ticket}</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <p className="modal-sub">Catat alasan Hold supaya tercatat rapi saat evaluasi SLA.</p>
+        <p className="modal-sub">Record the hold reason for the SLA review.</p>
         <div className="chips">
           {HOLD_PRESETS.map((p) => (
             <button
@@ -1306,14 +1316,14 @@ function HoldModal({
         </div>
         <input
           className="field"
-          placeholder="Atau tulis alasan khusus…"
+          placeholder="Or type a custom reason…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           autoFocus
         />
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai Hold</button>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={() => onConfirm(reason)}>Start hold</button>
         </div>
       </div>
     </div>
@@ -1384,24 +1394,24 @@ function EditModal({
     <div className="modal-bg" onClick={onClose}>
       <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Edit Tiket · {incident.ticket}</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Edit ticket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="form-grid">
           <label className="full">
-            <span>Site / Judul</span>
+            <span>Site / Title</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Tim Lapangan</span>
-            <input className="field" placeholder="Contoh: IRVAN ARDIANSYAH (J) JK1-FO1" value={tim} onChange={(e) => setTim(e.target.value)} />
+            <span>Field team</span>
+            <input className="field" placeholder="e.g. IRVAN ARDIANSYAH (J) JK1-FO1" value={tim} onChange={(e) => setTim(e.target.value)} />
           </label>
           <label>
             <span>PIC</span>
             <input className="field" value={pic} onChange={(e) => setPic(e.target.value)} />
           </label>
           <label>
-            <span>Lokasi / Area</span>
+            <span>Location / Area</span>
             <input className="field" value={location} onChange={(e) => setLocation(e.target.value)} />
           </label>
           <label>
@@ -1413,42 +1423,42 @@ function EditModal({
             <input className="field" value={portPon} onChange={(e) => setPortPon(e.target.value)} />
           </label>
           <label>
-            <span>Waktu Open (WIB)</span>
+            <span>Open time (WIB)</span>
             <input type="datetime-local" className="field" value={openWib} onChange={(e) => setOpenWib(e.target.value)} />
           </label>
           <label>
-            <span>Target SLA (Jam)</span>
+            <span>SLA target (hours)</span>
             <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
           </label>
           <label>
-            <span>Total Hold (Menit)</span>
+            <span>Total hold (minutes)</span>
             <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
           </label>
           <label>
-            <span>Status Tiket</span>
+            <span>Ticket status</span>
             <button
               type="button"
               className={`btn ${isResolved ? "wa" : ""}`}
               style={{ height: 40 }}
               onClick={() => setIsResolved((v) => !v)}
             >
-              {isResolved ? "Sudah Selesai (Close)" : "Masih Aktif"}
+              {isResolved ? "Done (closed)" : "Still active"}
             </button>
           </label>
           {isResolved && (
             <label className="full">
-              <span>Waktu Selesai / Close (WIB)</span>
+              <span>Close time (WIB)</span>
               <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
             </label>
           )}
           <label className="full">
-            <span>Catatan PIC Area</span>
-            <textarea className="field" rows={3} placeholder="Catatan koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <span>Area PIC notes</span>
+            <textarea className="field" rows={3} placeholder="Coordination, access, issues…" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </label>
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Batal</button>
-          <button type="submit" className="btn primary">Simpan Perubahan</button>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary">Save changes</button>
         </div>
       </form>
     </div>
@@ -1470,21 +1480,21 @@ function ConfirmDeleteModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hapus tiket {incident.ticket}?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Delete ticket {incident.ticket}?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <p className="modal-sub">
-          Menghapus permanen akan mengeluarkan tiket ini dari hitungan <b>KPI 95%</b>.
+          Deleting permanently removes this ticket from the <b>95% KPI</b>.
           {incident.isResolved && !incident.isArchived
-            ? " Jika hanya ingin membersihkan antrean tapi histori KPI tetap utuh, pilih Arsipkan."
+            ? " To clean up the list but keep KPI history, choose Archive instead."
             : ""}
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn" onClick={onClose}>Cancel</button>
           {incident.isResolved && !incident.isArchived && (
-            <button className="btn primary" onClick={onArchiveInstead}>Arsipkan Saja</button>
+            <button className="btn primary" onClick={onArchiveInstead}>Archive only</button>
           )}
-          <button className="btn danger" onClick={onConfirm}>Hapus Permanen</button>
+          <button className="btn danger" onClick={onConfirm}>Delete permanently</button>
         </div>
       </div>
     </div>

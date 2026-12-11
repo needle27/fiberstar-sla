@@ -6,12 +6,12 @@ export async function POST(req: Request) {
   const expected = process.env.APP_PASSWORD;
   if (!expected || !process.env.SESSION_SECRET) {
     return NextResponse.json(
-      { error: "Server belum dikonfigurasi: isi APP_PASSWORD & SESSION_SECRET." },
+      { error: "Server not configured: set APP_PASSWORD & SESSION_SECRET." },
       { status: 500 },
     );
   }
   if (typeof password !== "string" || !safeEqual(password, expected)) {
-    return NextResponse.json({ error: "Password salah" }, { status: 401 });
+    return NextResponse.json({ error: "Wrong password" }, { status: 401 });
   }
   const res = NextResponse.json({ ok: true });
   res.cookies.set(COOKIE, sessionToken(), {

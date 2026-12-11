@@ -36,6 +36,10 @@ export function repairDurationSec(i: Incident): number | null {
 export const isOverdue = (i: Incident, now: number) =>
   !i.isResolved && signedRemaining(i, now) <= 0;
 
+/** Breached SLA, whether still running past the deadline or closed after it. */
+export const isLate = (i: Incident, now: number) =>
+  isOverdue(i, now) || (i.isResolved && signedRemaining(i, now) < 0);
+
 export function isCritical(i: Incident, now: number) {
   if (i.isResolved || i.isPaused) return false;
   const r = signedRemaining(i, now);
@@ -65,7 +69,7 @@ export function formatDurationShort(sec: number | null) {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}j` : `${h}j ${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
 export function countdown(i: Incident, now: number) {
@@ -74,7 +78,7 @@ export function countdown(i: Incident, now: number) {
 }
 
 export function badge(i: Incident, now: number) {
-  if (i.isResolved) return i.isArchived ? "ARSIP" : "SELESAI";
+  if (i.isResolved) return i.isArchived ? "ARCHIVED" : "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
   return i.status || "DOWN";
@@ -94,7 +98,7 @@ export function tone(i: Incident, now: number): Tone {
 export function normalizeIncident(input: Incident): Incident {
   const i = { ...input };
   i.kind = i.kind ?? "TIKET";
-  if (!i.title) i.title = "Incident Tanpa Judul";
+  if (!i.title) i.title = "Untitled incident";
   if (!i.ticket) i.ticket = "-";
   i.secondaryTicket = i.secondaryTicket ?? "";
   i.crt = i.crt ?? "";
@@ -132,6 +136,7 @@ export function counts(list: Incident[], now: number) {
     active: 0,
     critical: 0,
     overdue: 0,
+    late: 0,
     paused: 0,
     resolved: 0,
     archived: 0,
@@ -142,6 +147,7 @@ export function counts(list: Incident[], now: number) {
       continue;
     }
     c.all++;
+    if (isLate(i, now)) c.late++;
     if (i.isResolved) c.resolved++;
     else {
       if (i.isPaused) c.paused++;
@@ -189,6 +195,7 @@ export function visible(list: Incident[], filter: Filter, sort: Sort, query: str
       case "active": return !i.isResolved && !i.isPaused;
       case "critical": return isCritical(i, now);
       case "overdue": return isOverdue(i, now);
+      case "late": return isLate(i, now);
       case "paused": return !i.isResolved && i.isPaused;
       case "resolved": return i.isResolved;
     }
@@ -300,10 +307,10 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
 }
 
 export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
-  { key: "today", label: "Hari ini" },
-  { key: "7d", label: "7 Hari" },
-  { key: "month", label: "Bulan ini" },
-  { key: "all", label: "Semua" },
+  { key: "today", label: "Today" },
+  { key: "7d", label: "7 Days" },
+  { key: "month", label: "This month" },
+  { key: "all", label: "All" },
 ];
 
 /** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
@@ -394,8 +401,8 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
     const active = k.running + k.paused;
     return {
       tier: "standby",
-      tierLabel: "SIAGA · PROSES",
-      motivation: active > 0 ? `${active} tiket sedang dikawal — tuntaskan sebelum batas SLA!` : "Siap kawal target SLA 95%.",
+      tierLabel: "STANDBY · IN PROGRESS",
+      motivation: active > 0 ? `${active} tickets in progress — close them before the SLA deadline!` : "Ready to hit the 95% SLA target.",
       neededForTarget: 0,
     };
   }
@@ -403,7 +410,7 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
     return {
       tier: "elite",
       tierLabel: "ELITE · ZERO BREACH",
-      motivation: k.met >= 5 ? "Rekor sempurna! Panutan area Jakarta BUP." : "100% on-time — pertahankan ritme solid tim!",
+      motivation: k.met >= 5 ? "Perfect record! Benchmark for the area." : "100% on-time — keep the solid pace!",
       neededForTarget: 0,
     };
   }
@@ -411,7 +418,7 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
     return {
       tier: "target",
       tierLabel: "ON TARGET ≥95%",
-      motivation: "Target 95% tercapai — jaga konsistensi & kecepatan MTTR!",
+      motivation: "95% target reached — keep the consistency and MTTR speed!",
       neededForTarget: 0,
     };
   }
@@ -425,8 +432,8 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   }
   return {
     tier: "focus",
-    tierLabel: "FOKUS RECOVERY",
-    motivation: `Ayo bangkit — fokus +${needed} tiket on-time menuju target 95%.`,
+    tierLabel: "RECOVERY FOCUS",
+    motivation: `Let's bounce back — focus on +${needed} on-time tickets toward 95%.`,
     neededForTarget: needed,
   };
 }
@@ -434,7 +441,7 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
 export function kpiByTeam(list: Incident[], now: number): TeamKpi[] {
   const m = new Map<string, KpiAcc>();
   for (const i of list) {
-    const t = i.tim && i.tim !== "-" ? i.tim.trim() : "Tanpa Tim";
+    const t = i.tim && i.tim !== "-" ? i.tim.trim() : "No team";
     if (!m.has(t)) m.set(t, emptyKpi());
     addKpi(m.get(t)!, i, now);
   }
@@ -457,7 +464,7 @@ export function kpiByTeam(list: Incident[], now: number): TeamKpi[] {
 
   let rank = 1;
   for (const item of sorted) {
-    if (item.pct != null && item.team !== "Tanpa Tim") {
+    if (item.pct != null && item.team !== "No team") {
       item.rank = rank++;
     }
   }
@@ -611,38 +618,38 @@ function csvCell(v: string | number | boolean | null | undefined): string {
 /** Generate file CSV (UTF-8 BOM agar rapi dibuka di Excel). */
 export function incidentsToCsv(list: Incident[], now: number): string {
   const header = [
-    "Tiket",
-    "Tiket Sekunder",
-    "Jenis",
-    "Site / Judul",
-    "Lokasi",
+    "Ticket",
+    "Secondary ticket",
+    "Type",
+    "Site / Title",
+    "Location",
     "Device",
     "Port/PON",
-    "Dampak User",
+    "Impact (users)",
     "PIC",
-    "Tim",
+    "Team",
     "Open (WIB)",
-    "Selesai (WIB)",
-    "SLA (Jam)",
-    "Durasi Hold (Menit)",
-    "MTTR (Menit)",
+    "Closed (WIB)",
+    "SLA (hours)",
+    "Hold time (min)",
+    "MTTR (min)",
     "Status",
-    "Status SLA",
-    "Alasan Hold",
-    "Arsip",
-    "Catatan",
+    "SLA status",
+    "Hold reason",
+    "Archived",
+    "Notes",
   ];
   const rows = list.map((i) => {
     const rem = signedRemaining(i, now);
     const slaStatus = i.isResolved
       ? rem >= 0
-        ? "SESUAI SLA"
-        : "LEWAT SLA"
+        ? "WITHIN SLA"
+        : "BREACHED"
       : isOverdue(i, now)
         ? "OVER SLA"
         : i.isPaused
           ? "HOLD"
-          : "BERJALAN";
+          : "RUNNING";
     const dur = repairDurationSec(i);
     const holdMin = Math.round(totalPausedSec(i, now) / 60);
     return [
@@ -664,7 +671,7 @@ export function incidentsToCsv(list: Incident[], now: number): string {
       i.status,
       slaStatus,
       i.holdReason ?? "",
-      i.isArchived ? "Ya" : "Tidak",
+      i.isArchived ? "Yes" : "No",
       i.notes ?? "",
     ].map(csvCell).join(",");
   });
