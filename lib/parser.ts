@@ -1,10 +1,10 @@
 import type { Incident, IncidentKind, OpenTimeSource } from "./types";
 import { DEFAULT_SLA_HOURS } from "./sla";
 
-// Port dari TicketParser.swift (versi desktop macOS).
+// Parser teks tiket dari WhatsApp/dispatch.
 
 const whatsappPrefix = /^\[\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}[,\s]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\]\s*[^:\n]{1,40}:\s*/;
-const blockStart = /^\[(?:INCIDENT\b|TSHOOT\b|TROUBLESHOOT\b|GANGGUAN\b|TICKET\b)/i;
+const blockStart = /^\[(?:INCIDENT\b|TSHOOT\b|TROUBLESHOOT\b|FISHBONE\b|GANGGUAN\b|TICKET\b)/i;
 const incTicket = /\bINC\d{6,}(?:-\d+)?\b/i;
 const tTicket = /\bT\d{4,}-\d{6}-\d{2}\b/i;
 const crtRe = /\bCRT\d{6,}\b/i;

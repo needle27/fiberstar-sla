@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { getRedis, hasRedis } from "./redis";
+import { normalizeIncident } from "./sla";
 import type { Incident } from "./types";
 
 // Jika Upstash Redis belum dikonfigurasi (dev lokal), pakai file .data/incidents.json.
@@ -43,12 +44,13 @@ function withRaw(i: Incident, prev: Incident | null | undefined): Incident {
 }
 
 export async function listIncidents(): Promise<Incident[]> {
-  if (!hasRedis()) return (await readFile()).map(stripRaw);
+  if (!hasRedis()) return (await readFile()).map(normalizeIncident).map(stripRaw);
   const map = await getRedis().hgetall<Record<string, unknown>>(KEY);
   if (!map) return [];
   return Object.values(map)
     .map(parseItem)
     .filter((i): i is Incident => i !== null)
+    .map(normalizeIncident)
     .map(stripRaw);
 }
 

@@ -90,6 +90,42 @@ export function tone(i: Incident, now: number): Tone {
   return "ok";
 }
 
+/** Lengkapi field yang mungkin tidak ada pada data lama (cache HP / Redis versi sebelumnya). */
+export function normalizeIncident(input: Incident): Incident {
+  const i = { ...input };
+  i.kind = i.kind ?? "TIKET";
+  if (!i.title) i.title = "Incident Tanpa Judul";
+  if (!i.ticket) i.ticket = "-";
+  i.secondaryTicket = i.secondaryTicket ?? "";
+  i.crt = i.crt ?? "";
+  if (!i.location) i.location = "-";
+  i.address = i.address ?? "";
+  if (!i.device) i.device = "-";
+  if (!i.portPon) i.portPon = "-";
+  if (!Number.isFinite(i.impact)) i.impact = 0;
+  if (!i.pic) i.pic = "-";
+  if (!i.tim) i.tim = "-";
+  i.contact = i.contact ?? "";
+  if (!Number.isFinite(i.openedAt)) i.openedAt = i.createdAt ?? Date.now();
+  i.openTimeSource = i.openTimeSource ?? "Waktu Paste";
+  if (!Number.isFinite(i.slaHours) || i.slaHours <= 0) i.slaHours = DEFAULT_SLA_HOURS;
+  if (!i.status) i.status = "DOWN";
+  i.complaints = Array.isArray(i.complaints) ? i.complaints : [];
+  i.actionItems = Array.isArray(i.actionItems) ? i.actionItems : [];
+  i.rawText = i.rawText ?? "";
+  i.isPaused = !!i.isPaused;
+  if (!Number.isFinite(i.pausedSeconds)) i.pausedSeconds = 0;
+  i.pauseStartedAt = i.pauseStartedAt ?? null;
+  i.isResolved = !!i.isResolved;
+  i.resolvedAt = i.resolvedAt ?? null;
+  i.isArchived = !!i.isArchived;
+  i.archivedAt = i.archivedAt ?? null;
+  if (!Number.isFinite(i.version)) i.version = 1;
+  if (!Number.isFinite(i.createdAt)) i.createdAt = i.openedAt;
+  if (!Number.isFinite(i.updatedAt)) i.updatedAt = i.createdAt;
+  return i;
+}
+
 export function counts(list: Incident[], now: number) {
   const c: Record<Filter, number> = {
     all: 0,
@@ -127,14 +163,18 @@ function matches(i: Incident, q: string) {
     i.secondaryTicket,
     i.crt,
     i.location,
+    i.address,
     i.device,
     i.portPon,
     i.pic,
     i.tim,
+    i.contact,
     i.status,
     i.kind,
     i.notes ?? "",
     i.holdReason ?? "",
+    ...i.complaints,
+    ...i.actionItems,
   ].some((v) => v.toLowerCase().includes(q));
 }
 

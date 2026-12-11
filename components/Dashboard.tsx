@@ -23,6 +23,7 @@ import {
   kpiByTeam,
   mergeIngest,
   neededForSlaTarget,
+  normalizeIncident,
   progress,
   signedRemaining,
   toMapsLink,
@@ -83,7 +84,7 @@ function readCache(): Incident[] | null {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Incident[]) : null;
+    return Array.isArray(parsed) ? (parsed as Incident[]).map(normalizeIncident) : null;
   } catch {
     return null;
   }
@@ -117,11 +118,31 @@ function writeQueue(q: QueuedOp[]) {
   }
 }
 
+// Satu AudioContext dipakai ulang: Safari membatasi jumlah context & menutupnya tiap alert membuat bunyi berikutnya gagal.
+let alertCtx: AudioContext | null = null;
+
+function alertAudioContext(): AudioContext | null {
+  try {
+    let ctx = alertCtx;
+    if (!ctx || ctx.state === "closed") {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return null;
+      ctx = new Ctx();
+      alertCtx = ctx;
+    }
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
 function playAlertTone(kind: "confirm" | "60m" | "30m" | "over") {
   try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
+    const ctx = alertAudioContext();
+    if (!ctx) return;
     const seq =
       kind === "over"
         ? [880, 660, 880]
@@ -144,7 +165,6 @@ function playAlertTone(kind: "confirm" | "60m" | "30m" | "over") {
       osc.start(now + idx * 0.16);
       osc.stop(now + idx * 0.16 + 0.15);
     });
-    setTimeout(() => ctx.close().catch(() => {}), seq.length * 200 + 250);
   } catch {
     // abaikan jika audio diblokir browser
   }
@@ -196,7 +216,7 @@ const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
   { key: "critical", label: "≤1 Jam", alert: true },
   { key: "overdue", label: "Over SLA", alert: true },
   { key: "paused", label: "Hold" },
-  { key: "resolved", label: "Done" },
+  { key: "resolved", label: "Selesai" },
   { key: "archived", label: "Arsip" },
 ];
 
@@ -224,6 +244,7 @@ export default function Dashboard() {
 
   const inflight = useRef(0);
   const flushing = useRef(false);
+  const pulling = useRef(false);
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -246,41 +267,47 @@ export default function Dashboard() {
   }, []);
 
   const pull = useCallback(async () => {
-    if (inflight.current > 0 || flushing.current) return;
+    if (inflight.current > 0 || flushing.current || pulling.current) return;
     if (readQueue().length > 0) return; // Jangan timpa perubahan lokal yang belum tersinkron.
+    pulling.current = true;
     try {
       const r = await fetch("/api/incidents", { cache: "no-store" });
       if (r.status === 401) return unauth();
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       if (inflight.current === 0 && readQueue().length === 0) {
-        const list = j.incidents as Incident[];
+        const raw = Array.isArray(j.incidents) ? (j.incidents as Incident[]) : [];
+        const list = raw.map(normalizeIncident);
+        itemsRef.current = list;
         setItems(list);
         writeCache(list);
       }
       setOnline(true);
     } catch (e) {
       setOnline(false);
-      if (!loaded) say(e instanceof Error ? e.message : "Gagal memuat data", true);
+      // Tampilkan error hanya saat belum ada data sama sekali, bukan tiap 15 detik saat offline.
+      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Gagal memuat data", true);
     } finally {
+      pulling.current = false;
       setLoaded(true);
     }
-  }, [loaded, say, unauth]);
+  }, [say, unauth]);
 
   const flushQueue = useCallback(async (quiet = false) => {
     if (flushing.current) return;
-    const q = readQueue();
-    if (!q.length) {
+    if (!readQueue().length) {
       setPendingCount(0);
       return;
     }
     flushing.current = true;
     setSyncing(true);
     let sent = 0;
+    let dropped = 0;
     try {
-      const remaining = [...q];
-      while (remaining.length) {
-        const op = remaining[0];
+      // Baca antrean ulang tiap putaran: perubahan yang masuk saat sync berjalan tidak boleh hilang.
+      for (let guard = 0; guard < 200; guard++) {
+        const op = readQueue()[0];
+        if (!op) break;
         const r = await fetch("/api/incidents", {
           method: op.method,
           headers: { "Content-Type": "application/json" },
@@ -290,14 +317,22 @@ export default function Dashboard() {
           unauth();
           return;
         }
-        if (!r.ok) throw new Error("Sync gagal");
-        remaining.shift();
-        sent++;
-        writeQueue(remaining);
-        setPendingCount(remaining.length);
+        // 4xx (selain 401/429) berarti server menolak permanen: buang agar antrean tidak macet selamanya.
+        const permanent = r.status >= 400 && r.status < 500 && r.status !== 429;
+        if (!r.ok && !permanent) throw new Error("Sync gagal");
+        const rest = readQueue().filter((x) => x.id !== op.id);
+        writeQueue(rest);
+        setPendingCount(rest.length);
+        if (permanent) dropped++;
+        else sent++;
       }
       setOnline(true);
-      if (sent > 0 && !quiet) say(`${sent} perubahan offline berhasil tersinkron.`);
+      if (!quiet && (sent > 0 || dropped > 0)) {
+        const parts: string[] = [];
+        if (sent > 0) parts.push(`${sent} perubahan offline tersinkron`);
+        if (dropped > 0) parts.push(`${dropped} perubahan ditolak server & dibuang`);
+        say(`${parts.join(", ")}.`, dropped > 0);
+      }
     } catch {
       setOnline(false);
     } finally {
@@ -319,6 +354,7 @@ export default function Dashboard() {
 
     const cached = readCache();
     if (cached && cached.length) {
+      itemsRef.current = cached;
       setItems(cached);
       setLoaded(true);
     }
@@ -400,13 +436,18 @@ export default function Dashboard() {
 
       for (const i of items) {
         const lvl = currentAlertLevel(i, now);
-        if (!lvl) continue;
-        const seen = map.get(i.id) ?? new Set<AlertLevel>();
-        if (seen.has(lvl)) continue;
-        seen.add(lvl);
-        if (lvl === "over") { seen.add("30m"); seen.add("60m"); }
-        else if (lvl === "30m") seen.add("60m");
-        map.set(i.id, seen);
+        const seen = map.get(i.id);
+        if (!lvl) {
+          // Tiket tidak lagi kritis (mis. SLA diperpanjang / sudah selesai): hapus penanda agar bisa berbunyi lagi nanti.
+          if (seen) map.delete(i.id);
+          continue;
+        }
+        const levels = seen ?? new Set<AlertLevel>();
+        if (levels.has(lvl)) continue;
+        levels.add(lvl);
+        if (lvl === "over") { levels.add("30m"); levels.add("60m"); }
+        else if (lvl === "30m") levels.add("60m");
+        map.set(i.id, levels);
 
         const label =
           lvl === "over"
@@ -469,7 +510,16 @@ export default function Dashboard() {
         body: JSON.stringify(body),
       });
       if (r.status === 401) return unauth();
-      if (!r.ok) throw new Error((await r.json()).error ?? "Gagal menyimpan");
+      if (r.status >= 400 && r.status < 500 && r.status !== 429) {
+        const j = (await r.json().catch(() => ({}))) as { error?: string };
+        setOnline(true);
+        say(j.error ?? "Perubahan ditolak server.", true);
+        return;
+      }
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { error?: string };
+        throw new Error(j.error ?? "Gagal menyimpan");
+      }
       setOnline(true);
     } catch {
       setOnline(false);
@@ -480,27 +530,31 @@ export default function Dashboard() {
     }
   }
 
-  function ingest(raw: string) {
+  function ingest(raw: string): boolean {
     const ts = Date.now();
     const parsed = parseAll(raw, ts);
-    if (!parsed.length) return say("Format teks tidak terbaca. Pastikan teks tiket valid.", true);
+    if (!parsed.length) {
+      say("Format teks tidak terbaca. Pastikan teks tiket valid.", true);
+      return false;
+    }
     const { list, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
+    itemsRef.current = list;
     setItems(list);
     writeCache(list);
     if (filter === "resolved" || filter === "paused" || filter === "archived") setFilter("all");
     call("POST", { incidents: touched });
     const resolvedCount = touched.filter((t) => t.isResolved).length;
     if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
-    else if (added === 1 && resolvedCount === 1) say(`Tiket close ditambahkan: ${touched[0].ticket} (cek jam selesai lalu klik Arsipkan Done).`);
+    else if (added === 1 && resolvedCount === 1) say(`Tiket close ditambahkan: ${touched[0].ticket} (cek jam selesai lalu klik Arsipkan Selesai).`);
     else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
-    else if (added && resolvedCount === added) say(`+${added} tiket close ditambahkan (cek jam selesai lalu klik Arsipkan Done).`);
+    else if (added && resolvedCount === added) say(`+${added} tiket close ditambahkan (cek jam selesai lalu klik Arsipkan Selesai).`);
     else if (added) say(`+${added} tiket ditambahkan & countdown dimulai.`);
     else say(`${updated} tiket diperbarui.`);
+    return true;
   }
 
   function addFromText() {
-    ingest(text);
-    setText("");
+    if (ingest(text)) setText("");
   }
 
   async function addFromClipboard() {
@@ -518,11 +572,10 @@ export default function Dashboard() {
     const cur = itemsRef.current.find((i) => i.id === id);
     if (!cur) return;
     const next = { ...fn({ ...cur }, ts), version: (cur.version ?? 0) + 1, updatedAt: ts };
-    setItems((l) => {
-      const out = l.map((i) => (i.id === id ? next : i));
-      writeCache(out);
-      return out;
-    });
+    const out = itemsRef.current.map((i) => (i.id === id ? next : i));
+    itemsRef.current = out;
+    setItems(out);
+    writeCache(out);
     call("POST", { incidents: [next] });
   }
 
@@ -538,6 +591,7 @@ export default function Dashboard() {
       return next;
     });
     if (!touched.length) return;
+    itemsRef.current = nextList;
     setItems(nextList);
     writeCache(nextList);
     call("POST", { incidents: touched });
@@ -601,6 +655,7 @@ export default function Dashboard() {
         }
         i.isResolved = true;
         i.resolvedAt = ts;
+        i.status = "CLOSED";
       }
       return i;
     });
@@ -620,11 +675,10 @@ export default function Dashboard() {
   function saveEdit(updated: Incident) {
     const ts = Date.now();
     const next: Incident = { ...updated, version: (updated.version ?? 0) + 1, updatedAt: ts };
-    setItems((l) => {
-      const out = l.map((i) => (i.id === next.id ? next : i));
-      writeCache(out);
-      return out;
-    });
+    const out = itemsRef.current.map((i) => (i.id === next.id ? next : i));
+    itemsRef.current = out;
+    setItems(out);
+    writeCache(out);
     call("POST", { incidents: [next] });
     setEditTarget(null);
     say(`Perubahan ${next.ticket} disimpan.`);
@@ -632,11 +686,10 @@ export default function Dashboard() {
 
   function remove(ids: string[], msg: string) {
     if (!ids.length) return;
-    setItems((l) => {
-      const out = l.filter((i) => !ids.includes(i.id));
-      writeCache(out);
-      return out;
-    });
+    const out = itemsRef.current.filter((i) => !ids.includes(i.id));
+    itemsRef.current = out;
+    setItems(out);
+    writeCache(out);
     call("DELETE", { ids });
     say(msg);
   }
@@ -782,11 +835,11 @@ export default function Dashboard() {
               mutateMany(
                 resolvedActiveIds,
                 (i, ts) => ({ ...i, isArchived: true, archivedAt: ts }),
-                `${resolvedActiveIds.length} tiket Done diarsipkan (tetap masuk KPI).`,
+                `${resolvedActiveIds.length} tiket Selesai diarsipkan (tetap masuk KPI).`,
               )
             }
           >
-            Arsipkan Done ({resolvedActiveIds.length})
+            Arsipkan Selesai ({resolvedActiveIds.length})
           </button>
         )}
       </div>
@@ -1144,9 +1197,9 @@ function CompactRow(p: ItemActions) {
             {!i.isResolved && (
               <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjut" : "Hold"}</button>
             )}
-            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka" : "Done"}</button>
+            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka lagi" : "Selesai"}</button>
             {i.isResolved && (
-              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulih" : "Arsip"}</button>
+              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulihkan" : "Arsipkan"}</button>
             )}
             <button className="btn sm" onClick={p.onEdit}>Edit</button>
             <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
@@ -1286,7 +1339,7 @@ function EditModal({
   const [openWib, setOpenWib] = useState(() => toWibInputValue(incident.openedAt));
   const [isResolved, setIsResolved] = useState(incident.isResolved);
   const [closeWib, setCloseWib] = useState(() => toWibInputValue(incident.resolvedAt ?? Date.now()));
-  const [holdMins, setHoldMins] = useState(() => String(Math.round(incident.pausedSeconds / 60)));
+  const [holdMins, setHoldMins] = useState(() => String(Math.round(totalPausedSec(incident, Date.now()) / 60)));
   const [notes, setNotes] = useState(incident.notes ?? "");
 
   function submit(e: React.FormEvent) {
@@ -1296,8 +1349,12 @@ function EditModal({
     const parsedSla = parseFloat(slaHours);
     const parsedHold = parseFloat(holdMins);
     const validSla = Number.isFinite(parsedSla) && parsedSla > 0 && parsedSla <= 168 ? parsedSla : incident.slaHours;
-    const validHoldSec = Number.isFinite(parsedHold) && parsedHold >= 0 ? Math.round(parsedHold * 60) : incident.pausedSeconds;
+    const validHoldSec = Number.isFinite(parsedHold) && parsedHold >= 0 ? Math.round(parsedHold * 60) : Math.round(totalPausedSec(incident, Date.now()));
     const openChanged = parsedOpen !== null && Math.abs(parsedOpen - incident.openedAt) >= 60_000;
+    const nextOpen = openChanged && parsedOpen !== null ? parsedOpen : incident.openedAt;
+    // Isian "Total Hold" sudah termasuk sesi Hold yang berjalan; sesi baru dimulai dari sekarang
+    // agar waktunya tidak terhitung dua kali.
+    const endedAt = Date.now();
     onSave({
       ...incident,
       title: title.trim() || incident.title,
@@ -1307,14 +1364,18 @@ function EditModal({
       device: device.trim() || "-",
       portPon: portPon.trim() || "-",
       slaHours: validSla,
-      openedAt: openChanged && parsedOpen !== null ? parsedOpen : incident.openedAt,
+      openedAt: nextOpen,
       openTimeSource: openChanged ? "Manual" : incident.openTimeSource,
       pausedSeconds: validHoldSec,
       isResolved,
-      resolvedAt: isResolved ? (parsedClose ?? incident.resolvedAt ?? Date.now()) : null,
+      resolvedAt: isResolved ? Math.max(parsedClose ?? incident.resolvedAt ?? Date.now(), nextOpen) : null,
       status: isResolved ? "CLOSED" : incident.status === "CLOSED" || incident.status === "DONE" ? "DOWN" : incident.status,
       isPaused: isResolved ? false : incident.isPaused,
-      pauseStartedAt: isResolved ? null : incident.pauseStartedAt,
+      pauseStartedAt: isResolved || !incident.isPaused ? null : endedAt,
+      holdReason: isResolved ? "" : incident.holdReason,
+      holdHistory: isResolved
+        ? (incident.holdHistory ?? []).map((h) => (h.endedAt == null ? { ...h, endedAt } : h))
+        : incident.holdHistory,
       notes: notes.trim(),
     });
   }
@@ -1371,7 +1432,7 @@ function EditModal({
               style={{ height: 40 }}
               onClick={() => setIsResolved((v) => !v)}
             >
-              {isResolved ? "Sudah Close (Done)" : "Masih Aktif"}
+              {isResolved ? "Sudah Selesai (Close)" : "Masih Aktif"}
             </button>
           </label>
           {isResolved && (

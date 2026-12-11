@@ -63,7 +63,7 @@ button { cursor: pointer; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .btn.primary:hover { background: #0b6a57; }
 .btn.danger { color: var(--over); }
-.btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 8px; min-height: 34px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* toast */
@@ -229,8 +229,11 @@ button { cursor: pointer; }
 .kpi-stats span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-stats .s-good b { color: var(--done); }
 .kpi-stats .s-bad b { color: #ff7b7b; }
-.team-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: 1fr; }
-.team { background: rgba(255,255,255,0.06); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.team-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); grid-auto-rows: 1fr; }
+.team {
+  background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden;
+}
 .team-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .team-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .team-pct { font-family: var(--mono); font-weight: 700; font-size: 16px; flex: none; }
@@ -364,7 +367,7 @@ textarea.field { resize: vertical; }
 .crow-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
 .crow-count { font-family: var(--mono); font-weight: 700; font-size: 22px; line-height: 1; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .crow-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-.crow-actions .btn.sm { padding: 4px 8px; font-size: 12px; }
+.crow-actions .btn.sm { padding: 6px 9px; font-size: 12px; }
 
 @media (max-width: 720px) {
   .crow-main { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -390,11 +393,6 @@ textarea.field { resize: vertical; }
 .spot-meta b { color: #86efac; }
 .spot-btn { flex: none; }
 
-.team-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-.team {
-  background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 12px;
-  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden;
-}
 .team.tier-elite { border-color: rgba(250,204,21,0.35); background: linear-gradient(180deg, rgba(250,204,21,0.07) 0%, rgba(255,255,255,0.05) 100%); }
 .team.tier-target { border-color: rgba(45,212,191,0.30); }
 .team.tier-chase { border-color: rgba(245,158,11,0.32); }
@@ -435,7 +433,7 @@ textarea.field { resize: vertical; }
 
 .team-wa-btn {
   border: 1px solid rgba(34,197,94,0.32); background: rgba(34,197,94,0.12); color: #86efac;
-  border-radius: 7px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; flex: none;
+  border-radius: 7px; padding: 4px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; flex: none;
 }
 .team-wa-btn:hover { background: rgba(34,197,94,0.24); }
 

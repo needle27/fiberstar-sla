@@ -22,7 +22,10 @@ export default function Login() {
     if (r.ok) {
       router.replace("/");
       router.refresh();
-    } else setErr("Password salah.");
+    } else {
+      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      setErr(j.error ?? "Password salah.");
+    }
   }
 
   return (

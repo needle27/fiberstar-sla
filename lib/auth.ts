@@ -18,6 +18,12 @@ export function safeEqual(a: string, b: string) {
 }
 
 export async function isAuthed() {
+  let token: string;
+  try {
+    token = sessionToken();
+  } catch {
+    return false; // SESSION_SECRET belum diset: anggap belum login, jangan sampai halaman error 500.
+  }
   const v = (await cookies()).get(COOKIE)?.value;
-  return !!v && safeEqual(v, sessionToken());
+  return !!v && safeEqual(v, token);
 }

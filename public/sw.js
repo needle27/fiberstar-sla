@@ -33,6 +33,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req)),
+      .catch(async () => (await caches.match(req)) || (await caches.match("/")) || new Response("Offline", { status: 503 })),
   );
 });
