@@ -74,7 +74,7 @@ export function countdown(i: Incident, now: number) {
 }
 
 export function badge(i: Incident, now: number) {
-  if (i.isResolved) return i.isArchived ? "ARSIP" : "DONE";
+  if (i.isResolved) return i.isArchived ? "ARSIP" : "SELESAI";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
   return i.status || "DOWN";

@@ -303,7 +303,18 @@ function parseBlock(block: string, now: number): Incident | null {
           return;
         }
       }
-      if (inRfo) return;
+      // Di dalam RFO hanya Problem/Keterangan yang dipakai; judul bagian berikutnya menutup RFO.
+      if (inRfo) {
+        const h = t.replace(/[*_]/g, "").trim().toLowerCase();
+        const head =
+          /^(action (item|plan)|progress|update|list (user )?complaint)/.test(h) ||
+          dmyLogLine.test(t) ||
+          /^TEAM\s+\S/.test(t);
+        if (!head) return;
+        inRfo = false;
+        section = "header";
+        lastKey = null;
+      }
     }
 
     // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" (huruf kapital semua)
