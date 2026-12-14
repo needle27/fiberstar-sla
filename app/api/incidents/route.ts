@@ -9,7 +9,7 @@ const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status
 const fail = (e: unknown) =>
   NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
 
-const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /**
  * Validasi bentuk minimum satu tiket sebelum disimpan.
