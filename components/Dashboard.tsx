@@ -21,6 +21,7 @@ import {
   formatDurationShort,
   fromWibInputValue,
   incidentsToCsv,
+  isLate,
   kpiAll,
   kpiByTeam,
   mergeIngest,
@@ -1377,7 +1378,7 @@ function CompactRow(p: ItemActions) {
           <div className="crow-top">
             <span className="kind">{kindLabel(i.kind)}</span>
             <span className="crow-ticket" title={i.ticket}>{i.ticket}</span>
-            <span className="badge">{badge(i, now)}</span>
+            <span className={`badge${i.isResolved && isLate(i, now) ? " b-over" : ""}`}>{badge(i, now)}</span>
             {i.isPaused && i.holdReason && <span className="crow-hold" title={i.holdReason}>Hold: {i.holdReason}</span>}
           </div>
           <div className="crow-title" title={i.title}>{i.title}</div>
@@ -1422,7 +1423,7 @@ function Card(p: ItemActions) {
     <article className={`card t-${t}`}>
       <div className="card-top">
         <span className="kind">{kindLabel(i.kind)}</span>
-        <span className="badge">{badge(i, now)}</span>
+        <span className={`badge${i.isResolved && isLate(i, now) ? " b-over" : ""}`}>{badge(i, now)}</span>
       </div>
       <div className="ticket" title={i.ticket}>
         {i.ticket}{i.secondaryTicket ? ` / ${i.secondaryTicket}` : ""}
