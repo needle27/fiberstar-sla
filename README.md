@@ -13,6 +13,10 @@ Dashboard web untuk memantau countdown SLA tiket gangguan (Next.js + Upstash Red
    - `SESSION_SECRET` – string acak panjang
 3. Jalankan lokal: `npm install && npm run dev`
 
+## Manajemen tim
+
+Tombol **Teams** di dashboard menyimpan daftar tim lapangan (nama, anggota, area) di Redis key `fiberstar:teams`, atau di `.data/teams.json` saat dev lokal tanpa Redis. Tim yang terdaftar langsung muncul di leaderboard walau belum punya tiket, dan namanya jadi pilihan saat mengedit tiket.
+
 ## Deploy ke Vercel
 
 Import repo di Vercel, hubungkan Upstash Redis (otomatis mengisi `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`), lalu tambahkan `APP_PASSWORD` dan `SESSION_SECRET`. Framework terdeteksi otomatis (Next.js).

@@ -56,3 +56,14 @@ export interface Incident {
 export type Filter = "all" | "active" | "critical" | "overdue" | "late" | "paused" | "resolved" | "archived";
 export type Sort = "urgent" | "newest" | "ticket";
 export type KpiPeriod = "today" | "7d" | "month" | "all";
+
+/** Tim lapangan yang dikelola manual (dipakai sebagai pilihan Teams saat input/edit tiket). */
+export interface Team {
+  id: string;
+  name: string;
+  members?: string;
+  area?: string;
+  isActive?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthed } from "@/lib/auth";
-import { deleteIncidents, listIncidents, upsertIncidents } from "@/lib/store";
+import { deleteIncidents, listIncidents, listTeams, upsertIncidents } from "@/lib/store";
 import type { Incident } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const fail = (e: unknown) =>
 export async function GET() {
   if (!(await isAuthed())) return unauthorized();
   try {
-    return NextResponse.json({ incidents: await listIncidents() });
+    return NextResponse.json({ incidents: await listIncidents(), teams: await listTeams() });
   } catch (e) {
     return fail(e);
   }

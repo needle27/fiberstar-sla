@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import type { Filter, Incident, KpiPeriod, Sort } from "@/lib/types";
+import type { Filter, Incident, KpiPeriod, Sort, Team } from "@/lib/types";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
+import { activeTeamNames, newTeamId, normalizeTeam } from "@/lib/teams";
 import {
   KPI_PERIODS,
   SLA_TARGET,
@@ -36,6 +37,7 @@ import {
 import type { Kpi, TeamKpi } from "@/lib/sla";
 
 const CACHE_KEY = "fiberstar_sla_cache_v1";
+const TEAM_CACHE_KEY = "fiberstar_teams_cache_v1";
 const QUEUE_KEY = "trident_sla_queue_v1";
 const VIEW_KEY = "trident_sla_view_v1";
 const ALERT_KEY = "trident_sla_alerts_v1";
@@ -94,7 +96,26 @@ function writeCache(list: Incident[]) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(list));
   } catch {
-    // abaikan jika storage penuh / mode privat
+    // ignore when storage is full or in private mode
+  }
+}
+
+function readTeamCache(): Team[] | null {
+  try {
+    const raw = localStorage.getItem(TEAM_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as Team[]).map(normalizeTeam) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeTeamCache(list: Team[]) {
+  try {
+    localStorage.setItem(TEAM_CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore when storage is full or in private mode
   }
 }
 
@@ -214,8 +235,8 @@ const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
   { key: "all", label: "All" },
   { key: "active", label: "Active" },
   { key: "critical", label: "≤1 Hour", alert: true },
-  { key: "overdue", label: "Over SLA", alert: true },
-  { key: "late", label: "Late SLA", alert: true },
+  { key: "overdue", label: "Over SLA (running)", alert: true },
+  { key: "late", label: "Over SLA", alert: true },
   { key: "paused", label: "Hold" },
   { key: "resolved", label: "Done" },
   { key: "archived", label: "Archive" },
@@ -224,6 +245,8 @@ const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
 export default function Dashboard() {
   const router = useRouter();
   const [items, setItems] = useState<Incident[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamsOpen, setTeamsOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
   const [period, setPeriod] = useState<KpiPeriod>("all");
@@ -279,9 +302,12 @@ export default function Dashboard() {
       if (inflight.current === 0 && readQueue().length === 0) {
         const raw = Array.isArray(j.incidents) ? (j.incidents as Incident[]) : [];
         const list = raw.map(normalizeIncident);
+        const teamList = (Array.isArray(j.teams) ? (j.teams as Team[]) : []).map(normalizeTeam);
         itemsRef.current = list;
         setItems(list);
+        setTeams(teamList);
         writeCache(list);
+        writeTeamCache(teamList);
       }
       setOnline(true);
     } catch (e) {
@@ -359,6 +385,8 @@ export default function Dashboard() {
       setItems(cached);
       setLoaded(true);
     }
+    const cachedTeams = readTeamCache();
+    if (cachedTeams) setTeams(cachedTeams);
     const q = readQueue();
     setPendingCount(q.length);
     if (q.length) flushQueue(true);
@@ -706,10 +734,65 @@ export default function Dashboard() {
     router.replace("/login");
   }
 
+  function saveTeam(next: Team, msg: string) {
+    const item = normalizeTeam(next);
+    const prev = teams;
+    const exists = prev.some((t) => t.id === item.id);
+    const list = exists ? prev.map((t) => (t.id === item.id ? item : t)) : [...prev, item];
+    setTeams(list);
+    writeTeamCache(list);
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: [item] }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) {
+          const j = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(j.error ?? "Failed to save team");
+        }
+        say(msg);
+      })
+      .catch((e) => {
+        // Kembalikan daftar lokal agar tidak berbeda dari server.
+        setTeams(prev);
+        writeTeamCache(prev);
+        say(e instanceof Error ? e.message : "Failed to save team — try again when online.", true);
+      });
+  }
+
+  function removeTeam(id: string) {
+    const cur = teams.find((t) => t.id === id);
+    if (!cur) return;
+    const prev = teams;
+    const list = prev.filter((t) => t.id !== id);
+    setTeams(list);
+    writeTeamCache(list);
+    void fetch("/api/teams", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [id] }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) throw new Error("Failed to delete team");
+        say(`Team ${cur.name} removed.`);
+      })
+      .catch(() => {
+        setTeams(prev);
+        writeTeamCache(prev);
+        say("Failed to delete team — try again when online.", true);
+      });
+  }
+
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
   const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
-  const kTeams = useMemo(() => kpiByTeam(periodItems, now), [periodItems, now]);
+  const kTeams = useMemo(
+    () => kpiByTeam(periodItems, now, activeTeamNames(teams)),
+    [periodItems, now, teams],
+  );
   const c = useMemo(() => counts(items, now), [items, now]);
   const list = useMemo(() => visible(items, filter, sort, query, now), [items, filter, sort, query, now]);
   const resolvedActiveIds = items.filter((i) => i.isResolved && !i.isArchived).map((i) => i.id);
@@ -760,6 +843,7 @@ export default function Dashboard() {
           {installPrompt && (
             <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
           )}
+          <button className="btn sm" onClick={() => setTeamsOpen(true)}>Teams</button>
           <button
             className={`btn sm alert-btn ${alertsOn ? "on" : ""}`}
             onClick={toggleAlerts}
@@ -910,8 +994,18 @@ export default function Dashboard() {
       {editTarget && (
         <EditModal
           incident={editTarget}
+          teams={teams}
           onClose={() => setEditTarget(null)}
           onSave={saveEdit}
+        />
+      )}
+
+      {teamsOpen && (
+        <TeamsModal
+          teams={teams}
+          onClose={() => setTeamsOpen(false)}
+          onSave={saveTeam}
+          onDelete={removeTeam}
         />
       )}
 
@@ -997,7 +1091,7 @@ function KpiPanel({
         <div className="kpi-stats">
           <div><b>{all.total}</b><span>Total tickets</span></div>
           <div className="s-good"><b>{all.met}</b><span>Within SLA</span></div>
-          <div className="s-bad"><b>{all.breached}</b><span>Breached</span></div>
+          <div className="s-bad"><b>{all.breached}</b><span>Over SLA</span></div>
           <div><b>{formatDurationShort(all.mttrSeconds)}</b><span>MTTR</span></div>
           <div><b>{all.running}</b><span>Running</span></div>
           <div><b>{all.paused}</b><span>Hold</span></div>
@@ -1077,7 +1171,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                 </div>
 
                 <div className="team-stats">
-                  {t.met} on-time · {t.breached} breached · {t.running + t.paused} in progress · MTTR {formatDurationShort(t.mttrSeconds)}
+                  {t.met} on-time · {t.breached} over SLA · {t.running + t.paused} in progress · MTTR {formatDurationShort(t.mttrSeconds)}
                 </div>
 
                 <div className="team-motiv" title={t.motivation}>{t.motivation}</div>
@@ -1247,10 +1341,10 @@ function Card(p: ItemActions) {
         <span>Open {fmtWIB(i.openedAt)}</span>
         <span>
           {i.isResolved && i.resolvedAt
-            ? `Selesai ${fmtWIB(i.resolvedAt)}`
+            ? `Done ${fmtWIB(i.resolvedAt)}`
             : rem > 0
               ? `Due ${fmtWIB(deadline)}`
-              : "Breached"}
+              : "Over SLA"}
         </span>
       </div>
 
@@ -1333,10 +1427,12 @@ function HoldModal({
 
 function EditModal({
   incident,
+  teams,
   onClose,
   onSave,
 }: {
   incident: Incident;
+  teams: Team[];
   onClose: () => void;
   onSave: (updated: Incident) => void;
 }) {
@@ -1405,8 +1501,19 @@ function EditModal({
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Field team</span>
-            <input className="field" placeholder="e.g. IRVAN ARDIANSYAH (J) JK1-FO1" value={tim} onChange={(e) => setTim(e.target.value)} />
+            <span>Team</span>
+            <input
+              className="field"
+              list="team-options"
+              placeholder="Pick a team or type a new one"
+              value={tim}
+              onChange={(e) => setTim(e.target.value)}
+            />
+            <datalist id="team-options">
+              {activeTeamNames(teams).map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </label>
           <label>
             <span>PIC</span>
@@ -1499,6 +1606,141 @@ function ConfirmDeleteModal({
           <button className="btn danger" onClick={onConfirm}>Delete permanently</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+
+function TeamsModal({
+  teams,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  teams: Team[];
+  onClose: () => void;
+  onSave: (team: Team, msg: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [editing, setEditing] = useState<Team | null>(null);
+  const [name, setName] = useState("");
+  const [members, setMembers] = useState("");
+  const [area, setArea] = useState("");
+
+  function reset() {
+    setEditing(null);
+    setName("");
+    setMembers("");
+    setArea("");
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    const now = Date.now();
+    onSave(
+      {
+        id: editing?.id ?? newTeamId(),
+        name: n,
+        members: members.trim(),
+        area: area.trim(),
+        isActive: true,
+        createdAt: editing?.createdAt ?? now,
+        updatedAt: now,
+      },
+      editing ? `Team ${n} updated.` : `Team ${n} added.`,
+    );
+    reset();
+  }
+
+  const sorted = [...teams].sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Teams ({teams.length})</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <p className="modal-sub">
+          Manage field teams once here, then pick one from the list when editing a ticket.
+          Removing a team never changes tickets that already use its name.
+        </p>
+
+        <div className="form-grid">
+          <label className="full">
+            <span>Team name</span>
+            <input
+              className="field"
+              placeholder="e.g. FAHIZAL JK2-FO3"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>Members</span>
+            <input
+              className="field"
+              placeholder="e.g. Fahizal, Rahman"
+              value={members}
+              onChange={(e) => setMembers(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>Area</span>
+            <input
+              className="field"
+              placeholder="e.g. Jakarta Barat"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="modal-foot">
+          {editing && (
+            <button type="button" className="btn" onClick={reset}>Cancel edit</button>
+          )}
+          <button type="submit" className="btn primary" disabled={!name.trim()}>
+            {editing ? "Save team" : "Add team"}
+          </button>
+        </div>
+
+        <div className="team-list">
+          {sorted.length === 0 ? (
+            <div className="kpi-empty">No teams yet — add one above.</div>
+          ) : (
+            sorted.map((t) => (
+              <div key={t.id} className="team-row">
+                <div className="team-row-main">
+                  <b title={t.name}>{t.name}</b>
+                  <small title={[t.members, t.area].filter(Boolean).join(" · ")}>
+                    {[t.members, t.area].filter(Boolean).join(" · ") || "No members / area"}
+                  </small>
+                </div>
+                <div className="team-row-actions">
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      setEditing(t);
+                      setName(t.name);
+                      setMembers(t.members ?? "");
+                      setArea(t.area ?? "");
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button type="button" className="btn sm danger" onClick={() => onDelete(t.id)}>
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </form>
     </div>
   );
 }

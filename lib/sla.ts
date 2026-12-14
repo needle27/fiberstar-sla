@@ -437,8 +437,8 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   if (k.pct >= 85) {
     return {
       tier: "chase",
-      tierLabel: "KEJAR TARGET",
-      motivation: `Selangkah lagi! Butuh +${needed} tiket on-time untuk tembus 95%.`,
+      tierLabel: "CHASE TARGET",
+      motivation: `Almost there! Need +${needed} on-time tickets to reach 95%.`,
       neededForTarget: needed,
     };
   }
@@ -450,8 +450,13 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   };
 }
 
-export function kpiByTeam(list: Incident[], now: number): TeamKpi[] {
+export function kpiByTeam(list: Incident[], now: number, extraTeams: string[] = []): TeamKpi[] {
   const m = new Map<string, KpiAcc>();
+  // Tim terdaftar tetap muncul walau belum punya tiket (performa "Standby").
+  for (const name of extraTeams) {
+    const t = name.trim();
+    if (t) m.set(t, emptyKpi());
+  }
   for (const i of list) {
     const t = i.tim && i.tim !== "-" ? i.tim.trim() : "No team";
     if (!m.has(t)) m.set(t, emptyKpi());
@@ -493,7 +498,7 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
       `Periode: ${periodLabel} (${fmtWIB(now)})`,
       `Tim: *${t.team}*`,
       `Pencapaian: *${pctStr} SLA* (${t.tierLabel})`,
-      `Detail: ${t.met} tuntas tepat waktu · ${t.breached} lewat SLA · MTTR ${formatDurationShort(t.mttrSeconds)}`,
+      `Detail: ${t.met} tuntas tepat waktu · ${t.breached} over SLA · MTTR ${formatDurationShort(t.mttrSeconds)}`,
       ``,
       `Terima kasih atas kerja cepat & solid di lapangan. Pertahankan performa terbaiknya! 💪`,
     ].join("\n");
@@ -502,8 +507,12 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
     `*UPDATE & SEMANGAT TIM — TRIDENT JKT*`,
     `Periode: ${periodLabel} (${fmtWIB(now)})`,
     `Tim: *${t.team}*`,
-    `SLA saat ini: *${pctStr}* (${t.met} on-time · ${t.breached} lewat · MTTR ${formatDurationShort(t.mttrSeconds)})`,
-    `Target berikutnya: ${t.motivation}`,
+    `SLA saat ini: *${pctStr}* (${t.met} on-time · ${t.breached} over SLA · MTTR ${formatDurationShort(t.mttrSeconds)})`,
+    `Target berikutnya: ${
+      t.neededForTarget > 0
+        ? `butuh +${t.neededForTarget} tiket on-time untuk capai ${SLA_TARGET}%.`
+        : `pertahankan tiket on-time agar tetap di atas ${SLA_TARGET}%.`
+    }`,
     ``,
     `Tetap semangat & koordinasi cepat jika ada kendala di lapangan! 💪`,
   ].join("\n");
@@ -519,7 +528,7 @@ export function buildFollowUpWA(i: Incident, now: number): string {
   const notes = clean(i.notes ?? "");
   const hasProgress = i.actionItems.length > 0;
   const slaLine = i.isResolved
-    ? `Status: DONE (${rem >= 0 ? "Sesuai SLA" : `Lewat SLA ${countdown(i, now)}`})`
+    ? `Status: DONE (${rem >= 0 ? "Sesuai SLA" : `Over SLA ${countdown(i, now)}`})`
     : i.isPaused
       ? `Status: HOLD${i.holdReason ? ` (${i.holdReason})` : ""} | Sisa: ${countdown(i, now)}`
       : rem > 0
@@ -597,7 +606,7 @@ export function buildKpiRecapWA(
     `Update: ${fmtWIB(now)}`,
     `SLA Area: *${pctStr(all.pct)}* (${status})`,
     `MTTR Area: ${formatDurationShort(all.mttrSeconds)}`,
-    `Tiket: ${all.total} total | ${all.met} on-time | ${all.breached} lewat | ${all.running} jalan | ${all.paused} hold`,
+    `Tiket: ${all.total} total | ${all.met} on-time | ${all.breached} over SLA | ${all.running} jalan | ${all.paused} hold`,
   ];
   if (teams.length) {
     lines.push("", "*Leaderboard Performa Tim:*");
@@ -656,7 +665,7 @@ export function incidentsToCsv(list: Incident[], now: number): string {
     const slaStatus = i.isResolved
       ? rem >= 0
         ? "WITHIN SLA"
-        : "BREACHED"
+        : "OVER SLA"
       : isOverdue(i, now)
         ? "OVER SLA"
         : i.isPaused
