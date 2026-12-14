@@ -1,4 +1,4 @@
-import type { Team } from "./types";
+import type { Incident, Team } from "./types";
 
 /** ID tim baru; aman di browser maupun server (Node tanpa crypto global). */
 export function newTeamId(): string {
@@ -9,9 +9,18 @@ export function newTeamId(): string {
 
 /** Lengkapi field tim dari data lama / cache supaya UI tidak error. */
 export function normalizeTeam(input: Team): Team {
-  const t = { ...input };
+  const t = { ...input } as Team;
   if (!t.id) t.id = newTeamId();
-  t.name = (t.name ?? "").trim();
+  const rawCode = (t.code ?? "").trim();
+  const rawName = (t.name ?? "").trim();
+  if (rawCode) {
+    t.code = rawCode;
+    t.name = rawName === rawCode ? "" : rawName;
+  } else {
+    // Data lama hanya punya name; anggap itu kode tim.
+    t.code = rawName;
+    t.name = "";
+  }
   t.members = t.members ?? "";
   t.area = t.area ?? "";
   t.isActive = t.isActive !== false;
@@ -20,16 +29,47 @@ export function normalizeTeam(input: Team): Team {
   return t;
 }
 
-/** Nama tim aktif, tanpa duplikat (tidak peka huruf besar/kecil). */
-export function activeTeamNames(teams: Team[]): string[] {
+/** Nama tampilan tim: nama manusia bila ada, kalau tidak kodenya. */
+export const teamLabel = (t: Team) => (t.name.trim() || t.code.trim());
+
+/** Tim aktif, tanpa duplikat kode (tidak peka huruf besar/kecil). */
+export function activeTeams(teams: Team[]): Team[] {
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: Team[] = [];
   for (const t of teams) {
-    const name = t.name.trim();
-    const key = name.toLowerCase();
-    if (!name || t.isActive === false || seen.has(key)) continue;
+    const code = t.code.trim();
+    const key = code.toLowerCase();
+    if (!code || t.isActive === false || seen.has(key)) continue;
     seen.add(key);
-    out.push(name);
+    out.push(t);
   }
-  return out.sort((a, b) => a.localeCompare(b));
+  return out.sort((a, b) => teamLabel(a).localeCompare(teamLabel(b)));
+}
+
+/**
+ * Kode tim yang dipakai tiket tapi belum terdaftar ikut masuk daftar tim,
+ * supaya semua tim yang ada di lapangan bisa dirapikan lewat menu Teams.
+ */
+export function teamsFromTickets(incidents: Incident[], teams: Team[]): Team[] {
+  const known = new Set(teams.map((t) => t.code.trim().toLowerCase()).filter(Boolean));
+  const out = [...teams];
+  const now = Date.now();
+  for (const i of incidents) {
+    const code = (i.tim ?? "").trim();
+    if (!code || code === "-") continue;
+    const key = code.toLowerCase();
+    if (known.has(key)) continue;
+    known.add(key);
+    out.push({
+      id: newTeamId(),
+      code,
+      name: "",
+      members: "",
+      area: "",
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  return out;
 }

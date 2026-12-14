@@ -15,7 +15,7 @@ Dashboard web untuk memantau countdown SLA tiket gangguan (Next.js + Upstash Red
 
 ## Manajemen tim
 
-Tombol **Teams** di dashboard menyimpan daftar tim lapangan (nama, anggota, area) di Redis key `fiberstar:teams`, atau di `.data/teams.json` saat dev lokal tanpa Redis. Tim yang terdaftar langsung muncul di leaderboard walau belum punya tiket, dan namanya jadi pilihan saat mengedit tiket.
+Tombol **Teams** di dashboard menyimpan daftar tim lapangan di Redis key `fiberstar:teams`, atau di `.data/teams.json` saat dev lokal tanpa Redis. Tiap tim punya **kode** (mis. `JK2-FO3`) yang dipakai sebagai foreign key di tiket (`tim`) dan **nama** manusia (mis. `FAHIZAL`) untuk tampilan. Kode yang muncul di tiket otomatis masuk daftar, dan mengganti kode ikut memindahkan tiketnya.
 
 ## Deploy ke Vercel
 

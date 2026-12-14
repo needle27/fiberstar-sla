@@ -4,6 +4,8 @@ import { DEFAULT_SLA_HOURS } from "./sla";
 // Parser teks tiket dari WhatsApp/dispatch.
 
 const whatsappPrefix = /^\[\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}[,\s]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\]\s*[^:\n]{1,40}:\s*/;
+// Kode tim pada baris TEAM, mis. "JK2-FO3" / "JK1-FO1".
+const teamCodeRe = /\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/;
 const blockStart = /^\[(?:INCIDENT\b|TSHOOT\b|TROUBLESHOOT\b|FISHBONE\b|GANGGUAN\b|TICKET\b)/i;
 const incTicket = /\bINC\d{6,}(?:-\d+)?\b/i;
 const tTicket = /\bT\d{4,}-\d{6}-\d{2}\b/i;
@@ -452,10 +454,18 @@ function parseBlock(block: string, now: number): Incident | null {
 
   const rawContact = fields["telp"] ?? "";
   const contact = /\d/.test(rawContact) ? rawContact : ""; // abaikan "On coord", dll.
-  // PIC = nama di baris TEAM (tanpa kode di dalam kurung / kode tim seperti JK2-FO3); Tim = teks lengkap baris TEAM.
-  const teamPic = teamLine ? teamLine.replace(/\(.*$/, "").replace(/\s+[A-Z]{1,3}\d[\w-]*$/i, "").trim() : undefined;
-  const pic = firstNonEmpty([fields["pic"], teamPic, pickBestMention(mentions), contactName(contact)]) ?? "-";
-  const tim = firstNonEmpty([fields["tim"], teamLine]) ?? "-";
+  // Baris TEAM memuat nama manusia + kode tim; kode dipakai sebagai foreign key (Tim),
+  // nama manusia disimpan di PIC.
+  const teamCode = teamLine ? teamLine.match(teamCodeRe)?.[1] : undefined;
+  const teamName = teamLine
+    ? teamLine
+        .replace(teamCodeRe, "")
+        .replace(/\(.*$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : undefined;
+  const pic = firstNonEmpty([fields["pic"], teamName, pickBestMention(mentions), contactName(contact)]) ?? "-";
+  const tim = firstNonEmpty([fields["tim"], teamCode, teamLine]) ?? "-";
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";

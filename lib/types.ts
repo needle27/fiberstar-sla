@@ -57,9 +57,12 @@ export type Filter = "all" | "active" | "critical" | "overdue" | "late" | "pause
 export type Sort = "urgent" | "newest" | "ticket";
 export type KpiPeriod = "today" | "7d" | "month" | "all";
 
-/** Tim lapangan yang dikelola manual (dipakai sebagai pilihan Teams saat input/edit tiket). */
+/** Tim lapangan yang dikelola manual. `code` dipakai sebagai foreign key di tiket. */
 export interface Team {
   id: string;
+  /** Kode tim (mis. JK2-FO3); disimpan di Incident.tim. */
+  code: string;
+  /** Nama tim / manusia (mis. FAHIZAL). */
   name: string;
   members?: string;
   area?: string;

@@ -1,4 +1,4 @@
-import type { Filter, Incident, KpiPeriod, Sort } from "./types";
+import type { Filter, Incident, KpiPeriod, Sort, Team } from "./types";
 
 export const DEFAULT_SLA_HOURS = 6;
 export const SLA_TARGET = 95;
@@ -406,6 +406,9 @@ export function kpiAll(list: Incident[], now: number): Kpi {
 export type TeamTier = "elite" | "target" | "chase" | "focus" | "standby";
 
 export type TeamKpi = Kpi & {
+  /** Kode tim (foreign key di tiket). */
+  code: string;
+  /** Nama tim / manusia untuk ditampilkan. */
   team: string;
   rank: number | null;
   tier: TeamTier;
@@ -465,22 +468,27 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   };
 }
 
-export function kpiByTeam(list: Incident[], now: number, extraTeams: string[] = []): TeamKpi[] {
+export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []): TeamKpi[] {
   const m = new Map<string, KpiAcc>();
-  // Tim terdaftar tetap muncul walau belum punya tiket (performa "Standby").
-  for (const name of extraTeams) {
-    const t = name.trim();
-    if (t) m.set(t, emptyKpi());
+  // Kode tim -> nama manusia (bila sudah didaftarkan di menu Teams).
+  const names = new Map<string, string>();
+  for (const t of extraTeams) {
+    const code = (t.code ?? "").trim();
+    if (!code) continue;
+    names.set(code.toLowerCase(), (t.name ?? "").trim());
+    // Tim terdaftar tetap muncul walau belum punya tiket (performa "Standby").
+    if (!m.has(code)) m.set(code, emptyKpi());
   }
   for (const i of list) {
-    const t = i.tim && i.tim !== "-" ? i.tim.trim() : "No team";
-    if (!m.has(t)) m.set(t, emptyKpi());
-    addKpi(m.get(t)!, i, now);
+    const code = i.tim && i.tim !== "-" ? i.tim.trim() : "No team";
+    if (!m.has(code)) m.set(code, emptyKpi());
+    addKpi(m.get(code)!, i, now);
   }
   const sorted = [...m.entries()]
-    .map(([team, acc]) => {
+    .map(([code, acc]) => {
       const k = finishKpi(acc);
-      return { team, ...k, ...classifyTeam(k), rank: null as number | null };
+      const name = names.get(code.toLowerCase()) ?? "";
+      return { code, team: name || code, ...k, ...classifyTeam(k), rank: null as number | null };
     })
     .sort((a, b) => {
       const aHas = a.pct != null ? 1 : 0;
@@ -509,7 +517,7 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
   return [
     `REKAP SLA TIM — TRIDENT JKT`,
     `Periode: ${periodLabel} (${fmtWIB(now)})`,
-    `Tim: ${t.team}`,
+    `Tim: ${t.team}${t.team !== t.code ? ` (${t.code})` : ""}`,
     `SLA: ${pctStr} (${t.tierLabel})`,
     `On-time: ${t.met} | Over SLA: ${t.breached} | MTTR: ${formatDurationShort(t.mttrSeconds)}`,
     t.neededForTarget > 0
@@ -519,7 +527,7 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
 }
 
 /** Buat pesan follow-up siap tempel ke grup WhatsApp tim lapangan. */
-export function buildFollowUpWA(i: Incident, now: number): string {
+export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): string {
   const rem = signedRemaining(i, now);
   const deadline = i.openedAt + slaDurationSec(i) * 1000 + totalPausedSec(i, now) * 1000;
   const clean = (v: string) => (v && v.trim() && v.trim() !== "-" ? v.trim() : "");
@@ -544,9 +552,11 @@ export function buildFollowUpWA(i: Incident, now: number): string {
   if (clean(i.title)) lines.push(`Site: ${clean(i.title)}`);
   const place = [clean(i.location), clean(i.device)].filter(Boolean).join(" · ");
   if (place) lines.push(`Lokasi: ${place}${clean(i.portPon) ? ` (port ${clean(i.portPon)})` : ""}`);
+  const registered = teams.find((t) => t.code.trim().toLowerCase() === team.toLowerCase());
+  const teamName = (registered?.name ?? "").trim();
   lines.push(
     team
-      ? `Tim: *${team}*${pic ? ` · PIC ${pic}` : ""}`
+      ? `Tim: *${teamName || team}*${teamName && teamName.toLowerCase() !== team.toLowerCase() ? ` (${team})` : ""}${pic ? ` · PIC ${pic}` : ""}`
       : `Tim: *belum ditentukan*${pic ? ` · PIC ${pic}` : ""}`,
   );
   if (i.impact > 0) lines.push(`Dampak: ${i.impact} user`);

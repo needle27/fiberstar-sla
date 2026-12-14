@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Filter, Incident, KpiPeriod, Sort, Team } from "@/lib/types";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
-import { activeTeamNames, newTeamId, normalizeTeam } from "@/lib/teams";
+import { activeTeams, newTeamId, normalizeTeam, teamLabel, teamsFromTickets } from "@/lib/teams";
 import {
   KPI_PERIODS,
   SLA_TARGET,
@@ -307,9 +307,10 @@ export default function Dashboard() {
         const teamList = (Array.isArray(j.teams) ? (j.teams as Team[]) : []).map(normalizeTeam);
         itemsRef.current = list;
         setItems(list);
-        setTeams(teamList);
+        const mergedTeams = adoptTicketTeams(list, teamList);
+        setTeams(mergedTeams);
+        writeTeamCache(mergedTeams);
         writeCache(list);
-        writeTeamCache(teamList);
       }
       setOnline(true);
     } catch (e) {
@@ -388,7 +389,9 @@ export default function Dashboard() {
       setLoaded(true);
     }
     const cachedTeams = readTeamCache();
-    if (cachedTeams) setTeams(cachedTeams);
+    const mergedTeams = adoptTicketTeams(cached ?? [], cachedTeams ?? []);
+    setTeams(mergedTeams);
+    writeTeamCache(mergedTeams);
     const q = readQueue();
     setPendingCount(q.length);
     if (q.length) flushQueue(true);
@@ -735,7 +738,7 @@ export default function Dashboard() {
   }
 
   async function copyFollowUp(i: Incident) {
-    const ok = await copyText(buildFollowUpWA(i, Date.now()));
+    const ok = await copyText(buildFollowUpWA(i, Date.now(), teams));
     say(ok ? `FU message for ${i.ticket} copied.` : "Failed to copy message.", !ok);
   }
 
@@ -744,13 +747,40 @@ export default function Dashboard() {
     router.replace("/login");
   }
 
+  /** Semua tim yang dipakai tiket ikut jadi daftar tim, lalu disimpan sekali ke server. */
+  function adoptTicketTeams(list: Incident[], current: Team[]): Team[] {
+    const merged = teamsFromTickets(list, current);
+    if (merged.length === current.length) return merged;
+    const added = merged.slice(current.length);
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: added }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) throw new Error("Failed to save teams");
+      })
+      .catch(() => {
+        // Diamkan: pull berikutnya akan mencoba lagi.
+      });
+    return merged;
+  }
+
   function saveTeam(next: Team, msg: string) {
     const item = normalizeTeam(next);
     const prev = teams;
-    const exists = prev.some((t) => t.id === item.id);
+    const before = prev.find((t) => t.id === item.id);
+    const exists = !!before;
     const list = exists ? prev.map((t) => (t.id === item.id ? item : t)) : [...prev, item];
     setTeams(list);
     writeTeamCache(list);
+    // Ganti kode tim: tiket yang memakai kode lama ikut diperbarui (foreign key).
+    if (before && before.code !== item.code) {
+      const ids = itemsRef.current.filter((i) => (i.tim ?? "").trim() === before.code).map((i) => i.id);
+      if (ids.length)
+        mutateMany(ids, (i) => ({ ...i, tim: item.code }), `${ids.length} ticket(s) moved to ${item.code}.`);
+    }
     void fetch("/api/teams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -810,7 +840,7 @@ export default function Dashboard() {
   const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
   const kTeams = useMemo(
-    () => kpiByTeam(periodItems, now, activeTeamNames(teams)),
+    () => kpiByTeam(periodItems, now, activeTeams(teams)),
     [periodItems, now, teams],
   );
   const c = useMemo(() => counts(items, now), [items, now]);
@@ -1194,6 +1224,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                   <div className="team-id">
                     {t.rank != null && <span className={`rank-pill ${rankClass}`}>#{t.rank}</span>}
                     <span className="team-name" title={t.team}>{t.team}</span>
+                    {t.code !== t.team && <span className="team-code" title="Team code">{t.code}</span>}
                   </div>
                   <span className={`team-pct tier-txt-${t.tier}`}>{fmtPct(t.pct)}</span>
                 </div>
@@ -1406,7 +1437,7 @@ function Card(p: ItemActions) {
         <div><span>Impact</span><b>{i.impact} users</b></div>
         <div><span>Device</span><b title={i.device}>{i.device}</b></div>
         <div><span>PIC</span><b title={i.pic}>{i.pic}</b></div>
-        <div style={{ gridColumn: "1 / -1" }}><span>Team</span><b title={i.tim}>{i.tim}</b></div>
+        <div style={{ gridColumn: "1 / -1" }}><span>Team code</span><b title={i.tim}>{i.tim}</b></div>
       </div>
 
       <div className="actions">
@@ -1550,17 +1581,17 @@ function EditModal({
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Team</span>
+            <span>Team code</span>
             <input
               className="field"
               list="team-options"
-              placeholder="Pick a team or type a new one"
+              placeholder="Pick a team code or type a new one"
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
             <datalist id="team-options">
-              {activeTeamNames(teams).map((name) => (
-                <option key={name} value={name} />
+              {activeTeams(teams).map((t) => (
+                <option key={t.id} value={t.code}>{teamLabel(t)}</option>
               ))}
             </datalist>
           </label>
@@ -1672,12 +1703,14 @@ function TeamsModal({
   onDelete: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<Team | null>(null);
+  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [members, setMembers] = useState("");
   const [area, setArea] = useState("");
 
   function reset() {
     setEditing(null);
+    setCode("");
     setName("");
     setMembers("");
     setArea("");
@@ -1685,25 +1718,26 @@ function TeamsModal({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const n = name.trim();
-    if (!n) return;
+    const c = code.trim();
+    if (!c) return;
     const now = Date.now();
     onSave(
       {
         id: editing?.id ?? newTeamId(),
-        name: n,
+        code: c,
+        name: name.trim(),
         members: members.trim(),
         area: area.trim(),
         isActive: true,
         createdAt: editing?.createdAt ?? now,
         updatedAt: now,
       },
-      editing ? `Team ${n} updated.` : `Team ${n} added.`,
+      editing ? `Team ${c} updated.` : `Team ${c} added.`,
     );
     reset();
   }
 
-  const sorted = [...teams].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...teams].sort((a, b) => teamLabel(a).localeCompare(teamLabel(b)));
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -1713,16 +1747,25 @@ function TeamsModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <p className="modal-sub">
-          Manage field teams once here, then pick one from the list when editing a ticket.
-          Removing a team never changes tickets that already use its name.
+          Team codes come from tickets automatically. A code is the key used on tickets, the name is the
+          person or team label. Changing a code moves its tickets; removing a team never changes tickets.
         </p>
 
         <div className="form-grid">
-          <label className="full">
-            <span>Team name</span>
+          <label>
+            <span>Team code</span>
             <input
               className="field"
-              placeholder="e.g. FAHIZAL JK2-FO3"
+              placeholder="e.g. JK2-FO3"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>Name</span>
+            <input
+              className="field"
+              placeholder="e.g. FAHIZAL"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -1751,7 +1794,7 @@ function TeamsModal({
           {editing && (
             <button type="button" className="btn" onClick={reset}>Cancel edit</button>
           )}
-          <button type="submit" className="btn primary" disabled={!name.trim()}>
+          <button type="submit" className="btn primary" disabled={!code.trim()}>
             {editing ? "Save team" : "Add team"}
           </button>
         </div>
@@ -1763,9 +1806,9 @@ function TeamsModal({
             sorted.map((t) => (
               <div key={t.id} className="team-row">
                 <div className="team-row-main">
-                  <b title={t.name}>{t.name}</b>
-                  <small title={[t.members, t.area].filter(Boolean).join(" · ")}>
-                    {[t.members, t.area].filter(Boolean).join(" · ") || "No members / area"}
+                  <b title={t.code}>{t.code}</b>
+                  <small title={[t.name, t.members, t.area].filter(Boolean).join(" · ")}>
+                    {[t.name, t.members, t.area].filter(Boolean).join(" · ") || "No name / members / area"}
                   </small>
                 </div>
                 <div className="team-row-actions">
@@ -1774,6 +1817,7 @@ function TeamsModal({
                     className="btn sm"
                     onClick={() => {
                       setEditing(t);
+                      setCode(t.code);
                       setName(t.name);
                       setMembers(t.members ?? "");
                       setArea(t.area ?? "");
