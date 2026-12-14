@@ -86,6 +86,21 @@ export function countdown(i: Incident, now: number) {
   return r > 0 ? formatHMS(Math.ceil(r)) : `+${formatHMS(Math.floor(-r))}`;
 }
 
+/**
+ * Waktu berjalan dari open sampai sekarang, atau sampai close/link up.
+ * Waktu Hold dikurangkan karena SLA juga berhenti selama Hold.
+ */
+export function elapsedSec(i: Incident, now: number): number {
+  const stop = stopTime(i);
+  const end = stop != null ? stop : i.isPaused && i.pauseStartedAt != null ? i.pauseStartedAt : now;
+  return Math.max(0, (end - i.openedAt) / 1000 - totalPausedSec(i, end));
+}
+
+/** Waktu berjalan dalam format ringkas, mis. "3h 22m". */
+export function elapsedLabel(i: Incident, now: number): string {
+  return formatDurationShort(Math.round(elapsedSec(i, now)));
+}
+
 export function badge(i: Incident, now: number) {
   if (i.isResolved) return i.isArchived ? "ARCHIVED" : "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";

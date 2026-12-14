@@ -115,6 +115,10 @@ button { cursor: pointer; }
 .count-sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
 .meter { height: 6px; background: #edebe3; border-radius: 99px; margin-top: 10px; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--c); border-radius: 99px; transition: width 1s linear; }
+.elapsed { margin-top: 6px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.elapsed b { color: var(--ink); font-weight: 600; }
+.elapsed-hold { margin-left: 4px; color: #fdba74; }
+.crow-elapsed { font-size: 11.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
 
 .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 14px 0 12px; font-size: 13px; }
 .meta div span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }

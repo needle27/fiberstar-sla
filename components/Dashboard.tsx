@@ -15,6 +15,7 @@ import {
   buildTeamAppreciationWA,
   counts,
   countdown,
+  elapsedLabel,
   filterByPeriod,
   fmtWIB,
   formatDurationShort,
@@ -1305,6 +1306,7 @@ function CompactRow(p: ItemActions) {
         </div>
         <div className="crow-right">
           <div className="crow-count">{countdown(i, now)}</div>
+          <div className="crow-elapsed">Running {elapsedLabel(i, now)}</div>
           <div className="crow-actions">
             <button className="btn sm wa" onClick={p.onCopyWA}>FU WA</button>
             {!i.isResolved && (
@@ -1354,6 +1356,10 @@ function Card(p: ItemActions) {
               ? `Due ${fmtWIB(deadline)}`
               : "Over SLA"}
         </span>
+      </div>
+      <div className="elapsed">
+        Running <b>{elapsedLabel(i, now)}</b>
+        {i.isPaused && <span className="elapsed-hold">· Hold {formatDurationShort(Math.round(totalPausedSec(i, now)))}</span>}
       </div>
 
       {i.isPaused && i.holdReason && (
