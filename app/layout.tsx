@@ -24,7 +24,16 @@ export const viewport: Viewport = { themeColor: "#0b6b3c", viewportFit: "cover" 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <script
+          // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap.
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('trident_theme_v1');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}",
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

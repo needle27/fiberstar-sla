@@ -42,9 +42,11 @@ const CACHE_KEY = "fiberstar_sla_cache_v1";
 const TEAM_CACHE_KEY = "fiberstar_teams_cache_v1";
 const QUEUE_KEY = "trident_sla_queue_v1";
 const VIEW_KEY = "trident_sla_view_v1";
+const THEME_KEY = "trident_theme_v1";
 const ALERT_KEY = "trident_sla_alerts_v1";
 
 type ViewMode = "card" | "compact";
+type ThemeMode = "system" | "light" | "dark";
 type AlertLevel = "60m" | "30m" | "over";
 type QueuedOp = { id: string; method: "POST" | "DELETE"; body: unknown; ts: number };
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -256,6 +258,11 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<KpiPeriod>("all");
   const [sort, setSort] = useState<Sort>("urgent");
   const [viewMode, setViewMode] = useState<ViewMode>("card");
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window === "undefined") return "system";
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "light" || v === "dark" ? v : "system";
+  });
   const [alertsOn, setAlertsOn] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -442,6 +449,25 @@ export default function Dashboard() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    // Terapkan tema (system / light / dark) dan ikuti perubahan tema HP saat mode system.
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    };
+    apply();
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // abaikan jika storage penuh / mode privat
+    }
+    if (theme !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
 
   useEffect(() => {
     // Data turunan (KPI, urutan, jumlah tab) cukup segar tiap 15 detik; countdown kartu punya jam sendiri.
@@ -1084,9 +1110,11 @@ export default function Dashboard() {
       {moreOpen && (
         <MoreModal
           alertsOn={alertsOn}
+          theme={theme}
           canInstall={!!installPrompt}
           onInstall={() => void triggerInstall()}
           onToggleAlerts={() => void toggleAlerts()}
+          onTheme={setTheme}
           onSignOut={() => {
             setMoreOpen(false);
             setSignOutOpen(true);
@@ -1901,16 +1929,20 @@ function ConfirmSignOutModal({
 
 function MoreModal({
   alertsOn,
+  theme,
   canInstall,
   onInstall,
   onToggleAlerts,
+  onTheme,
   onSignOut,
   onClose,
 }: {
   alertsOn: boolean;
+  theme: ThemeMode;
   canInstall: boolean;
   onInstall: () => void;
   onToggleAlerts: () => void;
+  onTheme: (mode: ThemeMode) => void;
   onSignOut: () => void;
   onClose: () => void;
 }) {
@@ -1922,6 +1954,24 @@ function MoreModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="team-list">
+          <div className="team-row">
+            <div className="team-row-main">
+              <b>Theme</b>
+              <small>Follow the device, or force light or dark</small>
+            </div>
+            <div className="seg">
+              {(["system", "light", "dark"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`seg-btn ${theme === m ? "on" : ""}`}
+                  onClick={() => onTheme(m)}
+                >
+                  {m === "system" ? "Auto" : m === "light" ? "Light" : "Dark"}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="team-row">
             <div className="team-row-main">
               <b>Alert reminders</b>
