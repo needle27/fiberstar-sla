@@ -250,6 +250,7 @@ export default function Dashboard() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
   const [period, setPeriod] = useState<KpiPeriod>("all");
@@ -921,6 +922,7 @@ export default function Dashboard() {
           <span>North</span>
           <i>·</i>
           <span>Center</span>
+          <i>—</i>
           <b>Do better</b>
         </p>
       </header>
@@ -1079,6 +1081,20 @@ export default function Dashboard() {
         />
       )}
 
+      {moreOpen && (
+        <MoreModal
+          alertsOn={alertsOn}
+          canInstall={!!installPrompt}
+          onInstall={() => void triggerInstall()}
+          onToggleAlerts={() => void toggleAlerts()}
+          onSignOut={() => {
+            setMoreOpen(false);
+            setSignOutOpen(true);
+          }}
+          onClose={() => setMoreOpen(false)}
+        />
+      )}
+
       {deleteTarget && (
         <ConfirmDeleteModal
           incident={deleteTarget}
@@ -1113,9 +1129,9 @@ export default function Dashboard() {
           <svg viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M13 20c0-3 2.2-5 5-5" /></svg>
           Teams
         </button>
-        <button className={alertsOn ? "on" : ""} onClick={() => void toggleAlerts()}>
-          <svg viewBox="0 0 24 24"><path d="M12 4a6 6 0 0 1 6 6v4l2 2H4l2-2v-4a6 6 0 0 1 6-6zM10 20a2 2 0 0 0 4 0" /></svg>
-          Alerts
+        <button onClick={() => setMoreOpen(true)}>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z" /></svg>
+          Settings
         </button>
       </nav>
     </div>
@@ -1876,6 +1892,64 @@ function ConfirmSignOutModal({
         <div className="alert-actions">
           <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
           <button type="button" className="btn primary" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function MoreModal({
+  alertsOn,
+  canInstall,
+  onInstall,
+  onToggleAlerts,
+  onSignOut,
+  onClose,
+}: {
+  alertsOn: boolean;
+  canInstall: boolean;
+  onInstall: () => void;
+  onToggleAlerts: () => void;
+  onSignOut: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Settings</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <div className="team-list">
+          <div className="team-row">
+            <div className="team-row-main">
+              <b>Alert reminders</b>
+              <small>Sound & notification at ≤1 hour, ≤30 min, or over SLA</small>
+            </div>
+            <button type="button" className={`btn sm ${alertsOn ? "wa" : ""}`} onClick={onToggleAlerts}>
+              {alertsOn ? "On" : "Off"}
+            </button>
+          </div>
+          {canInstall && (
+            <div className="team-row">
+              <div className="team-row-main">
+                <b>Install app</b>
+                <small>Add to the home screen for full-screen and offline use</small>
+              </div>
+              <button type="button" className="btn sm" onClick={onInstall}>Install</button>
+            </div>
+          )}
+          <div className="team-row">
+            <div className="team-row-main">
+              <b>Sign out</b>
+              <small>Password is needed to open the dashboard again</small>
+            </div>
+            <button type="button" className="btn sm danger" onClick={onSignOut}>Sign out</button>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>

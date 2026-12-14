@@ -26,7 +26,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
               border: 0,
               borderRadius: 10,
               padding: "10px 16px",
-              background: "#0f8a4d",
+              background: "#0b6b3c",
               color: "#fff",
               fontWeight: 600,
               cursor: "pointer",

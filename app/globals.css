@@ -7,16 +7,16 @@
   --muted: #6b7a72;
   --line: rgba(23, 33, 28, 0.10);
   --line-strong: rgba(23, 33, 28, 0.20);
-  --brand: #0f8a4d;
+  --brand: #0b6b3c;
   --brand-ink: #ffffff;
-  --brand-soft: rgba(15, 138, 77, 0.10);
-  --accent: #0f8a4d;
-  --ok: #0f8a4d;
+  --brand-soft: rgba(11, 107, 60, 0.10);
+  --accent: #0b6b3c;
+  --ok: #0b6b3c;
   --warn: #a5660f;
   --crit: #c0392b;
   --over: #7b4fa8;
   --hold: #a85a2d;
-  --done: #0f8a4d;
+  --done: #0b6b3c;
   --radius: 16px;
   --shadow: 0 6px 18px rgba(15, 22, 18, 0.06);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -58,27 +58,34 @@ button { cursor: pointer; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .brand-title { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; color: #fff; white-space: nowrap; }
 .motto {
-  flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  margin: 10px 0 0;
-  font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.66);
+  flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+  margin: 8px 0 0;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
 }
-.motto i { font-style: normal; color: rgba(255, 255, 255, 0.34); }
+.motto i { font-style: normal; color: rgba(255, 255, 255, 0.32); }
 .motto b {
   margin: 0; padding: 0; border: 0; background: none;
-  color: #fff; font-weight: 800; letter-spacing: 0.14em;
+  color: #fff; font-weight: 800; letter-spacing: 0.1em;
 }
 .brand-sub { font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .bar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; color: #fff; }
 .bar .btn.sm { height: 32px; padding: 0 10px; font-size: 12px; }
-.bar .sync-stat, .bar .signout-btn {
+.bar .sync-stat {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 2px;
+  font-size: 12px; font-weight: 600;
+  background: none; border: 0; color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+}
+.bar .signout-btn {
   display: inline-flex; align-items: center; gap: 4px;
   height: 32px; padding: 0 10px; border-radius: 999px;
   font-size: 12px; font-weight: 600;
   background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff; white-space: nowrap;
 }
-.bar .signout-btn:hover, .bar .sync-stat:hover { background: rgba(255, 255, 255, 0.22); }
+.bar .signout-btn:hover { background: rgba(255, 255, 255, 0.22); }
 .bar .btn, .bar .sync-pill {
   background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.26); color: #fff;
 }
@@ -114,7 +121,7 @@ button { cursor: pointer; }
 }
 .btn:hover { background: #e8ecea; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
-.btn.primary:hover { background: #0c7642; }
+.btn.primary:hover { background: #095b33; }
 .btn.danger { color: var(--crit); }
 .btn.danger:hover { background: rgba(192, 57, 43, 0.10); }
 .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 10px; min-height: 34px; }
@@ -490,7 +497,7 @@ textarea.field { resize: vertical; }
   background: var(--brand); color: #fff;
   box-shadow: 0 4px 12px rgba(15, 138, 77, 0.30);
 }
-.bottom-nav .nav-main:active { background: #0c7642; }
+.bottom-nav .nav-main:active { background: #095b33; }
 .bottom-nav .nav-main svg { width: 22px; height: 22px; stroke-width: 2.2; }
 @media (min-width: 721px) {
   .bottom-nav { display: none; }
@@ -498,8 +505,8 @@ textarea.field { resize: vertical; }
 }
 
 @media (max-width: 720px) {
-  /* Bottom nav sudah punya Teams & Alerts; header tetap ringkas. */
-  .bar .teams-btn, .bar .alert-btn { display: none; }
+  /* Bottom nav sudah punya Teams, Alerts, dan Settings; header tetap ringkas. */
+  .bar .teams-btn, .bar .alert-btn, .bar .signout-btn { display: none; }
   /* iOS Safari auto-zoom saat input < 16px; samakan ukuran agar tidak zoom. */
   .paste textarea, .tools input[type="search"], .tools select, .field, .login input { font-size: 16px; }
   .crow-main { flex-direction: column; align-items: stretch; gap: 8px; }
