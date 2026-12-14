@@ -248,6 +248,7 @@ export default function Dashboard() {
   const [items, setItems] = useState<Incident[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
   const [period, setPeriod] = useState<KpiPeriod>("all");
@@ -886,7 +887,6 @@ export default function Dashboard() {
           </div>
           <div className="brand-text">
             <span className="brand-title">TRIDENT JKT</span>
-            <span className="brand-sub">West, north, center — do better</span>
           </div>
         </div>
         <div className="bar-right">
@@ -912,8 +912,9 @@ export default function Dashboard() {
               {online ? "Synced" : "Offline"}
             </span>
           )}
-          <button className="link" onClick={logout}>Sign out</button>
+          <button className="btn sm signout-btn" onClick={() => setSignOutOpen(true)}>Sign out</button>
         </div>
+        <p className="motto">West, north, center — do better</p>
       </header>
 
       <KpiPanel
@@ -1057,6 +1058,16 @@ export default function Dashboard() {
           onClose={() => setTeamsOpen(false)}
           onSave={saveTeam}
           onDelete={removeTeam}
+        />
+      )}
+
+      {signOutOpen && (
+        <ConfirmSignOutModal
+          onClose={() => setSignOutOpen(false)}
+          onConfirm={() => {
+            setSignOutOpen(false);
+            void logout();
+          }}
         />
       )}
 
@@ -1834,6 +1845,34 @@ function TeamsModal({
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+
+function ConfirmSignOutModal({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Sign out?</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <p className="modal-sub">
+          You will need the password to open the dashboard again. Offline changes still on this
+          device stay in the queue and sync after you sign in.
+        </p>
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn signout-btn" onClick={onConfirm}>Sign out</button>
+        </div>
+      </div>
     </div>
   );
 }

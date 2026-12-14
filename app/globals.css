@@ -57,12 +57,19 @@ button { cursor: pointer; }
 .logo i { width: 10px; height: 10px; border-radius: 50%; background: #fff; display: block; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .brand-title { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; color: #fff; white-space: nowrap; }
+.motto {
+  flex-basis: 100%; margin: 10px 0 0;
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.86);
+}
 .brand-sub { font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .bar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; color: rgba(255, 255, 255, 0.9); }
 .bar .btn, .bar .sync-pill {
   background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.26); color: #fff;
 }
 .bar .btn:hover, .bar .sync-pill:hover { background: rgba(255, 255, 255, 0.26); }
+.bar .signout-btn { background: #b83a2e; border-color: #b83a2e; color: #fff; }
+.bar .signout-btn:hover { background: #9e3227; }
 .bar .link { color: rgba(255, 255, 255, 0.9); }
 .bar .link:hover { color: #fff; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #b9f3d0; margin-right: 6px; }
@@ -95,6 +102,8 @@ button { cursor: pointer; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .btn.primary:hover { background: #0c7642; }
 .btn.danger { color: var(--crit); }
+.signout-btn { background: #b83a2e; border-color: #b83a2e; color: #fff; }
+.signout-btn:hover { background: #9e3227; }
 .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 10px; min-height: 34px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .install-btn, .alert-btn.on { background: rgba(255, 255, 255, 0.16); color: #fff; }
@@ -464,7 +473,6 @@ textarea.field { resize: vertical; }
   .form-grid { grid-template-columns: 1fr; }
   .kpi-head { align-items: stretch; }
   .kpi-controls { width: 100%; justify-content: space-between; }
-  .brand-sub { display: none; }
   .bar { gap: 8px; }
   .bar-right { gap: 6px; }
   .bar-right .btn.sm { padding: 6px 9px; }
