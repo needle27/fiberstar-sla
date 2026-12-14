@@ -9,8 +9,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          background: "#16181b",
-          color: "#e6e8ea",
+          background: "#0f1114",
+          color: "#eef0f2",
           fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
           padding: 20,
         }}
@@ -26,8 +26,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
               border: 0,
               borderRadius: 10,
               padding: "10px 16px",
-              background: "#d5d8dc",
-              color: "#16181b",
+              background: "#3b4149",
+              color: "#f4f6f8",
               fontWeight: 600,
               cursor: "pointer",
             }}
