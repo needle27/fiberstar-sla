@@ -886,7 +886,7 @@ export default function Dashboard() {
           </div>
           <div className="brand-text">
             <span className="brand-title">TRIDENT JKT</span>
-            <span className="brand-sub">Fiber SLA Command · Jakarta Barat · Utara · Pusat</span>
+            <span className="brand-sub">West, north, center — do better</span>
           </div>
         </div>
         <div className="bar-right">

@@ -39,7 +39,7 @@ export default function Login() {
           </svg>
         </div>
         <h1>TRIDENT JKT</h1>
-        <p className="login-sub">Fiber SLA Command · Jakarta Barat · Utara · Pusat</p>
+        <p className="login-sub">West, north, center — do better</p>
         <p>Enter the password to view the dashboard.</p>
         <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
         {err && <div className="err">{err}</div>}
