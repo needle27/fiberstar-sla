@@ -9,6 +9,31 @@ const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status
 const fail = (e: unknown) =>
   NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
 
+const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Validasi bentuk minimum satu tiket sebelum disimpan.
+ * Data lama yang dikirim ulang klien tetap lolos selama field wajibnya ada.
+ */
+function isValidIncident(i: unknown): i is Incident {
+  if (!i || typeof i !== "object") return false;
+  const o = i as Record<string, unknown>;
+  return (
+    typeof o.id === "string" &&
+    o.id !== "" &&
+    typeof o.ticket === "string" &&
+    typeof o.title === "string" &&
+    isNum(o.openedAt) &&
+    isNum(o.slaHours) &&
+    o.slaHours > 0 &&
+    typeof o.isResolved === "boolean" &&
+    Array.isArray(o.complaints) &&
+    Array.isArray(o.actionItems) &&
+    typeof o.tim === "string" &&
+    typeof o.pic === "string"
+  );
+}
+
 export async function GET() {
   if (!(await isAuthed())) return unauthorized();
   try {
@@ -24,13 +49,12 @@ export async function POST(req: Request) {
     const { incidents } = (await req.json()) as { incidents: Incident[] };
     if (!Array.isArray(incidents) || incidents.length > 500)
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    // Hanya simpan objek yang punya id: item rusak tidak boleh masuk Redis/berkas.
-    const valid = incidents.filter(
-      (i): i is Incident => !!i && typeof i === "object" && typeof i.id === "string" && i.id !== "",
-    );
+    // Hanya simpan tiket berbentuk benar: item rusak tidak boleh masuk Redis/berkas.
+    const valid = incidents.filter(isValidIncident);
     if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    await upsertIncidents(valid);
-    return NextResponse.json({ ok: true });
+    const { conflicts } = await upsertIncidents(valid);
+    // conflicts berisi versi server yang lebih baru; klien memakainya untuk menolak tulisan yang sudah usang.
+    return NextResponse.json({ ok: true, conflicts });
   } catch (e) {
     return fail(e);
   }

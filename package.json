@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.0",
     "@upstash/redis": "^1.41.1",
     "next": "^15.1.0",
     "react": "^19.0.0",

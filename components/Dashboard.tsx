@@ -549,6 +549,14 @@ export default function Dashboard() {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         throw new Error(j.error ?? "Failed to save");
       }
+      // Ada perangkat lain yang menyimpan versi lebih baru: ambil data server, jangan timpa.
+      const j = (await r.json().catch(() => ({}))) as { conflicts?: Incident[] };
+      if (method === "POST" && j.conflicts?.length) {
+        setOnline(true);
+        void pull();
+        say(`${j.conflicts.length} ticket(s) changed on another device. Showing the latest data.`, true);
+        return;
+      }
       setOnline(true);
     } catch {
       setOnline(false);
@@ -799,7 +807,7 @@ export default function Dashboard() {
 
   async function copyKpiWA() {
     const ok = await copyText(buildKpiRecapWA(kAll, kTeams, periodLabel, Date.now()));
-    say(ok ? `KPI recap (${periodLabel}) copied — ready to paste.` : "Failed to copy recap.", !ok);
+    say(ok ? `KPI recap (${periodLabel}) copied.` : "Failed to copy recap.", !ok);
   }
 
   async function copyTeamWA(t: TeamKpi) {
@@ -1080,7 +1088,7 @@ function KpiPanel({
             {all.pct == null
               ? "No closed tickets yet"
               : all.pct >= SLA_TARGET
-                ? "95% target reached — keep it up!"
+                ? "Target reached"
                 : `Need +${neededArea} on-time tickets to reach ${SLA_TARGET}%`}
           </span>
           <div className="kpi-bar">
@@ -1119,7 +1127,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
       {topTeam && (
         <div className="spotlight">
           <div className="spot-left">
-            <div className="spot-badge">★ TOP PERFORMER · #{topTeam.rank}</div>
+            <div className="spot-badge">Top performer · #{topTeam.rank}</div>
             <div className="spot-name" title={topTeam.team}>{topTeam.team}</div>
             <div className="spot-meta">
               <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} on-time tickets · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
@@ -1709,7 +1717,7 @@ function TeamsModal({
 
         <div className="team-list">
           {sorted.length === 0 ? (
-            <div className="kpi-empty">No teams yet — add one above.</div>
+            <div className="kpi-empty">No teams yet.</div>
           ) : (
             sorted.map((t) => (
               <div key={t.id} className="team-row">

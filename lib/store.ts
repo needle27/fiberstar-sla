@@ -57,21 +57,51 @@ export async function listIncidents(): Promise<Incident[]> {
     .map(stripRaw);
 }
 
-export async function upsertIncidents(items: Incident[]) {
-  if (!items.length) return;
+export async function upsertIncidents(items: Incident[]): Promise<{ conflicts: Incident[] }> {
+  if (!items.length) return { conflicts: [] };
+  const conflicts: Incident[] = [];
   if (!hasRedis()) {
     const map = new Map((await readFile<Incident>(incFile)).map((i) => [i.id, i]));
-    items.forEach((i) => map.set(i.id, withRaw(i, map.get(i.id))));
-    return writeFile(incFile, [...map.values()]);
+    items.forEach((i) => {
+      const prev = map.get(i.id);
+      // Tulis hanya jika versi kiriman lebih tinggi: mencegah dua perangkat saling menimpa.
+      if (prev && typeof prev.version === "number" && prev.version > (i.version ?? 0)) {
+        conflicts.push(prev);
+        return;
+      }
+      map.set(i.id, withRaw(i, prev));
+    });
+    await writeFile(incFile, [...map.values()]);
+    return { conflicts };
   }
-  const prev = await Promise.all(
-    items.map((i) => (i.rawText ? null : getRedis().hget(INC_KEY, String(i.id)).then(parseItem<Incident>))),
+
+  const stored = await Promise.all(
+    items.map((i) =>
+      getRedis()
+        .hget(INC_KEY, String(i.id))
+        .then(parseItem<Incident>)
+        .catch(() => null),
+    ),
   );
-  const record: Record<string, Incident> = {};
+
+  const pending: Incident[] = [];
   items.forEach((i, k) => {
-    record[String(i.id)] = withRaw(i, prev[k]);
+    const prev = stored[k];
+    if (prev && typeof prev.version === "number" && prev.version > (i.version ?? 0)) {
+      conflicts.push(prev);
+      return;
+    }
+    pending.push(withRaw(i, prev));
   });
-  await getRedis().hset(INC_KEY, record);
+
+  if (pending.length) {
+    const record: Record<string, Incident> = {};
+    pending.forEach((i) => {
+      record[String(i.id)] = i;
+    });
+    await getRedis().hset(INC_KEY, record);
+  }
+  return { conflicts };
 }
 
 export async function deleteIncidents(ids: string[]) {

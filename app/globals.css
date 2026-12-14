@@ -20,7 +20,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
-  background: linear-gradient(135deg, #171f2e 0%, #0a0f1a 100%) fixed;
+  background: #0a0f1a;
   min-height: 100vh;
   color-scheme: dark;
   color: var(--ink);
@@ -321,7 +321,7 @@ textarea.field { resize: vertical; }
 
 /* ---- Branding TRIDENT JKT ---- */
 .brand { min-width: 0; }
-.logo { width: 36px; height: 36px; border-radius: 10px; flex: none; color: var(--accent); box-shadow: 0 0 18px rgba(34,211,238,0.18); }
+.logo { width: 36px; height: 36px; border-radius: 10px; flex: none; color: var(--accent); }
 .logo svg { width: 20px; height: 20px; display: block; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .brand-title { font-size: 18px; font-weight: 800; letter-spacing: 0.08em; color: #fff; white-space: nowrap; }
@@ -394,17 +394,17 @@ textarea.field { resize: vertical; }
 .spotlight {
   display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   padding: 13px 16px; margin-bottom: 12px; border-radius: 12px;
-  background: linear-gradient(120deg, rgba(250,204,21,0.14) 0%, rgba(34,211,238,0.10) 100%);
-  border: 1px solid rgba(250,204,21,0.34);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--line);
 }
 .spot-left { min-width: 0; flex: 1 1 240px; }
-.spot-badge { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: #fde047; margin-bottom: 3px; }
+.spot-badge { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 3px; }
 .spot-name { font-size: 16px; font-weight: 750; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spot-meta { font-size: 12.5px; color: rgba(255,255,255,0.78); margin-top: 2px; overflow-wrap: anywhere; }
-.spot-meta b { color: #86efac; }
+.spot-meta b { color: var(--done); }
 .spot-btn { flex: none; }
 
-.team.tier-elite { border-color: rgba(250,204,21,0.35); background: linear-gradient(180deg, rgba(250,204,21,0.07) 0%, rgba(255,255,255,0.05) 100%); }
+.team.tier-elite { border-color: rgba(45,212,191,0.30); }
 .team.tier-target { border-color: rgba(45,212,191,0.30); }
 .team.tier-chase { border-color: rgba(245,158,11,0.32); }
 .team.tier-focus { border-color: rgba(251,113,133,0.30); }
@@ -414,12 +414,12 @@ textarea.field { resize: vertical; }
   flex: none; font-family: var(--mono); font-size: 11px; font-weight: 800;
   padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.12); color: var(--ink);
 }
-.rank-pill.rk-1 { background: linear-gradient(135deg, #facc15, #eab308); color: #1a1500; }
-.rank-pill.rk-2 { background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #0f172a; }
-.rank-pill.rk-3 { background: linear-gradient(135deg, #fdba74, #c2410c); color: #fff; }
+.rank-pill.rk-1 { background: rgba(74,222,128,0.22); color: #86efac; }
+.rank-pill.rk-2 { background: rgba(226,232,240,0.18); color: #e2e8f0; }
+.rank-pill.rk-3 { background: rgba(251,146,60,0.20); color: #fdba74; }
 
 .team-pct { font-size: 20px; }
-.tier-txt-elite { color: #fde047; }
+.tier-txt-elite { color: var(--done); }
 .tier-txt-target { color: var(--done); }
 .tier-txt-chase { color: #fbbf24; }
 .tier-txt-focus { color: #fda4af; }
@@ -430,13 +430,13 @@ textarea.field { resize: vertical; }
   font-size: 10px; font-weight: 800; letter-spacing: .07em; padding: 3px 8px; border-radius: 999px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tb-elite { background: rgba(250,204,21,0.18); color: #fde047; border: 1px solid rgba(250,204,21,0.38); }
+.tb-elite { background: rgba(74,222,128,0.16); color: #86efac; border: 1px solid rgba(74,222,128,0.35); }
 .tb-target { background: rgba(74,222,128,0.16); color: #86efac; border: 1px solid rgba(74,222,128,0.35); }
 .tb-chase { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }
 .tb-focus { background: rgba(251,113,133,0.16); color: #fda4af; border: 1px solid rgba(251,113,133,0.35); }
 .tb-standby { background: rgba(34,211,238,0.14); color: var(--accent); border: 1px solid rgba(34,211,238,0.32); }
 
-.tb-fill-elite { background: linear-gradient(90deg, #4ade80, #facc15) !important; }
+.tb-fill-elite { background: var(--done) !important; }
 .tb-fill-target { background: var(--done) !important; }
 .tb-fill-chase { background: #f59e0b !important; }
 .tb-fill-focus { background: #fb7185 !important; }
