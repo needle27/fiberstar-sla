@@ -103,9 +103,9 @@ export function elapsedLabel(i: Incident, now: number): string {
 
 export function badge(i: Incident, now: number) {
   if (i.isResolved) return i.isArchived ? "ARCHIVED" : "DONE";
+  if (i.restoredAt != null) return "WAITING RFO";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
-  if (i.restoredAt != null) return "WAITING RFO";
   return i.status || "DOWN";
 }
 
@@ -521,68 +521,92 @@ export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: nu
 /** Buat pesan follow-up siap tempel ke grup WhatsApp tim lapangan. */
 export function buildFollowUpWA(i: Incident, now: number): string {
   const rem = signedRemaining(i, now);
-  const deadline = i.openedAt + i.slaHours * 3600_000 + totalPausedSec(i, now) * 1000;
+  const deadline = i.openedAt + slaDurationSec(i) * 1000 + totalPausedSec(i, now) * 1000;
   const clean = (v: string) => (v && v.trim() && v.trim() !== "-" ? v.trim() : "");
   const team = clean(i.tim);
   const pic = clean(i.pic);
   const notes = clean(i.notes ?? "");
   const hasProgress = i.actionItems.length > 0;
-  const slaLine = i.isResolved
-    ? `Status: DONE (${rem >= 0 ? "sesuai SLA" : `over SLA ${countdown(i, now)}`})`
-    : i.isPaused
-      ? `Status: HOLD${i.holdReason ? ` (${i.holdReason})` : ""} | Sisa: ${countdown(i, now)}`
-      : i.restoredAt != null
-        ? `Status: WAITING RFO | Link up: ${fmtWIB(i.restoredAt)}`
-        : rem > 0
-          ? `Status: ${clean(i.status) || "OPEN"} | Sisa SLA: ${countdown(i, now)} (Batas ${fmtWIB(deadline)})`
-          : `Status: OVER SLA (${countdown(i, now)})`;
+  const waitingRfo = !i.isResolved && i.restoredAt != null;
 
-  const lines = [`FOLLOW UP SLA — ${i.ticket}`];
+  const status = i.isResolved
+    ? `DONE${i.isArchived ? " · ARCHIVED" : rem >= 0 ? " · WITHIN SLA" : " · OVER SLA"}`
+    : waitingRfo
+      ? "WAITING RFO"
+      : i.isPaused
+        ? `HOLD${i.holdReason ? ` · ${i.holdReason}` : ""}`
+        : rem > 0
+          ? clean(i.status) || "RUNNING"
+          : "OVER SLA";
+
+  const lines = [`*FU SLA — ${i.ticket}*`, `Status: *${status}*`];
+
   if (clean(i.title)) lines.push(`Site: ${clean(i.title)}`);
-  const place = [clean(i.location), clean(i.device)].filter(Boolean).join(" | ");
-  if (place) lines.push(`Lokasi: ${place}${clean(i.portPon) ? ` (${clean(i.portPon)})` : ""}`);
+  const place = [clean(i.location), clean(i.device)].filter(Boolean).join(" · ");
+  if (place) lines.push(`Lokasi: ${place}${clean(i.portPon) ? ` (port ${clean(i.portPon)})` : ""}`);
   lines.push(
     team
-      ? `Tim: ${team}${pic ? ` | PIC: ${pic}` : ""}`
-      : `Tim: belum ada${pic ? ` | PIC: ${pic}` : ""}`,
+      ? `Tim: *${team}*${pic ? ` · PIC ${pic}` : ""}`
+      : `Tim: *belum ditentukan*${pic ? ` · PIC ${pic}` : ""}`,
   );
-  lines.push(slaLine);
+  if (i.impact > 0) lines.push(`Dampak: ${i.impact} user`);
 
-  if (i.isResolved) {
-    lines.push(`Selesai: ${fmtWIB(i.resolvedAt ?? i.updatedAt)}`);
-  } else if (hasProgress) {
-    lines.push(`Progress terakhir: ${i.actionItems[i.actionItems.length - 1]}`);
+  lines.push(``, `*SLA ${i.slaHours} jam*`);
+  lines.push(`Open    : ${fmtWIB(i.openedAt)} (${i.openTimeSource})`);
+  if (i.isResolved && i.resolvedAt != null) {
+    const workSec = Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - totalPausedSec(i, now));
+    lines.push(`Selesai : ${fmtWIB(i.resolvedAt)}`);
+    lines.push(`Durasi  : ${formatDurationShort(workSec)} kerja`);
+    lines.push(
+      `Hasil   : ${rem >= 0 ? `sesuai SLA, sisa ${formatDurationShort(rem)}` : `over SLA ${countdown(i, now)}`}`,
+    );
+  } else if (!i.isResolved && i.restoredAt != null) {
+    lines.push(`Link up : ${fmtWIB(i.restoredAt)}`);
+    lines.push(`Durasi  : ${elapsedLabel(i, now)} kerja`);
+    lines.push(`Sisa    : ${countdown(i, now)}${rem > 0 ? "" : " (over SLA)"}`);
+  } else if (i.isPaused) {
+    lines.push(
+      `Hold    : ${formatDurationShort(totalPausedSec(i, now))} total${
+        i.pauseStartedAt != null ? ` · sesi ini ${fmtWIB(i.pauseStartedAt)}` : ""
+      }`,
+    );
+    lines.push(`Durasi  : ${elapsedLabel(i, now)} kerja`);
+    lines.push(`Sisa    : ${countdown(i, now)} saat di-Hold`);
   } else {
-    lines.push(`Progress: belum ada update sejak ${fmtWIB(i.createdAt)}`);
+    lines.push(`Batas   : ${fmtWIB(deadline)}`);
+    lines.push(`Durasi  : ${elapsedLabel(i, now)} kerja${totalPausedSec(i, now) > 0 ? ` · hold ${formatDurationShort(totalPausedSec(i, now))}` : ""}`);
+    lines.push(`Sisa    : ${rem > 0 ? countdown(i, now) : `over SLA ${countdown(i, now)}`}`);
+  }
+
+  if (hasProgress) {
+    const last = i.actionItems.slice(-3);
+    lines.push(``, `*Update terakhir*`);
+    for (const item of last) lines.push(`• ${item}`);
+    if (i.actionItems.length > last.length)
+      lines.push(`• +${i.actionItems.length - last.length} update sebelumnya`);
+  } else if (!i.isResolved) {
+    lines.push(``, `*Update terakhir*`, `• belum ada update sejak ${fmtWIB(i.createdAt)}`);
   }
 
   if (i.complaints.length) {
-    lines.push(`Komplain user (${i.complaints.length}): ${i.complaints[i.complaints.length - 1]}`);
+    lines.push(``, `*Komplain user (${i.complaints.length})*`);
+    for (const c of i.complaints.slice(-2)) lines.push(`• ${c}`);
   }
-  if (notes) lines.push(`Catatan: ${notes}`);
+  if (notes) lines.push(``, `Catatan: ${notes}`);
 
-  if (i.isResolved) {
-    lines.push(``, `Tiket sudah selesai.`);
-  } else if (i.restoredAt != null) {
-    lines.push(``, `Link sudah up. Menunggu RFO atau close.`);
-  } else if (i.isPaused) {
-    lines.push(
-      ``,
-      team
-        ? `Tiket Hold. Mohon info ETA lanjut penanganan.`
-        : `Tiket Hold. Mohon konfirmasi tim yang menangani dan ETA lanjut.`,
-    );
-  } else if (!team) {
-    lines.push(
-      ``,
-      hasProgress
-        ? `Mohon konfirmasi tim yang menangani dan update progress terakhir.`
-        : `Mohon konfirmasi tim yang menangani dan progress penanganan.`,
-    );
-  } else if (!hasProgress) {
-    lines.push(``, `Mohon info progress penanganan dari tim ${team}.`);
-  } else {
-    lines.push(``, `Mohon update progress berikutnya atau ETA selesai.`);
+  if (!i.isResolved) {
+    lines.push(``);
+    if (waitingRfo) lines.push(`Mohon info RFO & jam close, lalu tandai Done.`);
+    else if (i.isPaused) lines.push(`Mohon info ETA lanjut penanganan.`);
+    else if (!team)
+      lines.push(
+        hasProgress
+          ? `Mohon konfirmasi tim yang menangani & update berikutnya.`
+          : `Mohon konfirmasi tim yang menangani dan mulai penanganan.`,
+      );
+    else if (!hasProgress) lines.push(`Mohon update progres pertama dari tim ${team}.`);
+    else if (isOverdue(i, now)) lines.push(`Mohon update percepatan — tiket sudah lewat SLA.`);
+    else lines.push(`Mohon update progres berikutnya & ETA selesai.`);
   }
 
   return lines.join("\n");
