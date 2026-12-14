@@ -1866,18 +1866,15 @@ function ConfirmSignOutModal({
 }) {
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>Sign out?</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
-        </div>
-        <p className="modal-sub">
+      <div className="alert" onClick={(e) => e.stopPropagation()}>
+        <h3>Sign out?</h3>
+        <p>
           You will need the password to open the dashboard again. Offline changes still on this
           device stay in the queue and sync after you sign in.
         </p>
-        <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <div className="alert-actions">
           <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
+          <button type="button" className="btn primary" onClick={onClose}>Cancel</button>
         </div>
       </div>
     </div>
