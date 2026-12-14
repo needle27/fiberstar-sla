@@ -270,6 +270,7 @@ export default function Dashboard() {
   const inflight = useRef(0);
   const flushing = useRef(false);
   const pulling = useRef(false);
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -795,6 +796,16 @@ export default function Dashboard() {
       });
   }
 
+  function goHome() {
+    setFilter("all");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function focusPaste() {
+    pasteRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    pasteRef.current?.focus();
+  }
+
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
   const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
@@ -852,7 +863,7 @@ export default function Dashboard() {
           {installPrompt && (
             <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
           )}
-          <button className="btn sm" onClick={() => setTeamsOpen(true)}>Teams</button>
+          <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>
           <button
             className={`btn sm alert-btn ${alertsOn ? "on" : ""}`}
             onClick={toggleAlerts}
@@ -885,6 +896,7 @@ export default function Dashboard() {
 
       <section className="paste">
         <textarea
+          ref={pasteRef}
           placeholder="Paste ticket text from WhatsApp here (many tickets at once)…"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -1034,6 +1046,29 @@ export default function Dashboard() {
           }}
         />
       )}
+
+      <nav className="bottom-nav">
+        <button className={filter === "all" ? "on" : ""} onClick={goHome}>
+          <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
+          Home
+        </button>
+        <button className={filter === "active" ? "on" : ""} onClick={() => setFilter("active")}>
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+          Tickets
+        </button>
+        <button className="nav-main" onClick={focusPaste} title="Paste ticket">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+          Paste
+        </button>
+        <button onClick={() => setTeamsOpen(true)}>
+          <svg viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M13 20c0-3 2.2-5 5-5" /></svg>
+          Teams
+        </button>
+        <button className={alertsOn ? "on" : ""} onClick={() => void toggleAlerts()}>
+          <svg viewBox="0 0 24 24"><path d="M12 4a6 6 0 0 1 6 6v4l2 2H4l2-2v-4a6 6 0 0 1 6-6zM10 20a2 2 0 0 0 4 0" /></svg>
+          Alerts
+        </button>
+      </nav>
     </div>
   );
 }

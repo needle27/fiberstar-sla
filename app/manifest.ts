@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Fiber SLA Command · Jakarta Barat · Utara · Pusat — Track 95% SLA and field team KPI.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0f1114",
-    theme_color: "#0f1114",
+    background_color: "#f2f4f3",
+    theme_color: "#0f8a4d",
     orientation: "portrait-primary",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
