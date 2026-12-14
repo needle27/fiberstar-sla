@@ -914,7 +914,14 @@ export default function Dashboard() {
           )}
           <button className="btn sm signout-btn" onClick={() => setSignOutOpen(true)}>Sign out</button>
         </div>
-        <p className="motto">West, north, center — do better</p>
+        <p className="motto">
+          <span>West</span>
+          <i>·</i>
+          <span>North</span>
+          <i>·</i>
+          <span>Center</span>
+          <b>Do better</b>
+        </p>
       </header>
 
       <KpiPanel
@@ -1870,7 +1877,7 @@ function ConfirmSignOutModal({
         </p>
         <div className="modal-foot">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn signout-btn" onClick={onConfirm}>Sign out</button>
+          <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
         </div>
       </div>
     </div>
