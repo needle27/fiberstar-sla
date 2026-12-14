@@ -40,11 +40,12 @@ button { cursor: pointer; }
 
 .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px 110px; }
 
-/* top bar (green header) */
+/* top bar (green header, tetap di atas saat scroll) */
 .bar {
+  position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   background: var(--brand); color: var(--brand-ink);
-  margin: 0 -16px; padding: 18px 16px 40px;
+  margin: 0 -16px; padding: calc(18px + env(safe-area-inset-top)) 16px 18px;
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; min-width: 0; }
 .logo {
@@ -67,12 +68,12 @@ button { cursor: pointer; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #b9f3d0; margin-right: 6px; }
 .dot.off { background: #ffd0c8; }
 
-/* paste box (floating card) */
+/* paste box */
 .paste {
   position: relative; z-index: 1;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: 0 10px 24px rgba(15, 22, 18, 0.10);
-  padding: 14px; margin-top: -26px;
+  box-shadow: var(--shadow);
+  padding: 14px; margin-top: 14px;
 }
 .paste textarea {
   width: 100%; min-height: 92px; max-height: 240px; resize: vertical; border: 0; outline: 0; background: transparent;
