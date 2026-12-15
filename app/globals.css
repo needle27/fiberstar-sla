@@ -92,14 +92,6 @@ button { cursor: pointer; }
   background: none; border: 0; color: rgba(255, 255, 255, 0.85);
   white-space: nowrap;
 }
-.bar .signout-btn {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 32px; padding: 0 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 600;
-  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #fff; white-space: nowrap;
-}
-.bar .signout-btn:hover { background: rgba(255, 255, 255, 0.22); }
 .bar .btn, .bar .sync-pill {
   background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.26); color: #fff;
 }
@@ -140,7 +132,7 @@ button { cursor: pointer; }
 .btn.danger:hover { background: rgba(192, 57, 43, 0.10); }
 .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 10px; min-height: 34px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.install-btn, .alert-btn.on { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.install-btn { background: rgba(255, 255, 255, 0.16); color: #fff; }
 .btn.wa, .team-wa-btn {
   border: 1px solid rgba(15, 138, 77, 0.24); background: var(--brand-soft); color: #0b5f37; font-weight: 600;
 }
@@ -179,7 +171,6 @@ button { cursor: pointer; }
 .bd-paused { --d: var(--tone-paused); }
 .bd-resolved { --d: var(--tone-resolved); }
 .bd-archived { --d: var(--tone-archived); }
-@media (max-width: 380px) { .bd { grid-template-columns: 1fr; } }
 
 .tools { display: flex; gap: 8px; margin: 10px 0 16px; flex-wrap: wrap; align-items: stretch; }
 .tools input[type="search"] {
@@ -279,7 +270,7 @@ button { cursor: pointer; }
 }
 
 /* login */
-.login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .login { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 28px; }
 .login .logo { margin: 0 auto; background: var(--brand); border-color: var(--brand); color: #fff; }
 .login h1 { font-size: 20px; margin: 14px 0 4px; text-align: center; letter-spacing: 0.06em; font-weight: 800; }
@@ -525,14 +516,14 @@ textarea.field { resize: vertical; }
 }
 .bottom-nav .nav-main:active { background: #095b33; }
 .bottom-nav .nav-main svg { width: 22px; height: 22px; stroke-width: 2.2; }
-@media (min-width: 721px) {
+@media (min-width: 721px) and (max-width: 959px) {
   .bottom-nav { display: none; }
   .wrap { padding-bottom: 60px; }
 }
 
 @media (max-width: 720px) {
-  /* Bottom nav sudah punya Teams, Alerts, dan Settings; header tetap ringkas. */
-  .bar .teams-btn, .bar .alert-btn, .bar .signout-btn { display: none; }
+  /* Bottom nav sudah punya Teams dan Settings; header tetap ringkas. */
+  .bar .teams-btn, .bar .settings-btn { display: none; }
   /* iOS Safari auto-zoom saat input < 16px; samakan ukuran agar tidak zoom. */
   .paste textarea, .tools input[type="search"], .tools select, .field, .login input { font-size: 16px; }
   .crow-main { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -645,23 +636,48 @@ textarea.field { resize: vertical; }
 :root[data-theme="dark"] .ext-link { color: #7ee2ad; }
 :root[data-theme="dark"] .badge { color: #062a17; }
 :root[data-theme="dark"] .bar .sync-stat { color: #fff; }
-:root[data-theme="dark"] .bar .signout-btn {
-  background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.24); color: #fff;
-}
 :root[data-theme="dark"] .detail { border-color: rgba(255, 255, 255, 0.14); }
 
 
-/* ---- Desktop: jangan dipaksa selebar HP ---- */
-@media (min-width: 760px) {
+/* ---- Responsive: HP, tablet, desktop ---- */
+@media (max-width: 380px) {
+  .bd { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 721px) {
+  .wrap { max-width: 900px; padding-bottom: 48px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bd { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  body { padding-left: 96px; }
   .wrap { max-width: 1180px; padding: 0 24px 48px; }
   .bar {
     margin: 0 -24px;
     padding: calc(18px + env(safe-area-inset-top)) 24px 18px;
     border-radius: 0 0 24px 24px;
   }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: stretch; }
-  .paste { max-width: 760px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
   .bd { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .paste { max-width: 760px; }
+  .tools { flex-wrap: nowrap; }
+  .tools input[type="search"] { flex: 1 1 auto; }
   .card { min-height: 330px; }
-  .meta { margin-top: 14px; }
+
+  /* Sidebar kiri menggantikan bottom nav */
+  .bottom-nav {
+    left: 0; right: auto; top: 0; bottom: 0;
+    width: 88px; height: 100dvh;
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 6px;
+    padding: 18px 10px;
+    border-radius: 0 20px 20px 0;
+    border-left: 0; border-top: 0; border-bottom: 0;
+    box-shadow: 8px 0 28px rgba(15, 22, 18, 0.12);
+  }
+  .bottom-nav button { width: 100%; min-height: 62px; font-size: 10px; }
+  .bottom-nav .nav-main { width: 46px; height: 46px; margin: 6px auto; transform: none; }
+  .bar .teams-btn, .bar .settings-btn { display: none; }
 }
+

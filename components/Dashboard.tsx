@@ -912,13 +912,7 @@ export default function Dashboard() {
             <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
           )}
           <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>
-          <button
-            className={`btn sm alert-btn ${alertsOn ? "on" : ""}`}
-            onClick={toggleAlerts}
-            title="Sound & notification when a ticket is ≤1 hour, ≤30 min, or Over SLA"
-          >
-            {alertsOn ? "Alert ON" : "Alert OFF"}
-          </button>
+          <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Settings</button>
           {pendingCount > 0 ? (
             <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
               <span className="dot off" />
@@ -930,7 +924,6 @@ export default function Dashboard() {
               {online ? "Synced" : "Offline"}
             </span>
           )}
-          <button className="btn sm signout-btn" onClick={() => setSignOutOpen(true)}>Sign out</button>
         </div>
         <p className="motto">
           <span>West</span>
