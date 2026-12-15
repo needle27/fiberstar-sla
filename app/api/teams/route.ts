@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
-import { isAuthed } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { deleteTeams, listTeams, upsertTeams } from "@/lib/store";
+import { canManageTeams } from "@/lib/users";
 import type { Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const fail = (e: unknown) =>
   NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
 
 export async function GET() {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
   try {
     return NextResponse.json({ teams: await listTeams() });
   } catch (e) {
@@ -19,7 +22,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
+  if (!canManageTeams(session.role)) return forbidden();
   try {
     const { teams } = (await req.json()) as { teams: Team[] };
     if (!Array.isArray(teams) || teams.length > 200)
@@ -43,7 +48,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
+  if (!canManageTeams(session.role)) return forbidden();
   try {
     const { ids } = (await req.json()) as { ids: string[] };
     if (Array.isArray(ids) && ids.length) await deleteTeams(ids.map(String));

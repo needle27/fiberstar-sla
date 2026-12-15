@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server";
+import { getSession } from "@/lib/auth";
+import { ensureBootstrapUsers, getUserById } from "@/lib/store";
+import { toPublicUser } from "@/lib/users";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await ensureBootstrapUsers().catch(() => {});
+  const user = await getUserById(session.id);
+  if (user) return NextResponse.json({ user: toPublicUser(user) });
+  // legacy session fallback
+  return NextResponse.json({ user: session });
+}

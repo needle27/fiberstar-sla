@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
-import { isAuthed } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { deleteIncidents, listIncidents, listTeams, upsertIncidents } from "@/lib/store";
+import { canManageIncidents } from "@/lib/users";
 import type { Incident } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const fail = (e: unknown) =>
   NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
 
@@ -35,7 +37,8 @@ function isValidIncident(i: unknown): i is Incident {
 }
 
 export async function GET() {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
   try {
     return NextResponse.json({ incidents: await listIncidents(), teams: await listTeams() });
   } catch (e) {
@@ -44,7 +47,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
+  if (!canManageIncidents(session.role)) return forbidden();
   try {
     const { incidents } = (await req.json()) as { incidents: Incident[] };
     if (!Array.isArray(incidents) || incidents.length > 500)
@@ -61,7 +66,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await isAuthed())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
+  if (!canManageIncidents(session.role)) return forbidden();
   try {
     const { ids } = (await req.json()) as { ids: string[] };
     if (Array.isArray(ids) && ids.length) await deleteIncidents(ids.map(String));

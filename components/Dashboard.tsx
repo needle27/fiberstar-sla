@@ -3,7 +3,8 @@
 import { FilterBreakdown } from "@/components/FilterBreakdown";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import type { Filter, Incident, KpiPeriod, Sort, Team } from "@/lib/types";
+import type { Filter, Incident, KpiPeriod, Role, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
+import { canManageIncidents, canManageTeams, canManageUsers, roleLabel } from "@/lib/users";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
 import { activeTeams, newTeamId, normalizeTeam, teamLabel, teamsFromTickets } from "@/lib/teams";
@@ -240,6 +241,9 @@ export default function Dashboard() {
   const router = useRouter();
   const [items, setItems] = useState<Incident[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  const [me, setMe] = useState<SessionUser | null>(null);
+  const [users, setUsers] = useState<UserPublic[]>([]);
+  const [usersOpen, setUsersOpen] = useState(false);
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -284,6 +288,11 @@ export default function Dashboard() {
   }, []);
 
   const unauth = useCallback(() => router.replace("/login"), [router]);
+
+  const role = me?.role ?? null;
+  const canTicket = role ? canManageIncidents(role) : false;
+  const canTeam = role ? canManageTeams(role) : false;
+  const canUsers = role ? canManageUsers(role) : false;
 
   const enqueue = useCallback((method: "POST" | "DELETE", body: unknown) => {
     const q = readQueue();
@@ -460,6 +469,33 @@ export default function Dashboard() {
   }, [theme]);
 
   useEffect(() => {
+    void (async () => {
+      try {
+        const r = await fetch("/api/me", { cache: "no-store" });
+        if (r.status === 401) return unauth();
+        const j = await r.json();
+        if (r.ok && j.user) setMe(j.user as SessionUser);
+      } catch {
+        // abaikan; dashboard tetap bisa coba load data
+      }
+    })();
+  }, [unauth]);
+
+  useEffect(() => {
+    if (!canUsers) return;
+    void (async () => {
+      try {
+        const r = await fetch("/api/users", { cache: "no-store" });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (Array.isArray(j.users)) setUsers(j.users as UserPublic[]);
+      } catch {
+        // abaikan
+      }
+    })();
+  }, [canUsers, usersOpen]);
+
+  useEffect(() => {
     // Data turunan (KPI, urutan, jumlah tab) cukup segar tiap 15 detik; countdown kartu punya jam sendiri.
     const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
@@ -629,6 +665,7 @@ export default function Dashboard() {
   }
 
   function mutate(id: string, fn: (i: Incident, ts: number) => Incident) {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
     const ts = Date.now();
     const cur = itemsRef.current.find((i) => i.id === id);
     if (!cur) return;
@@ -641,6 +678,7 @@ export default function Dashboard() {
   }
 
   function mutateMany(ids: string[], fn: (i: Incident, ts: number) => Incident, msg: string) {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
     if (!ids.length) return;
     const ts = Date.now();
     const idSet = new Set(ids);
@@ -735,6 +773,7 @@ export default function Dashboard() {
   };
 
   function saveEdit(updated: Incident) {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
     const ts = Date.now();
     const next: Incident = { ...updated, version: (updated.version ?? 0) + 1, updatedAt: ts };
     const out = itemsRef.current.map((i) => (i.id === next.id ? next : i));
@@ -747,6 +786,7 @@ export default function Dashboard() {
   }
 
   function remove(ids: string[], msg: string) {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
     if (!ids.length) return;
     const out = itemsRef.current.filter((i) => !ids.includes(i.id));
     itemsRef.current = out;
@@ -787,6 +827,7 @@ export default function Dashboard() {
   }
 
   function saveTeam(next: Team, msg: string) {
+    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
     const item = normalizeTeam(next);
     const prev = teams;
     const before = prev.find((t) => t.id === item.id);
@@ -822,6 +863,7 @@ export default function Dashboard() {
   }
 
   function removeTeam(id: string) {
+    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
     const cur = teams.find((t) => t.id === id);
     if (!cur) return;
     const prev = teams;
@@ -911,7 +953,9 @@ export default function Dashboard() {
           {installPrompt && (
             <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
           )}
-          <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>
+          {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.area ? ` · ${me.area}` : ""}</span>}
+          {canTeam && <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>}
+          {canUsers && <button className="btn sm teams-btn" onClick={() => setUsersOpen(true)}>Users</button>}
           <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Settings</button>
           {pendingCount > 0 ? (
             <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
@@ -924,6 +968,8 @@ export default function Dashboard() {
               {online ? "Synced" : "Offline"}
             </span>
           )}
+          <button className="btn sm" onClick={() => { void flushQueue(); void pull(); }} disabled={syncing}>{syncing ? "Syncing…" : "Refresh"}</button>
+          <button className="btn sm" onClick={() => setSignOutOpen(true)}>Sign out</button>
         </div>
         <p className="motto">
           <span>West</span>
@@ -944,6 +990,7 @@ export default function Dashboard() {
         onExportCsv={exportCsv}
       />
 
+      {canTicket ? (
       <section className="paste">
         <textarea
           ref={pasteRef}
@@ -959,6 +1006,11 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+      ) : (
+        <div className="toast" style={{ marginTop: 14 }}>
+          Mode monitoring: akun <b>{roleLabel((me?.role || "LEADER_AREA") as Role)}</b> hanya bisa melihat dashboard/KPI. Input & perubahan tiket dilakukan oleh PIC Area / Super Admin.
+        </div>
+      )}
 
       {toast && <div className={`toast ${toast.err ? "err" : ""}`}>{toast.msg}</div>}
 
@@ -1067,6 +1119,18 @@ export default function Dashboard() {
           onClose={() => setTeamsOpen(false)}
           onSave={saveTeam}
           onDelete={removeTeam}
+        />
+      )}
+
+      {usersOpen && me && (
+        <UsersModal
+          me={me}
+          users={users}
+          onClose={() => setUsersOpen(false)}
+          onSaved={(u) => setUsers((prev) => { const n=[...prev.filter(x=>x.id!==u.id), u]; return n.sort((a,b)=>a.name.localeCompare(b.name)); })}
+          onDeleted={(id) => setUsers((prev) => prev.filter((u) => u.id !== id))}
+          onError={(msg) => say(msg, true)}
+          onInfo={(msg) => say(msg)}
         />
       )}
 
@@ -1874,6 +1938,107 @@ function TeamsModal({
   );
 }
 
+
+function UsersModal({
+  me,
+  users,
+  onClose,
+  onSaved,
+  onDeleted,
+  onError,
+  onInfo,
+}: {
+  me: SessionUser;
+  users: UserPublic[];
+  onClose: () => void;
+  onSaved: (u: UserPublic) => void;
+  onDeleted: (id: string) => void;
+  onError: (msg: string) => void;
+  onInfo: (msg: string) => void;
+}) {
+  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>("PIC_AREA");
+  const [area, setArea] = useState("");
+  const [busy, setBusy] = useState(false);
+  const canAll = me.role === "SUPER_ADMIN";
+
+  async function addUser() {
+    setBusy(true);
+    try {
+      const r = await fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, name, password, role, area, active: true }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Gagal menambah user");
+      if (j.user) onSaved(j.user as UserPublic);
+      setUsername(""); setName(""); setPassword(""); setArea(""); setRole("PIC_AREA");
+      onInfo(`User ${username} ditambahkan.`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Gagal menambah user");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeUser(id: string, uname: string) {
+    if (!canAll) return;
+    if (!confirm(`Hapus user ${uname}?`)) return;
+    try {
+      const r = await fetch("/api/users", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Gagal hapus user");
+      onDeleted(id);
+      onInfo(`User ${uname} dihapus.`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Gagal hapus user");
+    }
+  }
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Users</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <p className="modal-sub">Tambah akun sesuai role. Leader Area bisa add user (PIC/Leader). Super Admin bisa kelola semua.</p>
+        <div className="modal-sep" />
+        <div className="modal-sep" />
+        <div className="modal-form" style={{ display: "grid", gap: 10 }}>
+          <label>Nama<input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" /></label>
+          <label>Username<input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoCapitalize="none" /></label>
+          <label>Password<input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 6 karakter" /></label>
+          <label>Role
+            <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              <option value="PIC_AREA">PIC Area</option>
+              <option value="LEADER_AREA">Leader Area</option>
+              {canAll && <option value="SUPER_ADMIN">Super Admin</option>}
+            </select>
+          </label>
+          <label>Area (opsional)<input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Contoh: Jakarta Barat" /></label>
+          <button className="btn primary" onClick={addUser} disabled={busy || !name.trim() || !username.trim() || password.length < 6}>{busy ? "Saving..." : "Add user"}</button>
+        </div>
+        <div className="modal-sep" />
+        <div style={{ display: "grid", gap: 8, maxHeight: 320, overflow: "auto" }}>
+          {users.map((u) => (
+            <div key={u.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>{u.name} <span style={{ color: "var(--muted)", fontWeight: 500 }}>@{u.username}</span></div>
+                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{roleLabel(u.role)}{u.area ? ` · ${u.area}` : ""}{u.active ? "" : " · nonaktif"}</div>
+              </div>
+              {canAll && u.id !== me.id && <button className="btn sm danger" onClick={() => void removeUser(u.id, u.username)}>Hapus</button>}
+            </div>
+          ))}
+          {users.length === 0 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Belum ada data user.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ConfirmSignOutModal({
   onClose,

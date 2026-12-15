@@ -70,3 +70,27 @@ export interface Team {
   createdAt: number;
   updatedAt: number;
 }
+
+export type Role = "PIC_AREA" | "LEADER_AREA" | "SUPER_ADMIN";
+
+export interface User {
+  id: string;
+  username: string;
+  name: string;
+  role: Role;
+  area?: string;
+  active: boolean;
+  passwordHash: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type UserPublic = Omit<User, "passwordHash">;
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  name: string;
+  role: Role;
+  area?: string;
+}

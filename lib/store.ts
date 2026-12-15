@@ -3,13 +3,16 @@ import path from "path";
 import { getRedis, hasRedis } from "./redis";
 import { normalizeIncident } from "./sla";
 import { normalizeTeam } from "./teams";
-import type { Incident, Team } from "./types";
+import { hashPassword, normalizeUser, sanitizeUsername } from "./users";
+import type { Incident, Team, User } from "./types";
 
 // Jika Upstash Redis belum dikonfigurasi (dev lokal), pakai file .data/*.json.
 const INC_KEY = "fiberstar:incidents";
 const TEAM_KEY = "fiberstar:teams";
+const USER_KEY = "fiberstar:users";
 const incFile = path.join(process.cwd(), ".data", "incidents.json");
 const teamFile = path.join(process.cwd(), ".data", "teams.json");
+const userFile = path.join(process.cwd(), ".data", "users.json");
 
 async function readFile<T>(file: string): Promise<T[]> {
   try {
@@ -139,4 +142,97 @@ export async function deleteTeams(ids: string[]) {
   if (!ids.length) return;
   if (!hasRedis()) return writeFile(teamFile, (await readFile<Team>(teamFile)).filter((t) => !ids.includes(t.id)));
   await getRedis().hdel(TEAM_KEY, ...ids);
+}
+
+function stripUserPassword(u: User): User {
+  return normalizeUser(u);
+}
+
+export async function listUsers(): Promise<User[]> {
+  if (!hasRedis()) return (await readFile<User>(userFile)).map((u) => normalizeUser(u as Partial<User>));
+  const map = await getRedis().hgetall<Record<string, unknown>>(USER_KEY);
+  if (!map) return [];
+  return Object.values(map)
+    .map(parseItem<User>)
+    .filter((u): u is User => u !== null)
+    .map((u) => normalizeUser(u as Partial<User>));
+}
+
+export async function getUserByUsername(username: string): Promise<User | null> {
+  const u = sanitizeUsername(username);
+  if (!u) return null;
+  const users = await listUsers();
+  return users.find((x) => x.username === u) ?? null;
+}
+
+export async function getUserById(id: string): Promise<User | null> {
+  const users = await listUsers();
+  return users.find((x) => x.id === id) ?? null;
+}
+
+export async function upsertUsers(items: User[]) {
+  if (!items.length) return;
+  const list = items.map(normalizeUser);
+  if (!hasRedis()) {
+    const map = new Map((await readFile<User>(userFile)).map((u) => [u.id, normalizeUser(u as Partial<User>)] as [string, User]));
+    list.forEach((u) => map.set(u.id, u));
+    return writeFile(userFile, [...map.values()]);
+  }
+  const record: Record<string, User> = {};
+  list.forEach((u) => {
+    record[String(u.id)] = u;
+  });
+  await getRedis().hset(USER_KEY, record);
+}
+
+export async function deleteUsers(ids: string[]) {
+  if (!ids.length) return;
+  if (!hasRedis()) return writeFile(userFile, (await readFile<User>(userFile)).filter((u) => !ids.includes(u.id)));
+  await getRedis().hdel(USER_KEY, ...ids);
+}
+
+export async function ensureBootstrapUsers() {
+  const existing = await listUsers();
+  if (existing.length) return existing;
+  const now = Date.now();
+  const adminPass = process.env.APP_PASSWORD || "admin123";
+  const picPass = process.env.PIC_PASSWORD || adminPass;
+  const leaderPass = process.env.LEADER_PASSWORD || adminPass;
+  const seeded: User[] = [
+    normalizeUser({
+      id: "usr_superadmin",
+      username: "superadmin",
+      name: "Super Admin",
+      role: "SUPER_ADMIN",
+      area: "",
+      active: true,
+      passwordHash: hashPassword(adminPass),
+      createdAt: now,
+      updatedAt: now,
+    }),
+    normalizeUser({
+      id: "usr_pic",
+      username: "pic",
+      name: "PIC Area",
+      role: "PIC_AREA",
+      area: "Area",
+      active: true,
+      passwordHash: hashPassword(picPass),
+      createdAt: now,
+      updatedAt: now,
+    }),
+    normalizeUser({
+      id: "usr_leader",
+      username: "leader",
+      name: "Leader Area",
+      role: "LEADER_AREA",
+      area: "Area",
+      active: true,
+      passwordHash: hashPassword(leaderPass),
+      createdAt: now,
+      updatedAt: now,
+    }),
+  ];
+  await upsertUsers(seeded);
+  return seeded;
 }
