@@ -1,6 +1,6 @@
 # Plan perbaikan UI — FiberStar SLA
 
-Status: fase 0, 1, 2 selesai; fase 4 untuk filter selesai. Fase 3, 5, 6, 7 belum.
+Status: fase 0–3 selesai; fase 4–7 berikutnya.
 
 ## Prinsip yang dipakai
 
@@ -10,12 +10,12 @@ Status: fase 0, 1, 2 selesai; fase 4 untuk filter selesai. Fase 3, 5, 6, 7 belum
 4. Komponen kecil, satu berkas satu tanggung jawab.
 5. Setiap fase diakhiri dengan pemeriksaan yang bisa dijalankan otomatis (typecheck, build, skrip kelas), lalu commit terpisah.
 
-## Fase 0 — Perbaiki bentrok kelas (selesai, belum commit)
+## Fase 0 — Perbaiki bentrok kelas (selesai)
 
 Masalah: `.alert` dipakai dialog Sign out dan penanda angka filter, sehingga angka 7 jadi kapsul putih.
 
 - Dialog pindah ke `.alert-sheet`, penanda angka jadi `.bd-alert`.
-- Berkas: app/globals.css, components/Dashboard.tsx.
+- Berkas: app/globals.css, components/dashboard/Dashboard.tsx.
 - Cek: tekan Sign out, angka 7 di filter tampil kecil dan merah.
 
 ## Fase 1 — Satu sumber kebenaran untuk filter
@@ -28,8 +28,8 @@ Tujuan: menambah satu filter cukup mengubah satu berkas.
 2. `lib/sla.ts`:
    - `counts()` mengulang `FILTER_SPECS`, bukan objek literal.
    - Pisahkan hitungan yang tumpang tindih: `active`, `overdue`, `late`, `resolved`, `archived`, `critical` dihitung dari satu tiket, jadi tambahkan `groups()` yang mengembalikan kelompok tidak tumpang tindih untuk keperluan porsi.
-3. `components/Dashboard.tsx` memakai `FILTER_SPECS`, bukan `FILTERS` lokal.
-4. Berkas: lib/filters.ts (baru), lib/sla.ts, components/Dashboard.tsx.
+3. `components/dashboard/Dashboard.tsx` memakai `FILTER_SPECS`, bukan `FILTERS` lokal.
+4. Berkas: lib/filters.ts (baru), lib/sla.ts, components/dashboard/Dashboard.tsx.
 5. Cek: label dan angka sama seperti sekarang; tambah satu filter sementara, pastikan muncul di UI tanpa mengubah Dashboard.
 6. Risiko rendah; tidak mengubah tampilan.
 
@@ -37,29 +37,26 @@ Tujuan: menambah satu filter cukup mengubah satu berkas.
 
 Tujuan: tampilan filter tidak lagi di dalam Dashboard.
 
-1. Buat `components/FilterBreakdown.tsx`:
+1. Buat `components/dashboard/FilterBreakdown.tsx`:
    - Props: `counts`, `active`, `onSelect`; daftar filter dibaca dari `lib/filters.ts`.
    - Kartu berisi titik warna, label, dan angka. Garis porsi dihapus karena hitungan filter tumpang tindih.
    - Tombol aksesibel: `aria-pressed`, pembungkus `aria-label`.
-2. `Dashboard.tsx` memanggil komponen ini dan tidak lagi menyimpan daftar filter sendiri.
+2. `components/dashboard/Dashboard.tsx` memanggil komponen ini dan tidak lagi menyimpan daftar filter sendiri.
 3. CSS: blok `.bd-*` di app/globals.css memakai token `--tone-*`, jadi mode gelap cukup mengganti token.
 4. Cek: pilih tiap filter, daftar ikut berubah; angka sama seperti sebelumnya.
 5. Selesai.
 
-## Fase 3 — Pecah Dashboard
+## Fase 3 — Pecah Dashboard (selesai)
 
-Tujuan: `Dashboard.tsx` dari 2.000 baris menjadi sekitar 700–900 baris.
+Tujuan: pecah dashboard besar menjadi modul fitur yang mudah dirawat.
 
-1. `components/modals/HoldModal.tsx`
-2. `components/modals/EditModal.tsx`
-3. `components/modals/TeamsModal.tsx`
-4. `components/modals/SignOutModal.tsx`
-5. `components/modals/SettingsModal.tsx`
-6. `components/TicketCard.tsx`, `components/TicketRow.tsx`, `components/TicketDetail.tsx`
-7. `components/KpiPanel.tsx`, `components/Leaderboard.tsx`
-8. Berkas: banyak berkas baru, Dashboard.tsx, app/globals.css.
-9. Cek: semua tombol dan modal masih berfungsi, tidak ada state yang hilang.
-10. Risiko sedang: perpindahan kode tanpa logika baru; dikerjakan per komponen, commit kecil.
+1. Komponen tiket dipindah ke `components/dashboard/TicketViews.tsx`.
+2. Ringkasan KPI dan peringkat tim dipindah ke `components/dashboard/KpiPanels.tsx`.
+3. Modal tiket, tim, user, dan pengaturan dipisah ke `components/dashboard/modals/`.
+4. Countdown, cache browser, dan alert dipisah ke modul dashboard masing-masing.
+5. Container dipindah ke `components/dashboard/Dashboard.tsx` dan turun dari sekitar 2.400 menjadi sekitar 950 baris.
+6. Sinkronisasi dan antrean offline dipisahkan ke `components/dashboard/useDashboardSync.ts`.
+7. Typecheck, pemeriksaan identifier tak terpakai, dan build lulus.
 
 ## Fase 4 — Token warna dan mode gelap
 

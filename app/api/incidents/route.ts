@@ -24,7 +24,7 @@ function teamArea(teamCode: string, teams: Team[]): string | undefined {
   return ids.length === 1 ? ids[0] : undefined;
 }
 
-function canAccessArea(session: SessionUser, areaId: string | undefined, allAreaIds: string[]) {
+function canAccessArea(session: SessionUser, areaId: string | undefined) {
   if (session.role === "SUPER_ADMIN") return true;
   return !!areaId && session.areaIds.includes(areaId);
 }
@@ -34,15 +34,14 @@ export async function GET() {
   if (!session) return unauthorized();
   try {
     const [incidents, teams, areas] = await Promise.all([listIncidents(), listTeams(), listAreas()]);
-    const allAreaIds = areas.map((a) => a.id);
     const migratedTeams = teams.map((t) => ({
       ...t,
       areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
     }));
-    const scopedTeams = migratedTeams.filter((t) => canAccessArea(session, t.areaId, allAreaIds));
+    const scopedTeams = migratedTeams.filter((t) => canAccessArea(session, t.areaId));
     const scopedIncidents = incidents
       .map((i) => ({ ...i, areaId: i.areaId || teamArea(i.tim, migratedTeams) }))
-      .filter((i) => canAccessArea(session, i.areaId, allAreaIds));
+      .filter((i) => canAccessArea(session, i.areaId));
     return NextResponse.json({ incidents: scopedIncidents, teams: scopedTeams });
   } catch (e) {
     return fail(e);
@@ -74,7 +73,7 @@ export async function POST(req: Request) {
         areaId = incoming.areaId || body.targetAreaId;
       }
       if (!areaId || !allAreaIds.has(areaId)) return NextResponse.json({ error: "Tentukan area JAK1/JAK2 untuk tiket ini." }, { status: 400 });
-      if (!canAccessArea(session, areaId, [...allAreaIds])) return forbidden();
+      if (!canAccessArea(session, areaId)) return forbidden();
       const assignedTeamArea = teamArea(incoming.tim, teams);
       if (assignedTeamArea && assignedTeamArea !== areaId) {
         return NextResponse.json({ error: "Area tiket harus sesuai dengan area tim yang dipilih." }, { status: 400 });
@@ -106,7 +105,7 @@ export async function DELETE(req: Request) {
       const item = byId.get(id);
       if (!item) continue;
       const areaId = item.areaId || teamArea(item.tim, teams);
-      if (!canAccessArea(session, areaId, [])) return forbidden();
+      if (!canAccessArea(session, areaId)) return forbidden();
       updates.push({ ...item, areaId, isArchived: true, archivedAt: Date.now(), version: (item.version ?? 0) + 1, updatedAt: Date.now() });
     }
     if (updates.length) await upsertIncidents(updates, session);

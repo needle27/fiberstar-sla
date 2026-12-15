@@ -198,10 +198,6 @@ export async function deleteTeams(ids: string[]) {
   await getRedis().hdel(TEAM_KEY, ...ids);
 }
 
-function stripUserPassword(u: User): User {
-  return normalizeUser(u);
-}
-
 export async function listUsers(): Promise<User[]> {
   if (!hasRedis()) return (await readFile<User>(userFile)).map((u) => normalizeUser(u as Partial<User>));
   const map = await getRedis().hgetall<Record<string, unknown>>(USER_KEY);

@@ -3,7 +3,7 @@
 import { FILTER_SPECS } from "@/lib/filters";
 import type { Filter } from "@/lib/types";
 
-/** Kartu filter 2 kolom: titik status, label, dan angka. Tanpa pill dan tanpa garis porsi. */
+/** Filter dashboard dalam kartu ringkas, dengan satu sumber label di lib/filters. */
 export function FilterBreakdown({
   counts,
   active,

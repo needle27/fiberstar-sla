@@ -1,0 +1,248 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Incident, Team } from "@/lib/types";
+import { normalizeIncident } from "@/lib/sla";
+import { normalizeTeam } from "@/lib/teams";
+import {
+  hasStorageUser,
+  readIncidentCache,
+  readQueue,
+  readTeamCache,
+  setStorageUserId,
+  writeIncidentCache,
+  writeQueue,
+  writeTeamCache,
+} from "./storage";
+
+type Say = (message: string, isError?: boolean) => void;
+type AdoptTeams = (incidents: Incident[], currentTeams: Team[]) => Team[];
+
+export function useDashboardSync({
+  userId,
+  say,
+  unauth,
+  adoptTeams,
+}: {
+  userId: string | null;
+  say: Say;
+  unauth: () => void;
+  adoptTeams: AdoptTeams;
+}) {
+  const [items, setItems] = useState<Incident[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [online, setOnline] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+
+  const inflight = useRef(0);
+  const flushing = useRef(false);
+  const pulling = useRef(false);
+  const itemsRef = useRef<Incident[]>([]);
+  itemsRef.current = items;
+
+  const enqueue = useCallback((method: "POST" | "DELETE", body: unknown) => {
+    const queue = readQueue();
+    queue.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      method,
+      body,
+      ts: Date.now(),
+    });
+    writeQueue(queue);
+    setPendingCount(queue.length);
+  }, []);
+
+  const pull = useCallback(async () => {
+    if (!userId || !hasStorageUser()) return;
+    if (inflight.current > 0 || flushing.current || pulling.current) return;
+    if (readQueue().length > 0) return; // Do not overwrite local edits waiting to sync.
+
+    pulling.current = true;
+    try {
+      const response = await fetch("/api/incidents", { cache: "no-store" });
+      if (response.status === 401) return unauth();
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error);
+
+      if (inflight.current === 0 && readQueue().length === 0) {
+        const incidents = (Array.isArray(payload.incidents) ? payload.incidents : []).map(normalizeIncident);
+        const remoteTeams = (Array.isArray(payload.teams) ? payload.teams : []).map(normalizeTeam);
+        itemsRef.current = incidents;
+        setItems(incidents);
+        const nextTeams = adoptTeams(incidents, remoteTeams);
+        setTeams(nextTeams);
+        writeTeamCache(nextTeams);
+        writeIncidentCache(incidents);
+      }
+      setOnline(true);
+    } catch (error) {
+      setOnline(false);
+      if (itemsRef.current.length === 0) {
+        say(error instanceof Error ? error.message : "Gagal memuat data", true);
+      }
+    } finally {
+      pulling.current = false;
+      setLoaded(true);
+    }
+  }, [adoptTeams, say, unauth, userId]);
+
+  const flushQueue = useCallback(async (quiet = false) => {
+    if (!userId || flushing.current) return;
+    if (!readQueue().length) {
+      setPendingCount(0);
+      return;
+    }
+
+    flushing.current = true;
+    setSyncing(true);
+    let sent = 0;
+    let rejected = 0;
+    try {
+      // Re-read each iteration so edits queued during sync are not lost.
+      for (let guard = 0; guard < 200; guard++) {
+        const operation = readQueue()[0];
+        if (!operation) break;
+        const response = await fetch("/api/incidents", {
+          method: operation.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(operation.body),
+        });
+        if (response.status === 401) {
+          unauth();
+          return;
+        }
+        const permanentlyRejected =
+          response.status >= 400 && response.status < 500 && response.status !== 429;
+        if (!response.ok && !permanentlyRejected) throw new Error("Sync gagal");
+
+        const remaining = readQueue().filter((entry) => entry.id !== operation.id);
+        writeQueue(remaining);
+        setPendingCount(remaining.length);
+        if (permanentlyRejected) rejected++;
+        else sent++;
+      }
+      setOnline(true);
+      if (!quiet && (sent > 0 || rejected > 0)) {
+        const parts: string[] = [];
+        if (sent > 0) parts.push(`${sent} perubahan tersinkron`);
+        if (rejected > 0) parts.push(`${rejected} perubahan ditolak server`);
+        say(`${parts.join(", ")}.`, rejected > 0);
+      }
+    } catch {
+      setOnline(false);
+    } finally {
+      flushing.current = false;
+      setSyncing(false);
+      if (readQueue().length === 0) void pull();
+    }
+  }, [pull, say, unauth, userId]);
+
+  const call = useCallback(async (method: "POST" | "DELETE", body: unknown) => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setOnline(false);
+      enqueue(method, body);
+      say("Offline — perubahan disimpan di perangkat ini dan disinkronkan saat online.");
+      return;
+    }
+
+    inflight.current++;
+    try {
+      const response = await fetch("/api/incidents", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (response.status === 401) return unauth();
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        setOnline(true);
+        say(payload.error ?? "Perubahan ditolak oleh server.", true);
+        return;
+      }
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error ?? "Gagal menyimpan perubahan");
+      }
+
+      const payload = await response.json().catch(() => ({})) as { conflicts?: Incident[] };
+      if (method === "POST" && payload.conflicts?.length) {
+        setOnline(true);
+        void pull();
+        say(`${payload.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
+        return;
+      }
+      setOnline(true);
+    } catch {
+      setOnline(false);
+      enqueue(method, body);
+      say("Koneksi terputus — perubahan masuk antrean dan disinkronkan saat online.");
+    } finally {
+      inflight.current--;
+    }
+  }, [enqueue, pull, say, unauth]);
+
+  useEffect(() => {
+    if (!userId) return;
+    setStorageUserId(userId);
+
+    const cached = readIncidentCache();
+    if (cached?.length) {
+      itemsRef.current = cached;
+      setItems(cached);
+      setLoaded(true);
+    }
+    const cachedTeams = readTeamCache();
+    const nextTeams = adoptTeams(cached ?? [], cachedTeams ?? []);
+    setTeams(nextTeams);
+    writeTeamCache(nextTeams);
+    const queue = readQueue();
+    setPendingCount(queue.length);
+    if (queue.length) void flushQueue(true);
+    else void pull();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    const onOnline = () => {
+      setOnline(true);
+      if (readQueue().length) void flushQueue();
+      else void pull();
+    };
+    const onOffline = () => setOnline(false);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (readQueue().length) void flushQueue(true);
+      else void pull();
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      if (readQueue().length) void flushQueue(true);
+      else void pull();
+    }, 15_000);
+
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [adoptTeams, flushQueue, pull, userId]);
+
+  return {
+    items, setItems,
+    teams, setTeams,
+    itemsRef,
+    online,
+    loaded,
+    pendingCount,
+    syncing,
+    pull,
+    flushQueue,
+    call,
+  };
+}

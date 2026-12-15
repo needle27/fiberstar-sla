@@ -24,3 +24,7 @@ Import repo di Vercel, hubungkan Upstash Redis (otomatis mengisi `UPSTASH_REDIS_
 ## Rencana perbaikan UI
 
 Rencana perbaikan tampilan (filter, komponen, token warna, pemeriksaan kelas) ada di [docs/ui-refactor-plan.md](docs/ui-refactor-plan.md). Dokumen ini internal, tidak muncul di aplikasi.
+
+## Struktur kode
+
+Peta folder, pembagian tanggung jawab, dan alur data tersedia di [docs/architecture.md](docs/architecture.md).

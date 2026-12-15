@@ -1,0 +1,253 @@
+"use client";
+
+import { useState } from "react";
+import type { Area, Incident, Team } from "@/lib/types";
+import { activeTeams, teamLabel } from "@/lib/teams";
+import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
+
+const HOLD_PRESETS = [
+  "Menunggu akses gedung",
+  "Menunggu pelanggan",
+  "Gangguan PLN / cuaca",
+  "Izin lokasi / keamanan",
+  "Menunggu material / tim bantuan",
+];
+
+export function HoldModal({
+  incident,
+  onClose,
+  onConfirm,
+}: {
+  incident: Incident;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Tahan tiket · {incident.ticket}</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+        </div>
+        <p className="modal-sub">Catat alasan penahanan untuk riwayat SLA.</p>
+        <div className="chips">
+          {HOLD_PRESETS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={`chip ${reason === p ? "on" : ""}`}
+              onClick={() => setReason(p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        <input
+          className="field"
+          placeholder="Atau tulis alasan lain…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          autoFocus
+        />
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai tahan</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EditModal({
+  incident,
+  teams,
+  areas,
+  canReassignArea,
+  onClose,
+  onSave,
+}: {
+  incident: Incident;
+  teams: Team[];
+  areas: Area[];
+  canReassignArea: boolean;
+  onClose: () => void;
+  onSave: (updated: Incident) => void;
+}) {
+  const [title, setTitle] = useState(incident.title);
+  const [tim, setTim] = useState(incident.tim === "-" ? "" : incident.tim);
+  const [pic, setPic] = useState(incident.pic === "-" ? "" : incident.pic);
+  const [location, setLocation] = useState(incident.location === "-" ? "" : incident.location);
+  const [device, setDevice] = useState(incident.device === "-" ? "" : incident.device);
+  const [portPon, setPortPon] = useState(incident.portPon === "-" ? "" : incident.portPon);
+  const [slaHours, setSlaHours] = useState(String(incident.slaHours));
+  const [openWib, setOpenWib] = useState(() => toWibInputValue(incident.openedAt));
+  const [isResolved, setIsResolved] = useState(incident.isResolved);
+  const [closeWib, setCloseWib] = useState(() => toWibInputValue(incident.resolvedAt ?? Date.now()));
+  const [holdMins, setHoldMins] = useState(() => String(Math.round(totalPausedSec(incident, Date.now()) / 60)));
+  const [notes, setNotes] = useState(incident.notes ?? "");
+  const [areaId, setAreaId] = useState(incident.areaId || "");
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsedOpen = fromWibInputValue(openWib);
+    const parsedClose = isResolved ? fromWibInputValue(closeWib) : null;
+    const parsedSla = parseFloat(slaHours);
+    const parsedHold = parseFloat(holdMins);
+    const validSla = Number.isFinite(parsedSla) && parsedSla > 0 && parsedSla <= 168 ? parsedSla : incident.slaHours;
+    const validHoldSec = Number.isFinite(parsedHold) && parsedHold >= 0 ? Math.round(parsedHold * 60) : Math.round(totalPausedSec(incident, Date.now()));
+    const openChanged = parsedOpen !== null && Math.abs(parsedOpen - incident.openedAt) >= 60_000;
+    const nextOpen = openChanged && parsedOpen !== null ? parsedOpen : incident.openedAt;
+    // Isian "Total Hold" sudah termasuk sesi Hold yang berjalan; sesi baru dimulai dari sekarang
+    // agar waktunya tidak terhitung dua kali.
+    const endedAt = Date.now();
+    onSave({
+      ...incident,
+      areaId: canReassignArea ? areaId : incident.areaId,
+      title: title.trim() || incident.title,
+      tim: tim.trim() || "-",
+      pic: pic.trim() || "-",
+      location: location.trim() || "-",
+      device: device.trim() || "-",
+      portPon: portPon.trim() || "-",
+      slaHours: validSla,
+      openedAt: nextOpen,
+      openTimeSource: openChanged ? "Manual" : incident.openTimeSource,
+      pausedSeconds: validHoldSec,
+      isResolved,
+      resolvedAt: isResolved ? Math.max(parsedClose ?? incident.resolvedAt ?? Date.now(), nextOpen) : null,
+      restoredAt: isResolved ? null : incident.restoredAt ?? null,
+      status: isResolved ? "CLOSED" : incident.status === "CLOSED" || incident.status === "DONE" ? "DOWN" : incident.status,
+      isPaused: isResolved ? false : incident.isPaused,
+      pauseStartedAt: isResolved || !incident.isPaused ? null : endedAt,
+      holdReason: isResolved ? "" : incident.holdReason,
+      holdHistory: isResolved
+        ? (incident.holdHistory ?? []).map((h) => (h.endedAt == null ? { ...h, endedAt } : h))
+        : incident.holdHistory,
+      notes: notes.trim(),
+    });
+  }
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Ubah tiket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+        </div>
+        <div className="form-grid">
+          <label>
+            <span>Area tiket</span>
+            {canReassignArea ? (
+              <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+                <option value="">Pilih area</option>
+                {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+              </select>
+            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Belum dipetakan"} readOnly />}
+          </label>
+          <label className="full">
+            <span>Judul / lokasi</span>
+            <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label className="full">
+            <span>Kode tim</span>
+            <input
+              className="field"
+              list="team-options"
+              placeholder="Pilih atau masukkan kode tim"
+              value={tim}
+              onChange={(e) => setTim(e.target.value)}
+            />
+            <datalist id="team-options">
+              {activeTeams(teams).map((t) => (
+                <option key={t.id} value={t.code}>{teamLabel(t)}</option>
+              ))}
+            </datalist>
+          </label>
+          <label>
+            <span>PIC</span>
+            <input className="field" value={pic} onChange={(e) => setPic(e.target.value)} />
+          </label>
+          <label>
+            <span>Lokasi</span>
+            <input className="field" value={location} onChange={(e) => setLocation(e.target.value)} />
+          </label>
+          <label>
+            <span>Perangkat / OLT</span>
+            <input className="field" value={device} onChange={(e) => setDevice(e.target.value)} />
+          </label>
+          <label>
+            <span>Port / PON</span>
+            <input className="field" value={portPon} onChange={(e) => setPortPon(e.target.value)} />
+          </label>
+          <label>
+            <span>Waktu buka (WIB)</span>
+            <input type="datetime-local" className="field" value={openWib} onChange={(e) => setOpenWib(e.target.value)} />
+          </label>
+          <label>
+            <span>Target SLA (jam)</span>
+            <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
+          </label>
+          <label>
+            <span>Total ditahan (menit)</span>
+            <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
+          </label>
+          <label>
+            <span>Status tiket</span>
+            <button
+              type="button"
+              className={`btn ${isResolved ? "wa" : ""}`}
+              style={{ height: 40 }}
+              onClick={() => setIsResolved((v) => !v)}
+            >
+              {isResolved ? "Selesai" : "Masih aktif"}
+            </button>
+          </label>
+          {isResolved && (
+            <label className="full">
+              <span>Waktu selesai (WIB)</span>
+              <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
+            </label>
+          )}
+          <label className="full">
+            <span>Catatan PIC</span>
+            <textarea className="field" rows={3} placeholder="Koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>Batal</button>
+          <button type="submit" className="btn primary">Simpan perubahan</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function ConfirmArchiveModal({
+  incident,
+  onClose,
+  onConfirm,
+}: {
+  incident: Incident;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Arsipkan tiket {incident.ticket}?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+        </div>
+        <p className="modal-sub">
+          Tiket akan disembunyikan dari daftar aktif, tetapi riwayat perubahan dan KPI tetap tersimpan.
+        </p>
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn danger" onClick={onConfirm}>Arsipkan tiket</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
