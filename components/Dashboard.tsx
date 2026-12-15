@@ -52,6 +52,9 @@ function scopedStorageKey(base: string) {
   return activeStorageUserId ? `${base}_${activeStorageUserId}` : null;
 }
 
+const PULL_MAX = 96;
+const PULL_TRIGGER = 48;
+
 type ViewMode = "card" | "compact";
 type ThemeMode = "system" | "light" | "dark";
 type AlertLevel = "60m" | "30m" | "over";
@@ -292,6 +295,8 @@ export default function Dashboard() {
   const flushing = useRef(false);
   const pulling = useRef(false);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
+  const pullPx = useRef(0);
+  const [pullHeight, setPullHeight] = useState(0);
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -668,6 +673,49 @@ export default function Dashboard() {
     }
   }
 
+  // Tarik ke bawah untuk menyegarkan data (HP).
+  useEffect(() => {
+    let startY: number | null = null;
+    const reset = () => {
+      startY = null;
+      pullPx.current = 0;
+      setPullHeight(0);
+    };
+    const onStart = (e: TouchEvent) => {
+      if (window.scrollY > 0 || e.touches.length !== 1) return;
+      startY = e.touches[0].clientY;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (startY === null || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0 || window.scrollY > 0) {
+        reset();
+        return;
+      }
+      const px = Math.min(PULL_MAX, Math.round(dy * 0.5));
+      pullPx.current = px;
+      setPullHeight(px);
+    };
+    const onEnd = () => {
+      const px = pullPx.current;
+      reset();
+      if (px < PULL_TRIGGER) return;
+      say("Refreshing…");
+      if (readQueue().length > 0) flushQueue();
+      else void pull();
+    };
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", reset);
+    return () => {
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", reset);
+    };
+  }, [flushQueue, pull, say]);
+
   function ingest(raw: string): boolean {
     const ts = Date.now();
     if (!selectedAreaId) {
@@ -985,6 +1033,12 @@ export default function Dashboard() {
 
   return (
     <div className="wrap">
+      {pullHeight > 0 && (
+        <div className="ptr" style={{ height: pullHeight }}>
+          <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
+          {pullHeight >= PULL_TRIGGER ? "Release to refresh" : "Pull down to refresh"}
+        </div>
+      )}
       <header className="bar">
         <div className="brand">
           <div className="logo" aria-hidden="true">
