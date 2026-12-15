@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterBreakdown } from "@/components/FilterBreakdown";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Filter, Incident, KpiPeriod, Sort, Team } from "@/lib/types";
@@ -234,17 +235,6 @@ async function copyText(str: string): Promise<boolean> {
     }
   }
 }
-
-const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
-  { key: "all", label: "All" },
-  { key: "active", label: "Active" },
-  { key: "critical", label: "≤1 Hour", alert: true },
-  { key: "overdue", label: "Running late", alert: true },
-  { key: "late", label: "Over SLA", alert: true },
-  { key: "paused", label: "Hold" },
-  { key: "resolved", label: "Done" },
-  { key: "archived", label: "Archive" },
-];
 
 export default function Dashboard() {
   const router = useRouter();
@@ -979,27 +969,7 @@ export default function Dashboard() {
 
       {toast && <div className={`toast ${toast.err ? "err" : ""}`}>{toast.msg}</div>}
 
-      <section className="breakdown" aria-label="Ticket filters">
-        {FILTERS.map((f) => {
-          const count = c[f.key];
-          const share = items.length ? Math.min(100, Math.round((count / items.length) * 100)) : 0;
-          return (
-            <button
-              key={f.key}
-              type="button"
-              className={`bd-row d-${f.key} ${filter === f.key ? "on" : ""}`}
-              onClick={() => setFilter(f.key)}
-            >
-              <span className="bd-top">
-                <span className="bd-dot" />
-                <span className="bd-label">{f.label}</span>
-                <span className={`bd-count ${f.alert && count > 0 ? "bd-alert" : ""}`}>{count}</span>
-              </span>
-              <span className="bd-bar"><i style={{ width: `${share}%` }} /></span>
-            </button>
-          );
-        })}
-      </section>
+      <FilterBreakdown counts={c} active={filter} onSelect={setFilter} />
 
       <div className="tools">
         <input type="search" placeholder="Search ticket, location, device, PIC, team, notes…" value={query} onChange={(e) => setQuery(e.target.value)} />

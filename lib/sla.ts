@@ -1,4 +1,5 @@
 import type { Filter, Incident, KpiPeriod, Sort, Team } from "./types";
+import { FILTER_KEYS } from "./filters";
 
 export const DEFAULT_SLA_HOURS = 6;
 export const SLA_TARGET = 95;
@@ -158,16 +159,7 @@ export function normalizeIncident(input: Incident): Incident {
 }
 
 export function counts(list: Incident[], now: number) {
-  const c: Record<Filter, number> = {
-    all: 0,
-    active: 0,
-    critical: 0,
-    overdue: 0,
-    late: 0,
-    paused: 0,
-    resolved: 0,
-    archived: 0,
-  };
+  const c = Object.fromEntries(FILTER_KEYS.map((k) => [k, 0])) as Record<Filter, number>;
   for (const i of list) {
     if (i.isArchived) {
       c.archived++;

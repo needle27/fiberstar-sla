@@ -1,7 +1,6 @@
 # Plan perbaikan UI — FiberStar SLA
 
-Status: rancangan. Belum ada kode yang diubah untuk fase 1 ke atas.
-Fase 0 (bentrok kelas `.alert`) sudah dikerjakan, belum di-commit.
+Status: fase 0, 1, 2 selesai; fase 4 untuk filter selesai. Fase 3, 5, 6, 7 belum.
 
 ## Prinsip yang dipakai
 
@@ -39,13 +38,13 @@ Tujuan: menambah satu filter cukup mengubah satu berkas.
 Tujuan: tampilan filter tidak lagi di dalam Dashboard.
 
 1. Buat `components/FilterBreakdown.tsx`:
-   - Props: `specs`, `counts`, `groups`, `active`, `onSelect`.
-   - Kartu berisi titik warna, label, angka, dan garis porsi dari `groups` (tidak tumpang tindih).
-   - Tombol aksesibel: `aria-pressed`, label lengkap untuk pembaca layar.
-2. `Dashboard.tsx` memanggil komponen ini.
-3. CSS: pindahkan blok `.bd-*` ke bagian "FilterBreakdown" di app/globals.css.
-4. Cek: pilih tiap filter, daftar ikut berubah; angka dan porsi masuk akal.
-5. Risiko sedang: satu-satunya fase yang mengubah tampilan filter.
+   - Props: `counts`, `active`, `onSelect`; daftar filter dibaca dari `lib/filters.ts`.
+   - Kartu berisi titik warna, label, dan angka. Garis porsi dihapus karena hitungan filter tumpang tindih.
+   - Tombol aksesibel: `aria-pressed`, pembungkus `aria-label`.
+2. `Dashboard.tsx` memanggil komponen ini dan tidak lagi menyimpan daftar filter sendiri.
+3. CSS: blok `.bd-*` di app/globals.css memakai token `--tone-*`, jadi mode gelap cukup mengganti token.
+4. Cek: pilih tiap filter, daftar ikut berubah; angka sama seperti sebelumnya.
+5. Selesai.
 
 ## Fase 3 — Pecah Dashboard
 
