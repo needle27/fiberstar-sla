@@ -45,11 +45,25 @@ body {
   font-size: 15px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: contain;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px 110px; }
+
+/* pull to refresh */
+.ptr {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  overflow: hidden; font-size: 12px; font-weight: 600; color: var(--muted);
+  transition: height .08s linear;
+}
+.ptr-ico {
+  display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--surface-2); color: var(--muted);
+  font-size: 13px; line-height: 1; transition: transform .16s ease, color .16s ease;
+}
+.ptr-ico.ready { color: var(--brand); transform: rotate(180deg); }
 
 /* top bar (green header, tetap di atas saat scroll) */
 .bar {
