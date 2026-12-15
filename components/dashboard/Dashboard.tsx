@@ -9,11 +9,9 @@ import { UsersModal } from "@/components/dashboard/modals/UsersModal";
 import { ConfirmSignOutModal, MoreModal } from "@/components/dashboard/modals/SettingsModal";
 import { currentAlertLevel, notifyBrowser, playAlertTone } from "@/components/dashboard/alerts";
 import type { AlertLevel } from "@/components/dashboard/alerts";
-import {
-  ALERT_KEY, THEME_KEY, VIEW_KEY, readIncidentCache, readQueue, readTeamCache,
-  hasStorageUser, setStorageUserId, writeIncidentCache, writeQueue, writeTeamCache,
-} from "@/components/dashboard/storage";
+import { ALERT_KEY, THEME_KEY, VIEW_KEY, writeIncidentCache, writeTeamCache } from "@/components/dashboard/storage";
 import type { ThemeMode, ViewMode } from "@/components/dashboard/types";
+import { useDashboardSync } from "@/components/dashboard/useDashboardSync";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Area, Filter, Incident, KpiPeriod, Role, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
@@ -32,7 +30,6 @@ import {
   kpiAll,
   kpiByTeam,
   mergeIngest,
-  normalizeIncident,
   visible,
 } from "@/lib/sla";
 import type { TeamKpi } from "@/lib/sla";
@@ -67,8 +64,6 @@ async function copyText(str: string): Promise<boolean> {
 
 export default function Dashboard() {
   const router = useRouter();
-  const [items, setItems] = useState<Incident[]>([]);
-  const [teams, setTeams] = useState<Team[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState("");
   const [me, setMe] = useState<SessionUser | null>(null);
@@ -88,27 +83,18 @@ export default function Dashboard() {
     return v === "light" || v === "dark" ? v : "system";
   });
   const [alertsOn, setAlertsOn] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [syncing, setSyncing] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
-  const [online, setOnline] = useState(true);
-  const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [holdTarget, setHoldTarget] = useState<Incident | null>(null);
   const [editTarget, setEditTarget] = useState<Incident | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
 
-  const inflight = useRef(0);
-  const flushing = useRef(false);
-  const pulling = useRef(false);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const pullPx = useRef(0);
   const [pullHeight, setPullHeight] = useState(0);
-  const itemsRef = useRef<Incident[]>([]);
-  itemsRef.current = items;
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const alertedRef = useRef<Map<string, Set<AlertLevel>>>(new Map());
   const baselineSeeded = useRef(false);
@@ -126,160 +112,50 @@ export default function Dashboard() {
   const canTeam = role ? canManageTeams(role) : false;
   const canUsers = role ? canManageUsers(role) : false;
 
-  const enqueue = useCallback((method: "POST" | "DELETE", body: unknown) => {
-    const q = readQueue();
-    q.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, method, body, ts: Date.now() });
-    writeQueue(q);
-    setPendingCount(q.length);
-  }, []);
+  const adoptTeams = useCallback((list: Incident[], current: Team[]) => {
+    const merged = teamsFromTickets(list, current);
+    if (merged.length === current.length) return merged;
+    const added = merged.slice(current.length);
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: added }),
+    })
+      .then(async (response) => {
+        if (response.status === 401) return unauth();
+        if (!response.ok) throw new Error("Gagal menyimpan tim");
+      })
+      .catch(() => {
+        // Pull berikutnya akan mencoba kembali.
+      });
+    return merged;
+  }, [unauth]);
 
-  const pull = useCallback(async () => {
-    if (!hasStorageUser()) return;
-    if (inflight.current > 0 || flushing.current || pulling.current) return;
-    if (readQueue().length > 0) return; // Jangan timpa perubahan lokal yang belum tersinkron.
-    pulling.current = true;
-    try {
-      const r = await fetch("/api/incidents", { cache: "no-store" });
-      if (r.status === 401) return unauth();
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error);
-      if (inflight.current === 0 && readQueue().length === 0) {
-        const raw = Array.isArray(j.incidents) ? (j.incidents as Incident[]) : [];
-        const list = raw.map(normalizeIncident);
-        const teamList = (Array.isArray(j.teams) ? (j.teams as Team[]) : []).map(normalizeTeam);
-        itemsRef.current = list;
-        setItems(list);
-        const mergedTeams = adoptTicketTeams(list, teamList);
-        setTeams(mergedTeams);
-        writeTeamCache(mergedTeams);
-        writeIncidentCache(list);
-      }
-      setOnline(true);
-    } catch (e) {
-      setOnline(false);
-      // Tampilkan error hanya saat belum ada data sama sekali, bukan tiap 15 detik saat offline.
-      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Gagal memuat data", true);
-    } finally {
-      pulling.current = false;
-      setLoaded(true);
-    }
-  }, [say, unauth]);
-
-  const flushQueue = useCallback(async (quiet = false) => {
-    if (flushing.current) return;
-    if (!readQueue().length) {
-      setPendingCount(0);
-      return;
-    }
-    flushing.current = true;
-    setSyncing(true);
-    let sent = 0;
-    let dropped = 0;
-    try {
-      // Baca antrean ulang tiap putaran: perubahan yang masuk saat sync berjalan tidak boleh hilang.
-      for (let guard = 0; guard < 200; guard++) {
-        const op = readQueue()[0];
-        if (!op) break;
-        const r = await fetch("/api/incidents", {
-          method: op.method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(op.body),
-        });
-        if (r.status === 401) {
-          unauth();
-          return;
-        }
-        // 4xx (selain 401/429) berarti server menolak permanen: buang agar antrean tidak macet selamanya.
-        const permanent = r.status >= 400 && r.status < 500 && r.status !== 429;
-        if (!r.ok && !permanent) throw new Error("Sync gagal");
-        const rest = readQueue().filter((x) => x.id !== op.id);
-        writeQueue(rest);
-        setPendingCount(rest.length);
-        if (permanent) dropped++;
-        else sent++;
-      }
-      setOnline(true);
-      if (!quiet && (sent > 0 || dropped > 0)) {
-        const parts: string[] = [];
-        if (sent > 0) parts.push(`${sent} offline change(s) synced`);
-        if (dropped > 0) parts.push(`${dropped} change(s) rejected by server and discarded`);
-        say(`${parts.join(", ")}.`, dropped > 0);
-      }
-    } catch {
-      setOnline(false);
-    } finally {
-      flushing.current = false;
-      setSyncing(false);
-      if (readQueue().length === 0) pull();
-    }
-  }, [pull, say, unauth]);
+  const {
+    items, setItems, teams, setTeams, itemsRef, online, loaded,
+    pendingCount, syncing, pull, flushQueue, call,
+  } = useDashboardSync({
+    userId: me?.id ?? null,
+    say,
+    unauth,
+    adoptTeams,
+  });
 
   useEffect(() => {
-    // Muat preferensi UI & cache lokal di HP/browser
     try {
-      const v = localStorage.getItem(VIEW_KEY);
-      if (v === "compact" || v === "card") setViewMode(v);
+      const view = localStorage.getItem(VIEW_KEY);
+      if (view === "compact" || view === "card") setViewMode(view);
       if (localStorage.getItem(ALERT_KEY) === "1") setAlertsOn(true);
     } catch {
-      // abaikan
+      // Preferensi lokal tidak wajib untuk menjalankan dashboard.
     }
 
-    const cached = readIncidentCache();
-    if (cached && cached.length) {
-      itemsRef.current = cached;
-      setItems(cached);
-      setLoaded(true);
-    }
-    const cachedTeams = readTeamCache();
-    const mergedTeams = adoptTicketTeams(cached ?? [], cachedTeams ?? []);
-    setTeams(mergedTeams);
-    writeTeamCache(mergedTeams);
-    const q = readQueue();
-    setPendingCount(q.length);
-    if (q.length) flushQueue(true);
-    else pull();
-
-    // Registrasi PWA service worker
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    const onInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as InstallPromptEvent);
+    const onInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
     };
-    const onOnline = () => {
-      setOnline(true);
-      if (readQueue().length > 0) flushQueue();
-      else pull();
-    };
-    const onOffline = () => setOnline(false);
-    const onVis = () => {
-      if (document.visibilityState === "visible") {
-        if (readQueue().length > 0) flushQueue(true);
-        else pull();
-      }
-    };
-
     window.addEventListener("beforeinstallprompt", onInstallPrompt);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    document.addEventListener("visibilitychange", onVis);
-
-    const t = setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      if (readQueue().length > 0) flushQueue(true);
-      else pull();
-    }, 15000);
-
-    return () => {
-      clearInterval(t);
-      window.removeEventListener("beforeinstallprompt", onInstallPrompt);
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => window.removeEventListener("beforeinstallprompt", onInstallPrompt);
   }, []);
 
   useEffect(() => {
@@ -304,38 +180,23 @@ export default function Dashboard() {
   useEffect(() => {
     void (async () => {
       try {
-        const r = await fetch("/api/me", { cache: "no-store" });
-        if (r.status === 401) return unauth();
-        const j = await r.json();
-        if (r.ok && j.user) {
-          const user = j.user as SessionUser;
-          setStorageUserId(user.id);
-          setMe(user);
-          const ar = await fetch("/api/areas", { cache: "no-store" });
-          const aj = await ar.json().catch(() => ({}));
-          const available = Array.isArray(aj.areas) ? aj.areas as Area[] : [];
-          setAreas(available);
-          setSelectedAreaId(user.areaIds?.[0] || available[0]?.id || "");
-          const cached = readIncidentCache();
-          if (cached?.length) {
-            itemsRef.current = cached;
-            setItems(cached);
-            setLoaded(true);
-          }
-          const cachedTeams = readTeamCache();
-          const mergedTeams = adoptTicketTeams(cached ?? [], cachedTeams ?? []);
-          setTeams(mergedTeams);
-          writeTeamCache(mergedTeams);
-          const queued = readQueue();
-          setPendingCount(queued.length);
-          if (queued.length) void flushQueue(true);
-          else void pull();
-        }
+        const response = await fetch("/api/me", { cache: "no-store" });
+        if (response.status === 401) return unauth();
+        const payload = await response.json();
+        if (!response.ok || !payload.user) return;
+
+        const user = payload.user as SessionUser;
+        setMe(user);
+        const areaResponse = await fetch("/api/areas", { cache: "no-store" });
+        const areaPayload = await areaResponse.json().catch(() => ({}));
+        const availableAreas = Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [];
+        setAreas(availableAreas);
+        setSelectedAreaId(user.areaIds?.[0] || availableAreas[0]?.id || "");
       } catch {
-        // abaikan; dashboard tetap bisa coba load data
+        // Sesi/data area akan dicoba ulang pada pemuatan berikutnya.
       }
     })();
-  }, [adoptTicketTeams, flushQueue, pull, unauth]);
+  }, [unauth]);
 
   useEffect(() => {
     if (!canUsers) return;
@@ -440,49 +301,6 @@ export default function Dashboard() {
     if (res.outcome === "accepted") setInstallPrompt(null);
   }
 
-  async function call(method: "POST" | "DELETE", body: unknown) {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setOnline(false);
-      enqueue(method, body);
-      say("Offline — perubahan disimpan di perangkat ini dan disinkronkan saat online.");
-      return;
-    }
-    inflight.current++;
-    try {
-      const r = await fetch("/api/incidents", {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (r.status === 401) return unauth();
-      if (r.status >= 400 && r.status < 500 && r.status !== 429) {
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        setOnline(true);
-        say(j.error ?? "Perubahan ditolak oleh server.", true);
-        return;
-      }
-      if (!r.ok) {
-        const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(j.error ?? "Gagal menyimpan perubahan");
-      }
-      // Ada perangkat lain yang menyimpan versi lebih baru: ambil data server, jangan timpa.
-      const j = (await r.json().catch(() => ({}))) as { conflicts?: Incident[] };
-      if (method === "POST" && j.conflicts?.length) {
-        setOnline(true);
-        void pull();
-        say(`${j.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
-        return;
-      }
-      setOnline(true);
-    } catch {
-      setOnline(false);
-      enqueue(method, body);
-      say("Koneksi terputus — perubahan masuk antrean dan disinkronkan saat online.");
-    } finally {
-      inflight.current--;
-    }
-  }
-
   // Tarik ke bawah untuk menyegarkan data (HP).
   useEffect(() => {
     let startY: number | null = null;
@@ -511,7 +329,7 @@ export default function Dashboard() {
       reset();
       if (px < PULL_TRIGGER) return;
       say("Memperbarui data…");
-      if (readQueue().length > 0) flushQueue();
+      if (pendingCount > 0) void flushQueue();
       else void pull();
     };
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -524,7 +342,7 @@ export default function Dashboard() {
       window.removeEventListener("touchend", onEnd);
       window.removeEventListener("touchcancel", reset);
     };
-  }, [flushQueue, pull, say]);
+  }, [flushQueue, pendingCount, pull, say]);
 
   function ingest(raw: string): boolean {
     const ts = Date.now();
@@ -707,26 +525,6 @@ export default function Dashboard() {
   async function logout() {
     await fetch("/api/login", { method: "DELETE" });
     router.replace("/login");
-  }
-
-  /** Semua tim yang dipakai tiket ikut jadi daftar tim, lalu disimpan sekali ke server. */
-  function adoptTicketTeams(list: Incident[], current: Team[]): Team[] {
-    const merged = teamsFromTickets(list, current);
-    if (merged.length === current.length) return merged;
-    const added = merged.slice(current.length);
-    void fetch("/api/teams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teams: added }),
-    })
-      .then(async (r) => {
-        if (r.status === 401) return unauth();
-        if (!r.ok) throw new Error("Gagal menyimpan tim");
-      })
-      .catch(() => {
-        // Diamkan: pull berikutnya akan mencoba lagi.
-      });
-    return merged;
   }
 
   function saveTeam(next: Team, msg: string) {

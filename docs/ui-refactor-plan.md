@@ -1,6 +1,6 @@
 # Plan perbaikan UI — FiberStar SLA
 
-Status: fase 0, 1, 2 selesai; fase 3 sedang berjalan; fase 4 filter selesai; fase 5, 6, 7 berikutnya.
+Status: fase 0–3 selesai; fase 4–7 berikutnya.
 
 ## Prinsip yang dipakai
 
@@ -46,7 +46,7 @@ Tujuan: tampilan filter tidak lagi di dalam Dashboard.
 4. Cek: pilih tiap filter, daftar ikut berubah; angka sama seperti sebelumnya.
 5. Selesai.
 
-## Fase 3 — Pecah Dashboard (berjalan)
+## Fase 3 — Pecah Dashboard (selesai)
 
 Tujuan: pecah dashboard besar menjadi modul fitur yang mudah dirawat.
 
@@ -54,9 +54,9 @@ Tujuan: pecah dashboard besar menjadi modul fitur yang mudah dirawat.
 2. Ringkasan KPI dan peringkat tim dipindah ke `components/dashboard/KpiPanels.tsx`.
 3. Modal tiket, tim, user, dan pengaturan dipisah ke `components/dashboard/modals/`.
 4. Countdown, cache browser, dan alert dipisah ke modul dashboard masing-masing.
-5. Container dipindah ke `components/dashboard/Dashboard.tsx` dan turun dari sekitar 2.400 menjadi sekitar 1.150 baris.
-6. Sisa pekerjaan: ekstrak sinkronisasi ke hook khusus setelah ada tes antrean offline.
-7. Risiko sedang: perpindahan tanpa perubahan aturan; validasi dengan typecheck dan build.
+5. Container dipindah ke `components/dashboard/Dashboard.tsx` dan turun dari sekitar 2.400 menjadi sekitar 950 baris.
+6. Sinkronisasi dan antrean offline dipisahkan ke `components/dashboard/useDashboardSync.ts`.
+7. Typecheck, pemeriksaan identifier tak terpakai, dan build lulus.
 
 ## Fase 4 — Token warna dan mode gelap
 

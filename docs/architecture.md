@@ -24,6 +24,7 @@ components/
     alerts.ts          # suara/notifikasi pengingat SLA
     storage.ts         # cache browser dan antrean offline per user
     useLiveNow.ts      # ticker countdown bersama untuk kartu tiket
+    useDashboardSync.ts # pull, retry queue, status online, dan cache per user
     modals/            # form tiket, tim, user, dan pengaturan
 lib/
   parser.ts            # parsing pesan tiket
@@ -43,7 +44,8 @@ lib/
 3. API route memeriksa sesi terbaru, permission, dan cakupan area sebelum memanggil `lib/store.ts`.
 4. `lib/sla.ts` menjadi sumber aturan perhitungan SLA/KPI; komponen hanya menampilkan hasilnya.
 5. Cache dan antrean offline disimpan per user agar akun berbeda pada perangkat yang sama tidak berbagi antrean.
+6. `useDashboardSync` mengatur satu siklus tarik/sinkronisasi dan menghindari penulisan ke state dari komponen presentasi.
 
 ## Batas Refactor Berikutnya
 
-Dashboard sudah dipisah menjadi komponen tiket, KPI, modal, penyimpanan browser, dan alert. `Dashboard.tsx` masih mengorkestrasi sinkronisasi serta aksi utama; pemindahan itu perlu dilakukan bertahap ke hook `useDashboardSync` dengan pengujian perilaku antrean offline sebelum file container dipecah lebih lanjut.
+Dashboard sudah dipisah menjadi komponen tiket, KPI, modal, penyimpanan browser, alert, dan hook sinkronisasi. `Dashboard.tsx` sekarang fokus pada state layar dan aksi bisnis; aturan SLA tetap berada di `lib/sla.ts`.
