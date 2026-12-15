@@ -20,3 +20,7 @@ Tombol **Teams** di dashboard menyimpan daftar tim lapangan di Redis key `fibers
 ## Deploy ke Vercel
 
 Import repo di Vercel, hubungkan Upstash Redis (otomatis mengisi `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`), lalu tambahkan `APP_PASSWORD` dan `SESSION_SECRET`. Framework terdeteksi otomatis (Next.js).
+
+## Rencana perbaikan UI
+
+Rencana perbaikan tampilan (filter, komponen, token warna, pemeriksaan kelas) ada di [docs/ui-refactor-plan.md](docs/ui-refactor-plan.md). Dokumen ini internal, tidak muncul di aplikasi.

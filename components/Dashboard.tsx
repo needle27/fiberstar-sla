@@ -993,7 +993,7 @@ export default function Dashboard() {
               <span className="bd-top">
                 <span className="bd-dot" />
                 <span className="bd-label">{f.label}</span>
-                <span className={`bd-count ${f.alert && count > 0 ? "alert" : ""}`}>{count}</span>
+                <span className={`bd-count ${f.alert && count > 0 ? "bd-alert" : ""}`}>{count}</span>
               </span>
               <span className="bd-bar"><i style={{ width: `${share}%` }} /></span>
             </button>
@@ -1921,7 +1921,7 @@ function ConfirmSignOutModal({
 }) {
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="alert" onClick={(e) => e.stopPropagation()}>
+      <div className="alert-sheet" onClick={(e) => e.stopPropagation()}>
         <h3>Sign out?</h3>
         <p>
           You will need the password to open the dashboard again. Offline changes still on this
