@@ -955,7 +955,7 @@ export default function Dashboard() {
           )}
           {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.area ? ` · ${me.area}` : ""}</span>}
           {canTeam && <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>}
-          {canUsers && <button className="btn sm teams-btn" onClick={() => setUsersOpen(true)}>Users</button>}
+          {canUsers && <button className="btn sm users-btn" onClick={() => setUsersOpen(true)}>Users</button>}
           <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Settings</button>
           {pendingCount > 0 ? (
             <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
