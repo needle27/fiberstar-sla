@@ -279,7 +279,9 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
   let updated = 0;
   for (const p of parsed) {
     const key = p.ticket.trim().toUpperCase();
-    const idx = key && key !== "-" ? list.findIndex((e) => e.ticket.trim().toUpperCase() === key) : -1;
+    const idx = key && key !== "-"
+      ? list.findIndex((e) => e.ticket.trim().toUpperCase() === key && e.areaId === p.areaId)
+      : -1;
     if (idx >= 0) {
       const e = { ...list[idx] };
       e.kind = p.kind;
@@ -668,7 +670,10 @@ export function incidentsToCsv(list: Incident[], now: number): string {
     "Port/PON",
     "Impact (users)",
     "PIC",
+    "Area",
     "Team",
+    "Input by",
+    "Last updated by",
     "Open (WIB)",
     "Closed (WIB)",
     "SLA (hours)",
@@ -703,7 +708,10 @@ export function incidentsToCsv(list: Incident[], now: number): string {
       i.portPon,
       i.impact,
       i.pic,
+      i.areaId?.toUpperCase() ?? "",
       i.tim,
+      i.createdByName ?? "",
+      i.updatedByName ?? "",
       fmtWIBFull(i.openedAt),
       i.resolvedAt ? fmtWIBFull(i.resolvedAt) : "",
       i.slaHours,

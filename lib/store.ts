@@ -4,15 +4,17 @@ import { getRedis, hasRedis } from "./redis";
 import { normalizeIncident } from "./sla";
 import { normalizeTeam } from "./teams";
 import { hashPassword, normalizeUser, sanitizeUsername } from "./users";
-import type { Incident, Team, User } from "./types";
+import type { Area, Incident, IncidentActivity, SessionUser, Team, User } from "./types";
 
 // Jika Upstash Redis belum dikonfigurasi (dev lokal), pakai file .data/*.json.
 const INC_KEY = "fiberstar:incidents";
 const TEAM_KEY = "fiberstar:teams";
 const USER_KEY = "fiberstar:users";
+const AREA_KEY = "fiberstar:areas";
 const incFile = path.join(process.cwd(), ".data", "incidents.json");
 const teamFile = path.join(process.cwd(), ".data", "teams.json");
 const userFile = path.join(process.cwd(), ".data", "users.json");
+const areaFile = path.join(process.cwd(), ".data", "areas.json");
 
 async function readFile<T>(file: string): Promise<T[]> {
   try {
@@ -60,13 +62,64 @@ export async function listIncidents(): Promise<Incident[]> {
     .map(stripRaw);
 }
 
-export async function upsertIncidents(items: Incident[]): Promise<{ conflicts: Incident[] }> {
+function auditedIncident(item: Incident, previous: Incident | null, actor?: SessionUser): Incident {
+  if (!actor) return item;
+  const at = Date.now();
+  const changed = previous
+    ? (Object.keys(item) as Array<keyof Incident>).filter((key) =>
+        !["activity", "createdById", "createdByName", "updatedById", "updatedByName", "version", "updatedAt"].includes(key) &&
+        JSON.stringify(item[key]) !== JSON.stringify(previous[key]))
+    : [];
+  const action = !previous
+    ? "created"
+    : item.isPaused !== previous.isPaused
+      ? item.isPaused ? "held" : "resumed"
+      : item.isResolved !== previous.isResolved
+        ? item.isResolved ? "resolved" : "reopened"
+        : item.isArchived !== previous.isArchived
+          ? item.isArchived ? "archived" : "restored"
+          : "updated";
+  const labels: Partial<Record<keyof Incident, string>> = {
+    title: "judul", ticket: "nomor tiket", tim: "tim", areaId: "area", location: "lokasi",
+    address: "alamat", device: "perangkat", impact: "dampak", status: "status",
+    slaHours: "target SLA", notes: "catatan", holdReason: "alasan hold",
+  };
+  const summary = !previous
+    ? "TT/INC diinput"
+    : action === "held" ? `Hold: ${item.holdReason || "tanpa alasan"}`
+      : action === "resumed" ? "Hold dilanjutkan"
+        : action === "resolved" ? "TT/INC diselesaikan"
+          : action === "reopened" ? "TT/INC dibuka kembali"
+            : action === "archived" ? "TT/INC diarsipkan"
+              : action === "restored" ? "TT/INC dipulihkan dari arsip"
+                : changed.length ? `Perubahan: ${changed.map((key) => labels[key] ?? String(key)).join(", ")}`
+                  : "TT/INC diperbarui";
+  const entry: IncidentActivity = {
+    id: `${at}_${actor.id}`,
+    actorId: actor.id,
+    actorName: actor.name,
+    action,
+    summary,
+    at,
+  };
+  return {
+    ...item,
+    createdById: previous ? previous.createdById || "legacy" : actor.id,
+    createdByName: previous ? previous.createdByName || "Belum tercatat (data lama)" : actor.name,
+    updatedById: actor.id,
+    updatedByName: actor.name,
+    activity: [...(previous?.activity ?? []), entry],
+  };
+}
+
+export async function upsertIncidents(items: Incident[], actor?: SessionUser): Promise<{ conflicts: Incident[] }> {
   if (!items.length) return { conflicts: [] };
   const conflicts: Incident[] = [];
   if (!hasRedis()) {
     const map = new Map((await readFile<Incident>(incFile)).map((i) => [i.id, i]));
-    items.forEach((i) => {
-      const prev = map.get(i.id);
+    items.forEach((incoming) => {
+      const prev = map.get(incoming.id);
+      const i = auditedIncident(incoming, prev ?? null, actor);
       // Tulis hanya jika versi kiriman lebih tinggi: mencegah dua perangkat saling menimpa.
       if (prev && typeof prev.version === "number" && prev.version > (i.version ?? 0)) {
         conflicts.push(prev);
@@ -88,8 +141,9 @@ export async function upsertIncidents(items: Incident[]): Promise<{ conflicts: I
   );
 
   const pending: Incident[] = [];
-  items.forEach((i, k) => {
+  items.forEach((incoming, k) => {
     const prev = stored[k];
+    const i = auditedIncident(incoming, prev ?? null, actor);
     if (prev && typeof prev.version === "number" && prev.version > (i.version ?? 0)) {
       conflicts.push(prev);
       return;
@@ -191,48 +245,81 @@ export async function deleteUsers(ids: string[]) {
   await getRedis().hdel(USER_KEY, ...ids);
 }
 
+export async function listAreas(): Promise<Area[]> {
+  if (!hasRedis()) return readFile<Area>(areaFile);
+  const map = await getRedis().hgetall<Record<string, unknown>>(AREA_KEY);
+  if (!map) return [];
+  return Object.values(map).map(parseItem<Area>).filter((a): a is Area => a !== null);
+}
+
+export async function upsertAreas(items: Area[]) {
+  if (!items.length) return;
+  if (!hasRedis()) {
+    const map = new Map((await readFile<Area>(areaFile)).map((a) => [a.id, a]));
+    items.forEach((a) => map.set(a.id, a));
+    return writeFile(areaFile, [...map.values()]);
+  }
+  const record: Record<string, Area> = {};
+  items.forEach((a) => { record[a.id] = a; });
+  await getRedis().hset(AREA_KEY, record);
+}
+
 export async function ensureBootstrapUsers() {
-  const existing = await listUsers();
-  if (existing.length) return existing;
   const now = Date.now();
-  const adminPass = process.env.APP_PASSWORD || "admin123";
-  const picPass = process.env.PIC_PASSWORD || adminPass;
-  const leaderPass = process.env.LEADER_PASSWORD || adminPass;
-  const seeded: User[] = [
-    normalizeUser({
+  const areas: Area[] = [
+    { id: "jak1", code: "JAK1", name: "JAK1", active: true, createdAt: now, updatedAt: now },
+    { id: "jak2", code: "JAK2", name: "JAK2", active: true, createdAt: now, updatedAt: now },
+  ];
+  const currentAreas = await listAreas();
+  const knownAreaIds = new Set(currentAreas.map((a) => a.id));
+  await upsertAreas(areas.filter((a) => !knownAreaIds.has(a.id)));
+
+  const existing = await listUsers();
+  const adminPassword = process.env.APP_PASSWORD;
+  if (!existing.some((u) => u.username === "superadmin")) {
+    if (!adminPassword) throw new Error("APP_PASSWORD is required to bootstrap the superuser account");
+    await upsertUsers([normalizeUser({
       id: "usr_superadmin",
       username: "superadmin",
-      name: "Super Admin",
+      name: "Superuser",
       role: "SUPER_ADMIN",
-      area: "",
+      areaIds: [],
       active: true,
-      passwordHash: hashPassword(adminPass),
+      passwordHash: hashPassword(adminPassword),
       createdAt: now,
       updatedAt: now,
-    }),
-    normalizeUser({
-      id: "usr_pic",
-      username: "pic",
-      name: "PIC Area",
-      role: "PIC_AREA",
-      area: "Area",
-      active: true,
-      passwordHash: hashPassword(picPass),
-      createdAt: now,
-      updatedAt: now,
-    }),
-    normalizeUser({
-      id: "usr_leader",
-      username: "leader",
-      name: "Leader Area",
-      role: "LEADER_AREA",
-      area: "Area",
-      active: true,
-      passwordHash: hashPassword(leaderPass),
-      createdAt: now,
-      updatedAt: now,
-    }),
+    })]);
+  }
+
+  // Retire the earlier generic demo accounts; named operational accounts below replace them.
+  const oldDemoUsers = existing.filter((u) => ["pic", "leader"].includes(u.username) && u.active);
+  if (oldDemoUsers.length) {
+    await upsertUsers(oldDemoUsers.map((u) => ({ ...u, active: false, updatedAt: now })));
+  }
+
+  // Create requested named accounts in pending state. Superuser sets an individual password
+  // and activates each account from User Management; no shared/default password is assigned.
+  const roster: Array<{ name: string; username: string; role: User["role"]; areaIds: string[] }> = [
+    ...["Randi", "Sam", "Eway", "Syarifuddin", "Eri", "Agiel"].map((name) => ({
+      name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak1"],
+    })),
+    ...["Wahidin", "Deri", "Ilham"].map((name) => ({
+      name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak2"],
+    })),
+    { name: "Zaenal Arifin", username: "zaenal.arifin", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
+    { name: "Aby Munir", username: "aby.munir", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
   ];
-  await upsertUsers(seeded);
-  return seeded;
+  const currentUsers = await listUsers();
+  const existingNames = new Set(currentUsers.map((u) => u.username));
+  const pending = roster.filter((u) => !existingNames.has(u.username)).map((u) => normalizeUser({
+    id: `usr_${u.username.replace(/[^a-z0-9]+/g, "_")}`,
+    ...u,
+    active: false,
+    mustSetPassword: true,
+    passwordHash: "",
+    createdAt: now,
+    updatedAt: now,
+  }));
+  if (pending.length) await upsertUsers(pending);
+  return listUsers();
 }

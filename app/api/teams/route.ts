@@ -1,61 +1,80 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { deleteTeams, listTeams, upsertTeams } from "@/lib/store";
-import { canManageTeams } from "@/lib/users";
+import { deleteTeams, listAreas, listTeams, upsertTeams } from "@/lib/store";
 import type { Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const fail = (e: unknown) =>
-  NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
+const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
+const canAccess = (role: string, areaId: string | undefined, areaIds: string[]) => role === "SUPER_ADMIN" || (!!areaId && areaIds.includes(areaId));
 
 export async function GET() {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
-    return NextResponse.json({ teams: await listTeams() });
-  } catch (e) {
-    return fail(e);
-  }
+    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const mapped = teams.map((t) => ({
+      ...t,
+      areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
+    }));
+    return NextResponse.json({ teams: mapped.filter((t) => canAccess(session.role, t.areaId, session.areaIds)) });
+  } catch (e) { return fail(e); }
 }
 
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return unauthorized();
-  if (!canManageTeams(session.role)) return forbidden();
   try {
-    const { teams } = (await req.json()) as { teams: Team[] };
-    if (!Array.isArray(teams) || teams.length > 200)
-      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    // Tim tanpa id atau kode tidak disimpan; nama boleh kosong (kode dipakai sebagai tampilan).
-    const valid = teams.filter(
-      (t): t is Team =>
-        !!t &&
-        typeof t === "object" &&
-        typeof t.id === "string" &&
-        t.id !== "" &&
-        typeof t.code === "string" &&
-        t.code.trim() !== "",
-    );
-    if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    await upsertTeams(valid.map((t) => ({ ...t, code: t.code.trim(), name: (t.name ?? "").trim() })));
+    const { teams: input } = (await req.json()) as { teams?: unknown };
+    if (!Array.isArray(input) || input.length > 200) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    const [existing, areas] = await Promise.all([listTeams(), listAreas()]);
+    const existingById = new Map(existing.map((t) => [t.id, t]));
+    const areaIds = new Set(areas.map((a) => a.id));
+    const valid: Team[] = [];
+    for (const raw of input) {
+      if (!raw || typeof raw !== "object") continue;
+      const t = raw as Team;
+      if (typeof t.id !== "string" || !t.id || typeof t.code !== "string" || !t.code.trim()) continue;
+      const previous = existingById.get(t.id);
+      let areaId = previous?.areaId;
+      if (!previous) areaId = session.role === "PIC_AREA" ? session.areaIds[0] : t.areaId;
+      if (!areaId) areaId = areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id;
+      if (!areaId || !areaIds.has(areaId) || !canAccess(session.role, areaId, session.areaIds)) return forbidden();
+      if (previous && previous.areaId && previous.areaId !== areaId) return forbidden();
+      valid.push({ ...t, areaId, area: areas.find((a) => a.id === areaId)?.code ?? "", code: t.code.trim(), name: (t.name ?? "").trim() });
+    }
+    if (!valid.length) return NextResponse.json({ error: "Tidak ada data tim valid atau area belum ditentukan." }, { status: 400 });
+    const replacing = new Set(valid.map((team) => team.id));
+    const codeAreas = new Map<string, string>();
+    for (const team of [...existing.filter((team) => !replacing.has(team.id)), ...valid]) {
+      const code = team.code.trim().toLowerCase();
+      const areaId = team.areaId || areas.find((area) => area.code.toLowerCase() === (team.area || "").trim().toLowerCase())?.id;
+      const priorAreaId = codeAreas.get(code);
+      if (priorAreaId && areaId && priorAreaId !== areaId) {
+        return NextResponse.json({ error: `Kode tim ${team.code} sudah dipakai di area lain.` }, { status: 409 });
+      }
+      if (areaId) codeAreas.set(code, areaId);
+    }
+    await upsertTeams(valid);
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return fail(e);
-  }
+  } catch (e) { return fail(e); }
 }
 
 export async function DELETE(req: Request) {
   const session = await getSession();
   if (!session) return unauthorized();
-  if (!canManageTeams(session.role)) return forbidden();
   try {
-    const { ids } = (await req.json()) as { ids: string[] };
-    if (Array.isArray(ids) && ids.length) await deleteTeams(ids.map(String));
+    const body = (await req.json()) as { ids?: unknown };
+    if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const ids = body.ids.map(String);
+    const selected = teams.filter((t) => ids.includes(t.id));
+    for (const t of selected) {
+      const areaId = t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id;
+      if (!canAccess(session.role, areaId, session.areaIds)) return forbidden();
+    }
+    await deleteTeams(selected.map((t) => t.id));
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return fail(e);
-  }
+  } catch (e) { return fail(e); }
 }
