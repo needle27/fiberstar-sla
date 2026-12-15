@@ -23,7 +23,7 @@ export const viewport: Viewport = { themeColor: "#12603b", viewportFit: "cover" 
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+      <html lang="id" suppressHydrationWarning>
       <body>
         <script
           // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap.
