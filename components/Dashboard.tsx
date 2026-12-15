@@ -62,11 +62,11 @@ type QueuedOp = { id: string; method: "POST" | "DELETE"; body: unknown; ts: numb
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 const HOLD_PRESETS = [
-  "Waiting for building access",
-  "Waiting for customer",
-  "PLN issue / weather",
-  "Site permit / security",
-  "Waiting for material / backup team",
+  "Menunggu akses gedung",
+  "Menunggu pelanggan",
+  "Gangguan PLN / cuaca",
+  "Izin lokasi / keamanan",
+  "Menunggu material / tim bantuan",
 ];
 
 // Jam countdown bersama: hanya kartu yang menampilkan countdown yang render ulang tiap detik.
@@ -348,7 +348,7 @@ export default function Dashboard() {
     } catch (e) {
       setOnline(false);
       // Tampilkan error hanya saat belum ada data sama sekali, bukan tiap 15 detik saat offline.
-      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Failed to load data", true);
+      if (itemsRef.current.length === 0) say(e instanceof Error ? e.message : "Gagal memuat data", true);
     } finally {
       pulling.current = false;
       setLoaded(true);
@@ -617,9 +617,9 @@ export default function Dashboard() {
       if (typeof Notification !== "undefined" && Notification.permission === "default") {
         await Notification.requestPermission().catch(() => {});
       }
-      say("SLA alerts on (sound & notification at ≤1 hour, ≤30 min, or Over SLA).");
+      say("Pengingat SLA aktif (bunyi/notifikasi saat ≤1 jam, ≤30 menit, atau SLA terlewat).");
     } else {
-      say("SLA alerts off.");
+      say("Pengingat SLA nonaktif.");
     }
   }
 
@@ -634,7 +634,7 @@ export default function Dashboard() {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setOnline(false);
       enqueue(method, body);
-      say("Offline — changes are saved on this device and sync automatically when back online.");
+      say("Offline — perubahan disimpan di perangkat ini dan disinkronkan saat online.");
       return;
     }
     inflight.current++;
@@ -648,26 +648,26 @@ export default function Dashboard() {
       if (r.status >= 400 && r.status < 500 && r.status !== 429) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         setOnline(true);
-        say(j.error ?? "Change rejected by server.", true);
+        say(j.error ?? "Perubahan ditolak oleh server.", true);
         return;
       }
       if (!r.ok) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
-        throw new Error(j.error ?? "Failed to save");
+        throw new Error(j.error ?? "Gagal menyimpan perubahan");
       }
       // Ada perangkat lain yang menyimpan versi lebih baru: ambil data server, jangan timpa.
       const j = (await r.json().catch(() => ({}))) as { conflicts?: Incident[] };
       if (method === "POST" && j.conflicts?.length) {
         setOnline(true);
         void pull();
-        say(`${j.conflicts.length} ticket(s) changed on another device. Showing the latest data.`, true);
+        say(`${j.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
         return;
       }
       setOnline(true);
     } catch {
       setOnline(false);
       enqueue(method, body);
-      say("Connection lost — changes are queued on this device and will sync when online.");
+      say("Koneksi terputus — perubahan masuk antrean dan disinkronkan saat online.");
     } finally {
       inflight.current--;
     }
@@ -700,7 +700,7 @@ export default function Dashboard() {
       const px = pullPx.current;
       reset();
       if (px < PULL_TRIGGER) return;
-      say("Refreshing…");
+      say("Memperbarui data…");
       if (readQueue().length > 0) flushQueue();
       else void pull();
     };
@@ -724,7 +724,7 @@ export default function Dashboard() {
     }
     const parsed = parseAll(raw, ts).map((item) => ({ ...item, areaId: selectedAreaId }));
     if (!parsed.length) {
-      say("Could not read the text. Make sure it contains valid ticket text.", true);
+      say("Teks tiket tidak terbaca. Pastikan format tiketnya benar.", true);
       return false;
     }
     const { list, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
@@ -734,12 +734,12 @@ export default function Dashboard() {
     if (filter === "resolved" || filter === "paused" || filter === "archived") setFilter("all");
     call("POST", { incidents: touched });
     const resolvedCount = touched.filter((t) => t.isResolved).length;
-    if (added && updated) say(`+${added} new ticket(s), ${updated} updated.`);
-    else if (added === 1 && resolvedCount === 1) say(`Closed ticket added: ${touched[0].ticket} (check the close time, then click Archive Done).`);
-    else if (added === 1) say(`Countdown started: ${touched[0].ticket}`);
-    else if (added && resolvedCount === added) say(`+${added} closed ticket(s) added (check close times, then click Archive Done).`);
-    else if (added) say(`+${added} ticket(s) added & countdown started.`);
-    else say(`${updated} ticket(s) updated.`);
+    if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
+    else if (added === 1 && resolvedCount === 1) say(`Tiket selesai ${touched[0].ticket} ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
+    else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
+    else if (added && resolvedCount === added) say(`+${added} tiket selesai ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
+    else if (added) say(`+${added} tiket ditambahkan dan countdown dimulai.`);
+    else say(`${updated} tiket diperbarui.`);
     return true;
   }
 
@@ -750,10 +750,10 @@ export default function Dashboard() {
   async function addFromClipboard() {
     try {
       const t = await navigator.clipboard.readText();
-      if (!t.trim()) return say("Clipboard is empty.", true);
+      if (!t.trim()) return say("Clipboard kosong.", true);
       ingest(t);
     } catch {
-      say("Can't read the clipboard. Paste manually into the text box.", true);
+      say("Clipboard tidak dapat dibaca. Tempel teks secara manual.", true);
     }
   }
 
@@ -795,7 +795,7 @@ export default function Dashboard() {
     mutate(id, (i, ts) => {
       if (i.isResolved || i.isPaused) return i;
       const hist = [...(i.holdHistory ?? [])];
-      hist.push({ startedAt: ts, endedAt: null, reason: clean || "No note" });
+      hist.push({ startedAt: ts, endedAt: null, reason: clean || "Tanpa catatan" });
       i.pauseStartedAt = ts;
       i.isPaused = true;
       i.holdReason = clean;
@@ -803,7 +803,7 @@ export default function Dashboard() {
       return i;
     });
     setHoldTarget(null);
-    say(clean ? `Ticket on hold: ${clean}` : "Ticket on hold.");
+    say(clean ? `Tiket ditahan: ${clean}` : "Tiket ditahan.");
   };
 
   const resumeHold = (id: string) => {
@@ -821,7 +821,7 @@ export default function Dashboard() {
       }
       return i;
     });
-    say("Countdown resumed.");
+    say("Countdown dilanjutkan.");
   };
 
   const toggleResolve = (id: string) =>
@@ -862,7 +862,7 @@ export default function Dashboard() {
       i.archivedAt = archiving ? ts : null;
       return i;
     });
-    say(archiving ? "Ticket archived (still counted in KPI)." : "Ticket restored from Archive.");
+    say(archiving ? "Tiket diarsipkan dan tetap dihitung dalam KPI." : "Tiket dipulihkan dari arsip.");
   };
 
   function saveEdit(updated: Incident) {
@@ -875,7 +875,7 @@ export default function Dashboard() {
     writeCache(out);
     call("POST", { incidents: [next] });
     setEditTarget(null);
-    say(`Changes to ${next.ticket} saved.`);
+    say(`Perubahan tiket ${next.ticket} disimpan.`);
   }
 
   function remove(ids: string[], msg: string) {
@@ -891,7 +891,7 @@ export default function Dashboard() {
 
   async function copyFollowUp(i: Incident) {
     const ok = await copyText(buildFollowUpWA(i, Date.now(), teams));
-    say(ok ? `FU message for ${i.ticket} copied.` : "Failed to copy message.", !ok);
+    say(ok ? `Pesan tindak lanjut ${i.ticket} disalin.` : "Gagal menyalin pesan.", !ok);
   }
 
   async function logout() {
@@ -911,7 +911,7 @@ export default function Dashboard() {
     })
       .then(async (r) => {
         if (r.status === 401) return unauth();
-        if (!r.ok) throw new Error("Failed to save teams");
+        if (!r.ok) throw new Error("Gagal menyimpan tim");
       })
       .catch(() => {
         // Diamkan: pull berikutnya akan mencoba lagi.
@@ -947,7 +947,7 @@ export default function Dashboard() {
         if (r.status === 401) return unauth();
         if (!r.ok) {
           const j = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Failed to save team");
+          throw new Error(j.error ?? "Gagal menyimpan tim");
         }
         say(msg);
       })
@@ -955,7 +955,7 @@ export default function Dashboard() {
         // Kembalikan daftar lokal agar tidak berbeda dari server.
         setTeams(prev);
         writeTeamCache(prev);
-        say(e instanceof Error ? e.message : "Failed to save team — try again when online.", true);
+        say(e instanceof Error ? e.message : "Gagal menyimpan tim — coba lagi saat online.", true);
       });
   }
 
@@ -974,13 +974,13 @@ export default function Dashboard() {
     })
       .then(async (r) => {
         if (r.status === 401) return unauth();
-        if (!r.ok) throw new Error("Failed to delete team");
-        say(`Team ${cur.name} removed.`);
+        if (!r.ok) throw new Error("Gagal menghapus tim");
+        say(`Tim ${cur.name} dihapus.`);
       })
       .catch(() => {
         setTeams(prev);
         writeTeamCache(prev);
-        say("Failed to delete team — try again when online.", true);
+        say("Gagal menghapus tim — coba lagi saat online.", true);
       });
   }
 
@@ -1007,16 +1007,16 @@ export default function Dashboard() {
 
   async function copyKpiWA() {
     const ok = await copyText(buildKpiRecapWA(kAll, kTeams, periodLabel, Date.now()));
-    say(ok ? `KPI recap (${periodLabel}) copied.` : "Failed to copy recap.", !ok);
+    say(ok ? `Rekap KPI (${periodLabel}) disalin.` : "Gagal menyalin rekap.", !ok);
   }
 
   async function copyTeamWA(t: TeamKpi) {
     const ok = await copyText(buildTeamAppreciationWA(t, periodLabel, Date.now()));
-    say(ok ? `Appreciation message for ${t.team} copied.` : "Failed to copy message.", !ok);
+    say(ok ? `Pesan apresiasi untuk ${t.team} disalin.` : "Gagal menyalin pesan.", !ok);
   }
 
   function exportCsv() {
-    if (!periodItems.length) return say("No tickets in this period to export.", true);
+    if (!periodItems.length) return say("Tidak ada tiket pada periode ini untuk diekspor.", true);
     const csv = incidentsToCsv(periodItems, Date.now());
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -1028,7 +1028,7 @@ export default function Dashboard() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    say(`CSV export done (${periodItems.length} tickets).`);
+    say(`Ekspor CSV selesai (${periodItems.length} tiket).`);
   }
 
   return (
@@ -1036,7 +1036,7 @@ export default function Dashboard() {
       {pullHeight > 0 && (
         <div className="ptr" style={{ height: pullHeight }}>
           <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
-          {pullHeight >= PULL_TRIGGER ? "Release to refresh" : "Pull down to refresh"}
+          {pullHeight >= PULL_TRIGGER ? "Lepas untuk memperbarui" : "Tarik ke bawah untuk memperbarui"}
         </div>
       )}
       <header className="bar">
@@ -1054,34 +1054,34 @@ export default function Dashboard() {
         </div>
         <div className="bar-right">
           {installPrompt && (
-            <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
+            <button className="btn sm install-btn wide-redundant" onClick={triggerInstall}>Pasang aplikasi</button>
           )}
-          {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.areaIds.length ? ` · ${me.areaIds.map((id) => areas.find((area) => area.id === id)?.code ?? id).join(", ")}` : " · All areas"}</span>}
-          {canTeam && <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>}
-          {canUsers && <button className="btn sm users-btn" onClick={() => setUsersOpen(true)}>Users</button>}
-          <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Settings</button>
+          {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.areaIds.length ? ` · ${me.areaIds.map((id) => areas.find((area) => area.id === id)?.code ?? id).join(", ")}` : " · Semua area"}</span>}
+          {canTeam && <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Tim</button>}
+          {canUsers && <button className="btn sm users-btn" onClick={() => setUsersOpen(true)}>Akun</button>}
+          <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Pengaturan</button>
           {pendingCount > 0 ? (
             <button className="sync-pill" onClick={() => flushQueue()} disabled={syncing}>
               <span className="dot off" />
-              {syncing ? "Syncing…" : `Queue (${pendingCount})`}
+              {syncing ? "Menyinkronkan…" : `Antrean (${pendingCount})`}
             </button>
           ) : (
             <span className="sync-stat">
               <span className={`dot ${online ? "" : "off"}`} />
-              {online ? "Synced" : "Offline"}
+              {online ? "Tersinkron" : "Offline"}
             </span>
           )}
-          <button className="btn sm" onClick={() => { void flushQueue(); void pull(); }} disabled={syncing}>{syncing ? "Syncing…" : "Refresh"}</button>
-          <button className="btn sm" onClick={() => setSignOutOpen(true)}>Sign out</button>
+          <button className="btn sm wide-redundant" onClick={() => { void flushQueue(); void pull(); }} disabled={syncing}>{syncing ? "Menyinkronkan…" : "Segarkan"}</button>
+          <button className="btn sm wide-redundant" onClick={() => setSignOutOpen(true)}>Keluar</button>
         </div>
         <p className="motto">
-          <span>West</span>
-          <i>·</i>
-          <span>North</span>
-          <i>·</i>
-          <span>Center</span>
-          <i>—</i>
-          <b>Do better</b>
+            <span>Barat</span>
+            <i>·</i>
+            <span>Utara</span>
+            <i>·</i>
+            <span>Pusat</span>
+            <i>—</i>
+            <b>Lebih baik</b>
         </p>
       </header>
 
@@ -1095,29 +1095,33 @@ export default function Dashboard() {
 
       {canTicket ? (
       <section className="paste">
-        <label className="hint" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-          Area tiket
-          <select className="field" value={selectedAreaId} onChange={(e) => setSelectedAreaId(e.target.value)} style={{ width: "auto", minWidth: 120 }}>
-            {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
-          </select>
-        </label>
+        {areas.length > 1 ? (
+          <label className="hint" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            Area tiket
+            <select className="field" value={selectedAreaId} onChange={(e) => setSelectedAreaId(e.target.value)} style={{ width: "auto", minWidth: 120 }}>
+              {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+            </select>
+          </label>
+        ) : (
+          <div className="hint" style={{ marginBottom: 10 }}>Area: {areas[0]?.code ?? "—"}</div>
+        )}
         <textarea
           ref={pasteRef}
-          placeholder="Paste ticket text from WhatsApp here (many tickets at once)…"
+          placeholder="Tempel teks tiket dari WhatsApp di sini…"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
         <div className="paste-actions">
-          <span className="hint">6-hour countdown starts automatically from the ticket's open time.</span>
+          <span className="hint">Countdown SLA 6 jam dimulai dari waktu tiket dibuka.</span>
           <div className="row">
-            <button className="btn" onClick={addFromClipboard}>From clipboard</button>
-            <button className="btn primary" onClick={addFromText} disabled={!text.trim()}>Add ticket</button>
+            <button className="btn" onClick={addFromClipboard}>Dari clipboard</button>
+            <button className="btn primary" onClick={addFromText} disabled={!text.trim()}>Tambah tiket</button>
           </div>
         </div>
       </section>
       ) : (
         <div className="toast" style={{ marginTop: 14 }}>
-          Mode monitoring: akun <b>{roleLabel((me?.role || "LEADER_AREA") as Role)}</b> hanya bisa melihat dashboard/KPI. Input & perubahan tiket dilakukan oleh PIC Area / Super Admin.
+          Mode pemantauan: akun <b>{roleLabel((me?.role || "LEADER_AREA") as Role)}</b> dapat mengelola data sesuai area dan hak akses.
         </div>
       )}
 
@@ -1126,15 +1130,15 @@ export default function Dashboard() {
       <FilterBreakdown counts={c} active={filter} onSelect={setFilter} />
 
       <div className="tools">
-        <input type="search" placeholder="Search ticket, location, device, PIC, team, notes…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder="Cari tiket, lokasi, perangkat, PIC, tim, atau catatan…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="urgent">Most urgent</option>
-          <option value="newest">Newest</option>
-          <option value="ticket">Ticket no.</option>
+          <option value="urgent">Paling mendesak</option>
+          <option value="newest">Terbaru</option>
+          <option value="ticket">Nomor tiket</option>
         </select>
         <div className="seg view-seg" role="tablist" aria-label="Mode tampilan">
-          <button className={`seg-btn ${viewMode === "card" ? "on" : ""}`} onClick={() => switchView("card")}>Cards</button>
-          <button className={`seg-btn ${viewMode === "compact" ? "on" : ""}`} onClick={() => switchView("compact")}>Compact</button>
+          <button className={`seg-btn ${viewMode === "card" ? "on" : ""}`} onClick={() => switchView("card")}>Kartu</button>
+          <button className={`seg-btn ${viewMode === "compact" ? "on" : ""}`} onClick={() => switchView("compact")}>Ringkas</button>
         </div>
         {resolvedActiveIds.length > 0 && (
           <button
@@ -1147,7 +1151,7 @@ export default function Dashboard() {
               )
             }
           >
-            Archive Done ({resolvedActiveIds.length})
+            Arsipkan selesai ({resolvedActiveIds.length})
           </button>
         )}
       </div>
@@ -1156,15 +1160,15 @@ export default function Dashboard() {
         <div className="empty">
           <p>
             {!loaded
-              ? "Loading…"
+              ? "Memuat…"
               : filter === "archived"
-                ? "No tickets in Archive."
+                ? "Belum ada tiket di arsip."
                 : items.length
-                  ? "No matching tickets."
-                  : "No tickets yet."}
+                  ? "Tidak ada tiket yang cocok."
+                  : "Belum ada tiket."}
           </p>
           {loaded && !items.length && (
-            <button className="btn" onClick={() => ingest(SAMPLE_TEXT)}>Load sample tickets</button>
+            <button className="btn" onClick={() => ingest(SAMPLE_TEXT)}>Muat contoh tiket</button>
           )}
         </div>
       ) : viewMode === "compact" ? (
@@ -1227,6 +1231,8 @@ export default function Dashboard() {
       {teamsOpen && (
         <TeamsModal
           teams={teams}
+          areas={areas}
+          defaultAreaId={selectedAreaId}
           onClose={() => setTeamsOpen(false)}
           onSave={saveTeam}
           onDelete={removeTeam}
@@ -1291,19 +1297,19 @@ export default function Dashboard() {
       <nav className="bottom-nav">
         <button className={filter === "all" ? "on" : ""} onClick={goHome}>
           <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
-          Home
+          Beranda
         </button>
         <button className={filter === "active" ? "on" : ""} onClick={() => setFilter("active")}>
           <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
-          Tickets
+          Tiket
         </button>
         {canTicket ? (
-          <button className="nav-main" onClick={focusPaste} title="Paste ticket">
+          <button className="nav-main" onClick={focusPaste} title="Tambah tiket">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
-            Paste
+            Input
           </button>
         ) : (
-          <button className="nav-main" onClick={() => setMoreOpen(true)} title="Settings">
+          <button className="nav-main" onClick={() => setMoreOpen(true)} title="Pengaturan">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z" /></svg>
             Menu
           </button>
@@ -1311,22 +1317,22 @@ export default function Dashboard() {
         {canUsers ? (
           <button onClick={() => setUsersOpen(true)}>
             <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="3.5" /><path d="M20 8v6M17 11h6" /></svg>
-            Users
+            Akun
           </button>
         ) : canTeam ? (
           <button onClick={() => setTeamsOpen(true)}>
             <svg viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M13 20c0-3 2.2-5 5-5" /></svg>
-            Teams
+            Tim
           </button>
         ) : (
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
             <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
-            Top
+            Atas
           </button>
         )}
         <button onClick={() => setMoreOpen(true)}>
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1z" /></svg>
-          Settings
+          Pengaturan
         </button>
       </nav>
     </div>
@@ -1355,8 +1361,8 @@ function KpiPanel({
     <section className="kpi">
       <div className="kpi-head">
         <div>
-          <div className="kpi-title">Area KPI & Tickets</div>
-          <div className="kpi-target">SLA target {SLA_TARGET}% · includes archived tickets</div>
+          <div className="kpi-title">Ringkasan SLA & Tiket</div>
+          <div className="kpi-target">Target SLA {SLA_TARGET}% · termasuk tiket yang diarsipkan</div>
         </div>
         <div className="kpi-controls">
           <div className="seg" role="tablist" aria-label="Periode KPI">
@@ -1371,8 +1377,8 @@ function KpiPanel({
             ))}
           </div>
           <div className="row">
-            <button className="btn sm" onClick={onCopyWA}>Copy WA recap</button>
-            <button className="btn sm" onClick={onExportCsv}>Export CSV</button>
+            <button className="btn sm" onClick={onCopyWA}>Salin rekap WA</button>
+            <button className="btn sm" onClick={onExportCsv}>Ekspor CSV</button>
           </div>
         </div>
       </div>
@@ -1382,10 +1388,10 @@ function KpiPanel({
           <span className="kpi-num">{fmtPct(all.pct)}</span>
           <span className="kpi-lbl">
             {all.pct == null
-              ? "No closed tickets yet"
+              ? "Belum ada tiket selesai"
               : all.pct >= SLA_TARGET
-                ? "Target reached"
-                : `Need +${neededArea} on-time tickets to reach ${SLA_TARGET}%`}
+                ? "Target tercapai"
+                : `Perlu ${neededArea} tiket tepat waktu lagi untuk mencapai ${SLA_TARGET}%`}
           </span>
           <div className="kpi-bar">
             <i style={{ width: `${all.pct ?? 0}%` }} />
@@ -1393,12 +1399,12 @@ function KpiPanel({
           </div>
         </div>
         <div className="kpi-stats">
-          <div><b>{all.total}</b><span>Total tickets</span></div>
-          <div className="s-good"><b>{all.met}</b><span>Within SLA</span></div>
-          <div className="s-bad"><b>{all.breached}</b><span>Over SLA</span></div>
+          <div><b>{all.total}</b><span>Total tiket</span></div>
+          <div className="s-good"><b>{all.met}</b><span>Sesuai SLA</span></div>
+          <div className="s-bad"><b>{all.breached}</b><span>Terlambat</span></div>
           <div><b>{formatDurationShort(all.mttrSeconds)}</b><span>MTTR</span></div>
-          <div><b>{all.running}</b><span>Running</span></div>
-          <div><b>{all.paused}</b><span>Hold</span></div>
+          <div><b>{all.running}</b><span>Berjalan</span></div>
+          <div><b>{all.paused}</b><span>Ditahan</span></div>
         </div>
       </div>
     </section>
@@ -1412,10 +1418,10 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
   return (
     <section className="kpi">
       <div className="team-sec-head">
-        <div className="kpi-title">Team Leaderboard</div>
+        <div className="kpi-title">Peringkat Tim</div>
         {teams.length > 0 && (
           <span className="team-sec-meta">
-            {onTargetCount} of {teams.length} teams at ≥{SLA_TARGET}% target
+             {onTargetCount} dari {teams.length} tim mencapai target ≥{SLA_TARGET}%
           </span>
         )}
       </div>
@@ -1423,20 +1429,20 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
       {topTeam && (
         <div className="spotlight">
           <div className="spot-left">
-            <div className="spot-badge">Top performer · #{topTeam.rank}</div>
+            <div className="spot-badge">Performa tertinggi · #{topTeam.rank}</div>
             <div className="spot-name" title={topTeam.team}>{topTeam.team}</div>
             <div className="spot-meta">
-              <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} on-time tickets · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
+              <b>{fmtPct(topTeam.pct)} SLA</b> · {topTeam.met} tiket tepat waktu · MTTR {formatDurationShort(topTeam.mttrSeconds)} · {topTeam.tierLabel}
             </div>
           </div>
           <button className="btn sm wa spot-btn" onClick={() => onCopyTeamWA(topTeam)}>
-            Copy appreciation (WA)
+            Salin apresiasi (WA)
           </button>
         </div>
       )}
 
       {teams.length === 0 ? (
-        <div className="kpi-empty">No team data for this period.</div>
+        <div className="kpi-empty">Belum ada data tim pada periode ini.</div>
       ) : (
         <div className="team-grid">
           {teams.map((t) => {
@@ -1454,7 +1460,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                   <div className="team-id">
                     {t.rank != null && <span className={`rank-pill ${rankClass}`}>#{t.rank}</span>}
                     <span className="team-name" title={t.team}>{t.team}</span>
-                    {t.code !== t.team && <span className="team-code" title="Team code">{t.code}</span>}
+                    {t.code !== t.team && <span className="team-code" title="Kode tim">{t.code}</span>}
                   </div>
                   <span className={`team-pct tier-txt-${t.tier}`}>{fmtPct(t.pct)}</span>
                 </div>
@@ -1464,7 +1470,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                   <button
                     className="team-wa-btn"
                     onClick={() => onCopyTeamWA(t)}
-                    title="Copy WA appreciation message for this team"
+                    title="Salin pesan apresiasi WhatsApp untuk tim ini"
                   >
                     WA ↗
                   </button>
@@ -1476,7 +1482,7 @@ function LeaderboardPanel({ teams, onCopyTeamWA }: { teams: TeamKpi[]; onCopyTea
                 </div>
 
                 <div className="team-stats">
-                  {t.met} on-time · {t.breached} over SLA · {t.running + t.paused} in progress · MTTR {formatDurationShort(t.mttrSeconds)}
+                  {t.met} tepat waktu · {t.breached} lewat SLA · {t.running + t.paused} berjalan · MTTR {formatDurationShort(t.mttrSeconds)}
                 </div>
 
                 <div className="team-motiv" title={t.motivation}>{t.motivation}</div>
@@ -1502,13 +1508,13 @@ type ItemActions = {
 };
 
 const OPEN_SRC_EN: Record<string, string> = {
-  "Open Date/Time": "Open date/time",
-  "Log Awal": "First log entry",
+  "Open Date/Time": "Tanggal/jam buka",
+  "Log Awal": "Catatan awal",
   "ID Tiket": "Ticket ID",
-  "Waktu Paste": "Pasted time",
+  "Waktu Paste": "Waktu input",
   Manual: "Manual",
 };
-const kindLabel = (k: string) => (k === "TIKET" ? "TICKET" : k);
+const kindLabel = (k: string) => (k === "TIKET" ? "TIKET" : k);
 
 function DetailBody({ i }: { i: Incident }) {
   const mapsUrl = toMapsLink(i.address, i.location);
@@ -1519,7 +1525,7 @@ function DetailBody({ i }: { i: Incident }) {
       {i.crt && <div><b>CRT:</b> {i.crt}</div>}
       {i.contact && (
         <div>
-          <b>Contact:</b> {i.contact}{" "}
+          <b>Kontak:</b> {i.contact}{" "}
           {waUrl && (
             <a className="ext-link" href={waUrl} target="_blank" rel="noreferrer">
               Chat WA ↗
@@ -1546,10 +1552,10 @@ function DetailBody({ i }: { i: Incident }) {
       )}
       {i.notes && (
         <div className="note-box">
-          <b>PIC notes:</b> {i.notes}
+          <b>Catatan PIC:</b> {i.notes}
         </div>
       )}
-      <div className="addr">Open time source: {OPEN_SRC_EN[i.openTimeSource] ?? i.openTimeSource} · SLA {i.slaHours} h</div>
+      <div className="addr">Sumber waktu buka: {OPEN_SRC_EN[i.openTimeSource] ?? i.openTimeSource} · SLA {i.slaHours} jam</div>
       {(i.createdByName || i.updatedByName) && (
         <div className="addr">
           Diinput oleh <b>{i.createdByName ?? "Tidak diketahui"}</b>
@@ -1568,7 +1574,7 @@ function DetailBody({ i }: { i: Incident }) {
       )}
       {i.holdHistory && i.holdHistory.length > 0 && (
         <>
-          <h4>Hold history ({i.holdHistory.length})</h4>
+          <h4>Riwayat penahanan ({i.holdHistory.length})</h4>
           <ul>
             {i.holdHistory.map((h, k) => (
               <li key={k}>
@@ -1580,13 +1586,13 @@ function DetailBody({ i }: { i: Incident }) {
       )}
       {i.complaints.length > 0 && (
         <>
-          <h4>User complaints ({i.complaints.length})</h4>
+          <h4>Keluhan ({i.complaints.length})</h4>
           <ul>{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul>
         </>
       )}
       {i.actionItems.length > 0 && (
         <>
-          <h4>Action items</h4>
+          <h4>Tindak lanjut</h4>
           <ul>{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul>
         </>
       )}
@@ -1606,32 +1612,32 @@ function CompactRow(p: ItemActions) {
             <span className="kind">{kindLabel(i.kind)}</span>
             <span className="crow-ticket" title={i.ticket}>{i.ticket}</span>
             <span className={`badge${i.isResolved && isLate(i, now) ? " b-over" : ""}`}>{badge(i, now)}</span>
-            {i.isPaused && i.holdReason && <span className="crow-hold" title={i.holdReason}>Hold: {i.holdReason}</span>}
+            {i.isPaused && i.holdReason && <span className="crow-hold" title={i.holdReason}>Ditahan: {i.holdReason}</span>}
           </div>
           <div className="crow-title" title={i.title}>{i.title}</div>
           <div className="crow-sub">
             <span title={i.location}>{i.location}</span>
             <span title={i.tim}>· {i.tim}</span>
             {i.createdByName && <span>· Input oleh {i.createdByName}</span>}
-            <span>· Opened {fmtWIB(i.openedAt)}</span>
-            {i.isResolved && i.resolvedAt && <span>· Done {fmtWIB(i.resolvedAt)}</span>}
+            <span>· Dibuka {fmtWIB(i.openedAt)}</span>
+            {i.isResolved && i.resolvedAt && <span>· Selesai {fmtWIB(i.resolvedAt)}</span>}
           </div>
         </div>
         <div className="crow-right">
           <div className="crow-count">{countdown(i, now)}</div>
-          <div className="crow-elapsed">Running {elapsedLabel(i, now)}</div>
+          <div className="crow-elapsed">Berjalan {elapsedLabel(i, now)}</div>
           <div className="crow-actions">
-            <button className="btn sm wa" onClick={p.onCopyWA}>FU WA</button>
+            <button className="btn sm wa" onClick={p.onCopyWA}>FU WhatsApp</button>
             {!i.isResolved && (
-              <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Resume" : "Hold"}</button>
+              <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjutkan" : "Tahan"}</button>
             )}
-            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Reopen" : "Done"}</button>
-            {i.isResolved && (
-              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Restore" : "Archive"}</button>
+            <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka kembali" : "Selesai"}</button>
+            {(i.isResolved || i.isArchived) && (
+              <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulihkan" : "Arsipkan"}</button>
             )}
-            <button className="btn sm" onClick={p.onEdit}>Edit</button>
-            <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Close" : "Detail"}</button>
-            <button className="btn sm danger" onClick={p.onDelete}>Delete</button>
+            <button className="btn sm" onClick={p.onEdit}>Ubah</button>
+            <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
+            {!i.isResolved && !i.isArchived && <button className="btn sm danger" onClick={p.onDelete}>Arsipkan</button>}
           </div>
         </div>
       </div>
@@ -1661,46 +1667,46 @@ function Card(p: ItemActions) {
       <div className="count">{countdown(i, now)}</div>
       <div className="meter"><i style={{ width: `${Math.round(progress(i, now) * 100)}%` }} /></div>
       <div className="count-sub">
-        <span>Open {fmtWIB(i.openedAt)}</span>
+        <span>Dibuka {fmtWIB(i.openedAt)}</span>
         <span>
           {i.isResolved && i.resolvedAt
-            ? `Done ${fmtWIB(i.resolvedAt)}`
+            ? `Selesai ${fmtWIB(i.resolvedAt)}`
             : rem > 0
-              ? `Due ${fmtWIB(deadline)}`
-              : "Over SLA"}
+              ? `Batas ${fmtWIB(deadline)}`
+              : "SLA terlewat"}
         </span>
       </div>
       <div className="elapsed">
-        Running <b>{elapsedLabel(i, now)}</b>
-        {i.isPaused && <span className="elapsed-hold">· Hold {formatDurationShort(Math.round(totalPausedSec(i, now)))}</span>}
+        Berjalan <b>{elapsedLabel(i, now)}</b>
+        {i.isPaused && <span className="elapsed-hold">· Ditahan {formatDurationShort(Math.round(totalPausedSec(i, now)))}</span>}
       </div>
 
       {i.isPaused && i.holdReason && (
-        <div className="hold-pill" title={i.holdReason}>Hold: {i.holdReason}</div>
+        <div className="hold-pill" title={i.holdReason}>Ditahan: {i.holdReason}</div>
       )}
 
       <div className="meta">
-        <div><span>Location</span><b title={i.location}>{i.location}</b></div>
-        <div><span>Impact</span><b>{i.impact} users</b></div>
-        <div><span>Device</span><b title={i.device}>{i.device}</b></div>
+        <div><span>Lokasi</span><b title={i.location}>{i.location}</b></div>
+        <div><span>Dampak</span><b>{i.impact} pengguna</b></div>
+        <div><span>Perangkat</span><b title={i.device}>{i.device}</b></div>
         <div><span>PIC</span><b title={i.pic}>{i.pic}</b></div>
-        <div><span>Area</span><b>{i.areaId?.toUpperCase() ?? "Unassigned"}</b></div>
-        <div><span>Input oleh</span><b title={i.createdByName}>{i.createdByName ?? "Belum tercatat"}</b></div>
-        <div style={{ gridColumn: "1 / -1" }}><span>Team code</span><b title={i.tim}>{i.tim}</b></div>
+        <div><span>Area</span><b>{i.areaId?.toUpperCase() ?? "Belum dipetakan"}</b></div>
+        <div><span>Diinput oleh</span><b title={i.createdByName}>{i.createdByName ?? "Belum tercatat"}</b></div>
+        <div style={{ gridColumn: "1 / -1" }}><span>Kode tim</span><b title={i.tim}>{i.tim}</b></div>
       </div>
 
       <div className="actions">
-        <button className="btn sm wa" onClick={p.onCopyWA}>Copy FU WA</button>
+        <button className="btn sm wa" onClick={p.onCopyWA}>FU WhatsApp</button>
         {!i.isResolved && (
-          <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Resume" : "Hold"}</button>
+          <button className="btn sm" onClick={p.onPause}>{i.isPaused ? "Lanjutkan" : "Tahan"}</button>
         )}
-        <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Reopen" : "Done"}</button>
-        {i.isResolved && (
-          <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Restore" : "Archive"}</button>
+        <button className="btn sm" onClick={p.onResolve}>{i.isResolved ? "Buka kembali" : "Selesai"}</button>
+        {(i.isResolved || i.isArchived) && (
+          <button className="btn sm" onClick={p.onArchive}>{i.isArchived ? "Pulihkan" : "Arsipkan"}</button>
         )}
-        <button className="btn sm" onClick={p.onEdit}>Edit</button>
-        <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Close" : "Detail"}</button>
-        <button className="btn sm danger" onClick={p.onDelete}>Delete</button>
+        <button className="btn sm" onClick={p.onEdit}>Ubah</button>
+        <button className="btn sm" onClick={p.onExpand}>{p.expanded ? "Tutup" : "Detail"}</button>
+        {!i.isResolved && !i.isArchived && <button className="btn sm danger" onClick={p.onDelete}>Arsipkan</button>}
       </div>
 
       {p.expanded && <DetailBody i={i} />}
@@ -1722,10 +1728,10 @@ function HoldModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hold ticket · {incident.ticket}</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Tahan tiket · {incident.ticket}</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
-        <p className="modal-sub">Record the hold reason for the SLA review.</p>
+        <p className="modal-sub">Catat alasan penahanan untuk riwayat SLA.</p>
         <div className="chips">
           {HOLD_PRESETS.map((p) => (
             <button
@@ -1740,14 +1746,14 @@ function HoldModal({
         </div>
         <input
           className="field"
-          placeholder="Or type a custom reason…"
+          placeholder="Atau tulis alasan lain…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           autoFocus
         />
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={() => onConfirm(reason)}>Start hold</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai tahan</button>
         </div>
       </div>
     </div>
@@ -1827,8 +1833,8 @@ function EditModal({
     <div className="modal-bg" onClick={onClose}>
       <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Edit ticket · {incident.ticket}</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Ubah tiket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <div className="form-grid">
           <label>
@@ -1841,15 +1847,15 @@ function EditModal({
             ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Belum dipetakan"} readOnly />}
           </label>
           <label className="full">
-            <span>Site / Title</span>
+            <span>Judul / lokasi</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Team code</span>
+            <span>Kode tim</span>
             <input
               className="field"
               list="team-options"
-              placeholder="Pick a team code or type a new one"
+              placeholder="Pilih atau masukkan kode tim"
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
@@ -1864,11 +1870,11 @@ function EditModal({
             <input className="field" value={pic} onChange={(e) => setPic(e.target.value)} />
           </label>
           <label>
-            <span>Location / Area</span>
+            <span>Lokasi</span>
             <input className="field" value={location} onChange={(e) => setLocation(e.target.value)} />
           </label>
           <label>
-            <span>Device / OLT</span>
+            <span>Perangkat / OLT</span>
             <input className="field" value={device} onChange={(e) => setDevice(e.target.value)} />
           </label>
           <label>
@@ -1876,42 +1882,42 @@ function EditModal({
             <input className="field" value={portPon} onChange={(e) => setPortPon(e.target.value)} />
           </label>
           <label>
-            <span>Open time (WIB)</span>
+            <span>Waktu buka (WIB)</span>
             <input type="datetime-local" className="field" value={openWib} onChange={(e) => setOpenWib(e.target.value)} />
           </label>
           <label>
-            <span>SLA target (hours)</span>
+            <span>Target SLA (jam)</span>
             <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
           </label>
           <label>
-            <span>Total hold (minutes)</span>
+            <span>Total ditahan (menit)</span>
             <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
           </label>
           <label>
-            <span>Ticket status</span>
+            <span>Status tiket</span>
             <button
               type="button"
               className={`btn ${isResolved ? "wa" : ""}`}
               style={{ height: 40 }}
               onClick={() => setIsResolved((v) => !v)}
             >
-              {isResolved ? "Done (closed)" : "Still active"}
+              {isResolved ? "Selesai" : "Masih aktif"}
             </button>
           </label>
           {isResolved && (
             <label className="full">
-              <span>Close time (WIB)</span>
+              <span>Waktu selesai (WIB)</span>
               <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
             </label>
           )}
           <label className="full">
-            <span>Area PIC notes</span>
-            <textarea className="field" rows={3} placeholder="Coordination, access, issues…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <span>Catatan PIC</span>
+            <textarea className="field" rows={3} placeholder="Koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </label>
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary">Save changes</button>
+          <button type="button" className="btn" onClick={onClose}>Batal</button>
+          <button type="submit" className="btn primary">Simpan perubahan</button>
         </div>
       </form>
     </div>
@@ -1931,15 +1937,15 @@ function ConfirmDeleteModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Archive ticket {incident.ticket}?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Arsipkan tiket {incident.ticket}?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
-          Ticket will be removed from the active list, but its audit trail and KPI history will be retained.
+          Tiket akan disembunyikan dari daftar aktif, tetapi riwayat perubahan dan KPI tetap tersimpan.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn danger" onClick={onConfirm}>Archive ticket</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn danger" onClick={onConfirm}>Arsipkan tiket</button>
         </div>
       </div>
     </div>
@@ -1949,11 +1955,15 @@ function ConfirmDeleteModal({
 
 function TeamsModal({
   teams,
+  areas,
+  defaultAreaId,
   onClose,
   onSave,
   onDelete,
 }: {
   teams: Team[];
+  areas: Area[];
+  defaultAreaId: string;
   onClose: () => void;
   onSave: (team: Team, msg: string) => void;
   onDelete: (id: string) => void;
@@ -1962,14 +1972,14 @@ function TeamsModal({
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [members, setMembers] = useState("");
-  const [area, setArea] = useState("");
+  const [areaId, setAreaId] = useState(defaultAreaId);
 
   function reset() {
     setEditing(null);
     setCode("");
     setName("");
     setMembers("");
-    setArea("");
+    setAreaId(defaultAreaId);
   }
 
   function submit(e: React.FormEvent) {
@@ -1983,12 +1993,13 @@ function TeamsModal({
         code: c,
         name: name.trim(),
         members: members.trim(),
-        area: area.trim(),
+        areaId,
+        area: areas.find((entry) => entry.id === areaId)?.code ?? "",
         isActive: true,
         createdAt: editing?.createdAt ?? now,
         updatedAt: now,
       },
-      editing ? `Team ${c} updated.` : `Team ${c} added.`,
+      editing ? `Tim ${c} diperbarui.` : `Tim ${c} ditambahkan.`,
     );
     reset();
   }
@@ -1999,72 +2010,68 @@ function TeamsModal({
     <div className="modal-bg" onClick={onClose}>
       <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Teams ({teams.length})</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Tim lapangan ({teams.length})</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
-          Team codes come from tickets automatically. A code is the key used on tickets, the name is the
-          person or team label. Changing a code moves its tickets; removing a team never changes tickets.
+          Kode tim menjadi referensi pada tiket. Mengubah kode tim akan memperbarui referensi tiket terkait.
         </p>
 
         <div className="form-grid">
           <label>
-            <span>Team code</span>
+            <span>Kode tim</span>
             <input
               className="field"
-              placeholder="e.g. JK2-FO3"
+              placeholder="Contoh: JK2-FO3"
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
           </label>
           <label>
-            <span>Name</span>
+            <span>Nama tim</span>
             <input
               className="field"
-              placeholder="e.g. FAHIZAL"
+              placeholder="Contoh: Tim Fiber 1"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
           <label>
-            <span>Members</span>
+            <span>Anggota</span>
             <input
               className="field"
-              placeholder="e.g. Fahizal, Rahman"
+              placeholder="Nama anggota tim"
               value={members}
               onChange={(e) => setMembers(e.target.value)}
             />
           </label>
           <label>
             <span>Area</span>
-            <input
-              className="field"
-              placeholder="e.g. Jakarta Barat"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
+            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+              {areas.map((entry) => <option key={entry.id} value={entry.id}>{entry.code}</option>)}
+            </select>
           </label>
         </div>
 
         <div className="modal-foot">
           {editing && (
-            <button type="button" className="btn" onClick={reset}>Cancel edit</button>
+            <button type="button" className="btn" onClick={reset}>Batal ubah</button>
           )}
           <button type="submit" className="btn primary" disabled={!code.trim()}>
-            {editing ? "Save team" : "Add team"}
+            {editing ? "Simpan perubahan" : "Tambah tim"}
           </button>
         </div>
 
         <div className="team-list">
           {sorted.length === 0 ? (
-            <div className="kpi-empty">No teams yet.</div>
+            <div className="kpi-empty">Belum ada data tim.</div>
           ) : (
             sorted.map((t) => (
               <div key={t.id} className="team-row">
                 <div className="team-row-main">
                   <b title={t.code}>{t.code}</b>
                   <small title={[t.name, t.members, t.area].filter(Boolean).join(" · ")}>
-                    {[t.name, t.members, t.area].filter(Boolean).join(" · ") || "No name / members / area"}
+                    {[t.name, t.members, t.area].filter(Boolean).join(" · ") || "Nama/anggota belum diisi"}
                   </small>
                 </div>
                 <div className="team-row-actions">
@@ -2076,13 +2083,13 @@ function TeamsModal({
                       setCode(t.code);
                       setName(t.name);
                       setMembers(t.members ?? "");
-                      setArea(t.area ?? "");
+                      setAreaId(t.areaId || areas.find((entry) => entry.code.toLowerCase() === (t.area || "").toLowerCase())?.id || defaultAreaId);
                     }}
                   >
-                    Edit
+                    Ubah
                   </button>
                   <button type="button" className="btn sm danger" onClick={() => onDelete(t.id)}>
-                    Remove
+                    Hapus
                   </button>
                 </div>
               </div>
@@ -2120,6 +2127,8 @@ function UsersModal({
   const [role, setRole] = useState<Role>("PIC_AREA");
   const [areaId, setAreaId] = useState(me.areaIds[0] || areas[0]?.id || "");
   const [busy, setBusy] = useState(false);
+  const [passwordTarget, setPasswordTarget] = useState<UserPublic | null>(null);
+  const [accountPassword, setAccountPassword] = useState("");
   const canAll = me.role === "SUPER_ADMIN";
 
   async function addUser() {
@@ -2132,33 +2141,37 @@ function UsersModal({
         body: JSON.stringify({ username, name, password, role, areaIds }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal menambah user");
+      if (!r.ok) throw new Error(j.error || "Gagal menambah akun");
       if (j.user) onSaved(j.user as UserPublic);
       setUsername(""); setName(""); setPassword(""); setRole("PIC_AREA");
-      onInfo(`User ${username} ditambahkan.`);
+      onInfo(`Akun ${username} berhasil ditambahkan.`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Gagal menambah user");
+      onError(e instanceof Error ? e.message : "Gagal menambah akun");
     } finally {
       setBusy(false);
     }
   }
 
-  async function setUserPassword(user: UserPublic) {
-    if (!canAll) return;
-    const nextPassword = prompt(`Atur password baru untuk ${user.name} (minimal 8 karakter):`);
-    if (!nextPassword) return;
+  async function saveAccountPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canAll || !passwordTarget || accountPassword.length < 8) return;
+    setBusy(true);
     try {
       const r = await fetch("/api/users", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: user.id, password: nextPassword, active: true }),
+        body: JSON.stringify({ id: passwordTarget.id, password: accountPassword, active: true }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Gagal mengaktifkan akun");
       if (j.user) onSaved(j.user as UserPublic);
-      onInfo(`Password akun ${user.username} sudah diperbarui dan akun aktif.`);
+      onInfo(`Password akun ${passwordTarget.username} diperbarui dan akun aktif.`);
+      setPasswordTarget(null);
+      setAccountPassword("");
     } catch (e) {
       onError(e instanceof Error ? e.message : "Gagal mengatur password");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -2168,17 +2181,24 @@ function UsersModal({
     try {
       const r = await fetch("/api/users", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [user.id] }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan user");
+      if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan akun");
       onDeleted(user.id);
-      onInfo(`User ${user.username} dinonaktifkan.`);
+      onInfo(`Akun ${user.username} dinonaktifkan.`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Gagal menonaktifkan user");
+      onError(e instanceof Error ? e.message : "Gagal menonaktifkan akun");
     }
   }
 
   const areaLabel = (u: UserPublic) => u.areaIds.length
     ? u.areaIds.map((id) => areas.find((area) => area.id === id)?.code ?? id).join(", ")
     : "Semua area";
+  const userGroups = [
+    { title: "PIC JAK1", items: users.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")).sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name)) },
+    { title: "PIC JAK2", items: users.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")).sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name)) },
+    { title: "PIC area lain / belum dipetakan", items: users.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")).sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name)) },
+    { title: "Pengelola", items: users.filter((u) => u.role !== "PIC_AREA").sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name)) },
+  ].filter((group) => group.items.length > 0);
+  const pendingCount = users.filter((u) => !u.active).length;
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -2187,41 +2207,68 @@ function UsersModal({
           <h3>Kelola akun</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
-        <p className="modal-sub">Akun roster dibuat tanpa password bersama. Superuser mengatur password masing-masing akun di bawah.</p>
-        <div className="modal-sep" />
-        <div className="modal-form" style={{ display: "grid", gap: 10 }}>
-          <label>Nama<input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" /></label>
-          <label>Username<input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="contoh: nama.belakang" autoCapitalize="none" /></label>
-          <label>Password awal<input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 8 karakter" /></label>
-          <label>Role
-            <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="PIC_AREA">PIC Area</option>
-              {canAll && <option value="LEADER_AREA">City Leader</option>}
-              {canAll && <option value="SUPER_ADMIN">Superuser</option>}
-            </select>
-          </label>
-          {role === "PIC_AREA" && <label>Area
-            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
-            </select>
-          </label>}
-          <button className="btn primary" onClick={addUser} disabled={busy || !name.trim() || !username.trim() || password.length < 8 || (role === "PIC_AREA" && !areaId)}>{busy ? "Menyimpan…" : "Tambah akun"}</button>
-        </div>
-        <div className="modal-sep" />
-        <div style={{ display: "grid", gap: 8, maxHeight: 360, overflow: "auto" }}>
-          {users.map((u) => (
-            <div key={u.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>{u.name} <span style={{ color: "var(--muted)", fontWeight: 500 }}>@{u.username}</span></div>
-                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{roleLabel(u.role)} · {areaLabel(u)} · {u.active ? "Aktif" : "Menunggu aktivasi"}</div>
-              </div>
-              {canAll && u.id !== me.id && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <button className="btn sm" onClick={() => void setUserPassword(u)}>{u.active ? "Reset password" : "Atur password"}</button>
-                {u.active && <button className="btn sm danger" onClick={() => void deactivateUser(u)}>Nonaktifkan</button>}
-              </div>}
+        <p className="modal-sub">
+          {pendingCount ? `${pendingCount} akun menunggu password dan aktivasi.` : "Kelola akun serta hak akses pengguna."}
+        </p>
+
+        {canManageUsers(me.role) && (
+          <details className="user-add-details">
+            <summary>Tambah akun manual</summary>
+            <div className="modal-form" style={{ display: "grid", gap: 10, paddingTop: 12 }}>
+              <label>Nama<input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" /></label>
+              <label>Username<input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="contoh: nama.belakang" autoCapitalize="none" /></label>
+              <label>Password awal<input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 8 karakter" /></label>
+              <label>Role
+                <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                  <option value="PIC_AREA">PIC Area</option>
+                  {canAll && <option value="LEADER_AREA">City Leader</option>}
+                  {canAll && <option value="SUPER_ADMIN">Superuser</option>}
+                </select>
+              </label>
+              {role === "PIC_AREA" && <label>Area
+                <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                  {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+                </select>
+              </label>}
+              <button className="btn primary" onClick={addUser} disabled={busy || !name.trim() || !username.trim() || password.length < 8 || (role === "PIC_AREA" && !areaId)}>{busy ? "Menyimpan…" : "Tambah akun"}</button>
             </div>
+          </details>
+        )}
+
+        <div className="user-groups">
+          {userGroups.map((group) => (
+            <section key={group.title} className="user-group">
+              <h4>{group.title}</h4>
+              {group.items.map((u) => (
+                <div key={u.id} className="user-row">
+                  <div className="user-row-main">
+                    <b>{u.name}</b>
+                    <span>@{u.username}</span>
+                    <small>{roleLabel(u.role)} · {areaLabel(u)}</small>
+                  </div>
+                  <span className={`user-state ${u.active ? "is-active" : "is-pending"}`}>
+                    {u.active ? "Aktif" : "Pending"}
+                  </span>
+                  {canAll && u.id !== me.id && (
+                    <div className="user-row-actions">
+                      <button className="btn sm" onClick={() => { setPasswordTarget(u); setAccountPassword(""); }}>
+                        {u.active ? "Reset password" : "Atur password"}
+                      </button>
+                      {u.active && <button className="btn sm danger" onClick={() => void deactivateUser(u)}>Nonaktifkan</button>}
+                    </div>
+                  )}
+                  {passwordTarget?.id === u.id && (
+                    <form className="user-password-form" onSubmit={saveAccountPassword}>
+                      <label>Password baru<input autoComplete="new-password" className="field" type="password" value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} minLength={8} required /></label>
+                      <button className="btn primary sm" disabled={busy || accountPassword.length < 8}>{busy ? "Menyimpan…" : "Simpan & aktifkan"}</button>
+                      <button className="btn sm" type="button" onClick={() => setPasswordTarget(null)}>Batal</button>
+                    </form>
+                  )}
+                </div>
+              ))}
+            </section>
           ))}
-          {users.length === 0 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Belum ada data user.</div>}
+          {users.length === 0 && <div className="empty">Belum ada akun.</div>}
         </div>
       </div>
     </div>
@@ -2238,14 +2285,14 @@ function ConfirmSignOutModal({
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="alert-sheet" onClick={(e) => e.stopPropagation()}>
-        <h3>Sign out?</h3>
+        <h3>Keluar dari akun?</h3>
         <p>
-          You will need the password to open the dashboard again. Offline changes still on this
-          device stay in the queue and sync after you sign in.
+          Password diperlukan untuk masuk kembali. Perubahan offline di perangkat ini tetap berada
+          dalam antrean dan akan disinkronkan setelah tersambung.
         </p>
         <div className="alert-actions">
-          <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
-          <button type="button" className="btn primary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn danger" onClick={onConfirm}>Keluar</button>
+          <button type="button" className="btn primary" onClick={onClose}>Batal</button>
         </div>
       </div>
     </div>
@@ -2284,8 +2331,8 @@ function MoreModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Settings</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Pengaturan</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <div className="team-list">
           {canManageTeams && (
@@ -2302,8 +2349,8 @@ function MoreModal({
           )}
           <div className="team-row">
             <div className="team-row-main">
-              <b>Theme</b>
-              <small>Follow the device, or force light or dark</small>
+              <b>Tema</b>
+              <small>Ikuti tema perangkat atau pilih terang/gelap</small>
             </div>
             <div className="seg">
               {(["system", "light", "dark"] as const).map((m) => (
@@ -2313,39 +2360,39 @@ function MoreModal({
                   className={`seg-btn ${theme === m ? "on" : ""}`}
                   onClick={() => onTheme(m)}
                 >
-                  {m === "system" ? "Auto" : m === "light" ? "Light" : "Dark"}
+                  {m === "system" ? "Otomatis" : m === "light" ? "Terang" : "Gelap"}
                 </button>
               ))}
             </div>
           </div>
           <div className="team-row">
             <div className="team-row-main">
-              <b>Alert reminders</b>
-              <small>Sound & notification at ≤1 hour, ≤30 min, or over SLA</small>
+              <b>Pengingat SLA</b>
+              <small>Bunyi dan notifikasi saat tersisa ≤1 jam, ≤30 menit, atau SLA terlewat</small>
             </div>
             <button type="button" className={`btn sm ${alertsOn ? "wa" : ""}`} onClick={onToggleAlerts}>
-              {alertsOn ? "On" : "Off"}
+              {alertsOn ? "Aktif" : "Nonaktif"}
             </button>
           </div>
           {canInstall && (
             <div className="team-row">
               <div className="team-row-main">
-                <b>Install app</b>
-                <small>Add to the home screen for full-screen and offline use</small>
+                <b>Pasang aplikasi</b>
+                <small>Tambahkan ke layar utama untuk akses cepat</small>
               </div>
-              <button type="button" className="btn sm" onClick={onInstall}>Install</button>
+              <button type="button" className="btn sm" onClick={onInstall}>Pasang</button>
             </div>
           )}
           <div className="team-row">
             <div className="team-row-main">
-              <b>Sign out</b>
-              <small>Password is needed to open the dashboard again</small>
+              <b>Keluar</b>
+              <small>Password diperlukan untuk masuk kembali</small>
             </div>
-            <button type="button" className="btn sm danger" onClick={onSignOut}>Sign out</button>
+            <button type="button" className="btn sm danger" onClick={onSignOut}>Keluar</button>
           </div>
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+          <button type="button" className="btn primary" onClick={onClose}>Selesai</button>
         </div>
       </div>
     </div>
