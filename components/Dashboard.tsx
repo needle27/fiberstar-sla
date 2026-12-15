@@ -979,17 +979,27 @@ export default function Dashboard() {
 
       {toast && <div className={`toast ${toast.err ? "err" : ""}`}>{toast.msg}</div>}
 
-      <nav className="tabs">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            className={`tab ${filter === f.key ? "on" : ""} ${f.alert && c[f.key] > 0 ? "alert" : ""}`}
-            onClick={() => setFilter(f.key)}
-          >
-            {f.label} <b>{c[f.key]}</b>
-          </button>
-        ))}
-      </nav>
+      <section className="breakdown" aria-label="Ticket filters">
+        {FILTERS.map((f) => {
+          const count = c[f.key];
+          const share = items.length ? Math.min(100, Math.round((count / items.length) * 100)) : 0;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              className={`bd-row d-${f.key} ${filter === f.key ? "on" : ""}`}
+              onClick={() => setFilter(f.key)}
+            >
+              <span className="bd-top">
+                <span className="bd-dot" />
+                <span className="bd-label">{f.label}</span>
+                <span className={`bd-count ${f.alert && count > 0 ? "alert" : ""}`}>{count}</span>
+              </span>
+              <span className="bd-bar"><i style={{ width: `${share}%` }} /></span>
+            </button>
+          );
+        })}
+      </section>
 
       <div className="tools">
         <input type="search" placeholder="Search ticket, location, device, PIC, team, notes…" value={query} onChange={(e) => setQuery(e.target.value)} />

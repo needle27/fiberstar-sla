@@ -112,7 +112,7 @@ export function badge(i: Incident, now: number) {
 
 export type Tone = "done" | "hold" | "over" | "crit" | "warn" | "ok";
 export function tone(i: Incident, now: number): Tone {
-  if (i.isResolved) return "done";
+  if (i.isResolved) return isLate(i, now) ? "crit" : "done";
   if (i.isPaused) return "hold";
   if (isOverdue(i, now)) return "over";
   if (isCritical(i, now)) return "crit";
