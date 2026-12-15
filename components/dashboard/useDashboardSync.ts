@@ -219,14 +219,8 @@ export function useDashboardSync({
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      if (readQueue().length) void flushQueue(true);
-      else void pull();
-    }, 15_000);
 
     return () => {
-      window.clearInterval(poll);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisibilityChange);

@@ -679,7 +679,7 @@ export default function Dashboard() {
               {online ? "Tersinkron" : "Offline"}
             </span>
           )}
-          <button className="btn sm wide-redundant" onClick={() => { void flushQueue(); void pull(); }} disabled={syncing}>{syncing ? "Menyinkronkan…" : "Segarkan"}</button>
+          <button className="btn sm" onClick={() => { void flushQueue(); void pull(); }} disabled={syncing}>{syncing ? "Menyinkronkan…" : "Segarkan"}</button>
           <button className="btn sm wide-redundant" onClick={() => setSignOutOpen(true)}>Keluar</button>
         </div>
         <p className="motto">

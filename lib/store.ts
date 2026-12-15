@@ -216,8 +216,13 @@ export async function getUserByUsername(username: string): Promise<User | null> 
 }
 
 export async function getUserById(id: string): Promise<User | null> {
-  const users = await listUsers();
-  return users.find((x) => x.id === id) ?? null;
+  if (!hasRedis()) {
+    const user = (await readFile<User>(userFile)).find((candidate) => candidate.id === id);
+    return user ? normalizeUser(user as Partial<User>) : null;
+  }
+  const value = await getRedis().hget<unknown>(USER_KEY, id);
+  const user = parseItem<User>(value);
+  return user ? normalizeUser(user as Partial<User>) : null;
 }
 
 export async function upsertUsers(items: User[]) {
