@@ -239,7 +239,7 @@ const FILTERS: { key: Filter; label: string; alert?: boolean }[] = [
   { key: "all", label: "All" },
   { key: "active", label: "Active" },
   { key: "critical", label: "≤1 Hour", alert: true },
-  { key: "overdue", label: "Over SLA (running)", alert: true },
+  { key: "overdue", label: "Running late", alert: true },
   { key: "late", label: "Over SLA", alert: true },
   { key: "paused", label: "Hold" },
   { key: "resolved", label: "Done" },
