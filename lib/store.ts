@@ -1,16 +1,16 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { getRedis, hasRedis } from "./redis";
+import { getRedis, hasRedis, redisKey } from "./redis";
 import { normalizeIncident } from "./sla";
 import { normalizeTeam } from "./teams";
 import { hashPassword, normalizeUser, sanitizeUsername } from "./users";
 import type { Area, Incident, IncidentActivity, SessionUser, Team, User } from "./types";
 
 // Jika Upstash Redis belum dikonfigurasi (dev lokal), pakai file .data/*.json.
-const INC_KEY = "fiberstar:incidents";
-const TEAM_KEY = "fiberstar:teams";
-const USER_KEY = "fiberstar:users";
-const AREA_KEY = "fiberstar:areas";
+const INC_KEY = redisKey("fiberstar:incidents");
+const TEAM_KEY = redisKey("fiberstar:teams");
+const USER_KEY = redisKey("fiberstar:users");
+const AREA_KEY = redisKey("fiberstar:areas");
 const incFile = path.join(process.cwd(), ".data", "incidents.json");
 const teamFile = path.join(process.cwd(), ".data", "teams.json");
 const userFile = path.join(process.cwd(), ".data", "users.json");
