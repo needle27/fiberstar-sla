@@ -7,16 +7,16 @@
   --muted: #6b7a72;
   --line: rgba(23, 33, 28, 0.10);
   --line-strong: rgba(23, 33, 28, 0.20);
-  --brand: #0b6b3c;
+  --brand: #12603b;
   --brand-ink: #ffffff;
-  --brand-soft: rgba(11, 107, 60, 0.10);
-  --accent: #0b6b3c;
-  --ok: #0b6b3c;
+  --brand-soft: rgba(18, 96, 59, 0.10);
+  --accent: #12603b;
+  --ok: #12603b;
   --warn: #a5660f;
   --crit: #c0392b;
   --over: #7b4fa8;
   --hold: #a85a2d;
-  --done: #0b6b3c;
+  --done: #12603b;
   --radius: 16px;
   --shadow: 0 6px 18px rgba(15, 22, 18, 0.06);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -44,8 +44,11 @@ button { cursor: pointer; }
 .bar {
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  background: var(--brand); color: var(--brand-ink);
-  margin: 0 -16px; padding: calc(18px + env(safe-area-inset-top)) 16px 18px;
+  background: linear-gradient(180deg, #17704a 0%, #0f5b37 100%);
+  color: var(--brand-ink);
+  margin: 0 -16px; padding: calc(16px + env(safe-area-inset-top)) 16px 16px;
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 6px 18px rgba(9, 45, 27, 0.16);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; min-width: 0; }
 .logo {
@@ -56,7 +59,7 @@ button { cursor: pointer; }
 .logo svg { width: 20px; height: 20px; display: block; }
 .logo i { width: 10px; height: 10px; border-radius: 50%; background: #fff; display: block; }
 .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.brand-title { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; color: #fff; white-space: nowrap; }
+.brand-title { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; color: #fff; white-space: nowrap; }
 .motto {
   flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
   margin: 8px 0 0;
@@ -121,7 +124,7 @@ button { cursor: pointer; }
 }
 .btn:hover { background: #e8ecea; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
-.btn.primary:hover { background: #095b33; }
+.btn.primary:hover { background: #0f5132; }
 .btn.danger { color: var(--crit); }
 .btn.danger:hover { background: rgba(192, 57, 43, 0.10); }
 .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 10px; min-height: 34px; }
@@ -548,7 +551,7 @@ textarea.field { resize: vertical; }
   --shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 :root[data-theme="dark"] body { color-scheme: dark; }
-:root[data-theme="dark"] .bar { background: #0b5c35; }
+:root[data-theme="dark"] .bar { background: linear-gradient(180deg, #146344 0%, #0c4a2c 100%); }
 :root[data-theme="dark"] .logo { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.20); }
 :root[data-theme="dark"] .btn {
   background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); color: var(--ink);
