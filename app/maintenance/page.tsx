@@ -74,7 +74,7 @@ export default function Maintenance() {
         </p>
         <h2 style={{ margin: "24px 0 8px", fontSize: 18 }}>Sedang dalam pemeliharaan</h2>
         <p style={{ margin: 0, color: "#a3aaa4", fontSize: 15, lineHeight: 1.55 }}>
-          Dashboard SLA sementara tidak dapat diakses. Silakan coba lagi beberapa saat lagi.
+          Dashboard SLA sementara tidak dapat diakses. <strong>Developer sedang handle FO cut.</strong> Silakan coba lagi beberapa saat lagi.
         </p>
       </section>
     </main>
