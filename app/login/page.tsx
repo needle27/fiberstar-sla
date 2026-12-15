@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function Login() {
+  const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,7 +17,7 @@ export default function Login() {
     const r = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pw }),
+      body: JSON.stringify({ username: username.trim(), password: pw }),
     });
     setBusy(false);
     if (r.ok) {
@@ -24,7 +25,7 @@ export default function Login() {
       router.refresh();
     } else {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      setErr(j.error ?? "Wrong password.");
+      setErr(j.error ?? "Login gagal.");
     }
   }
 
@@ -40,10 +41,14 @@ export default function Login() {
         </div>
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">West, north, center — do better</p>
-        <p>Enter the password to view the dashboard.</p>
-        <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+        <p>Masuk untuk melihat dashboard SLA.</p>
+        <input type="text" placeholder="Username (contoh: pic / leader / superadmin)" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" />
+        <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err && <div className="err">{err}</div>}
-        <button className="btn primary" disabled={busy || !pw}>{busy ? "Checking…" : "Sign in"}</button>
+        <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
+        <p style={{ marginTop: 12, fontSize: 12, color: "var(--muted)" }}>
+          Default (jika belum ada user): <code>superadmin</code>, <code>pic</code>, <code>leader</code> dengan password dari <code>APP_PASSWORD</code>.
+        </p>
       </form>
     </main>
   );
