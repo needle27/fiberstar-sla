@@ -461,6 +461,38 @@ textarea.field { resize: vertical; }
 .team-row-main small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-row-actions { display: flex; gap: 5px; flex: none; }
 
+/* Account management */
+.user-add-details {
+  margin: 12px 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.user-add-details summary { cursor: pointer; color: var(--brand); font-size: 13px; font-weight: 700; }
+.user-groups { display: grid; gap: 14px; margin-top: 12px; }
+.user-group h4 {
+  margin: 0 0 6px; color: var(--muted); font-size: 11px;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.user-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px;
+  align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.user-row-main { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; min-width: 0; align-items: baseline; }
+.user-row-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.user-row-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.user-row-main small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.user-state { justify-self: end; border-radius: 999px; padding: 3px 8px; font-size: 10px; font-weight: 700; }
+.user-state.is-active { color: var(--brand); background: var(--brand-soft); }
+.user-state.is-pending { color: #8a5a00; background: rgba(224, 161, 29, .14); }
+.user-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.user-password-form {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 7px; align-items: end; padding: 10px; border-radius: 10px; background: var(--surface-2);
+}
+.user-password-form label { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
+
 /* compact list */
 .compact-list { display: flex; flex-direction: column; gap: 8px; }
 .crow {
@@ -548,6 +580,8 @@ textarea.field { resize: vertical; }
 
 @media (max-width: 560px) {
   .form-grid { grid-template-columns: 1fr; }
+  .user-password-form { grid-template-columns: 1fr 1fr; }
+  .user-password-form label { grid-column: 1 / -1; }
   .kpi-head { align-items: stretch; }
   .kpi-controls { width: 100%; justify-content: space-between; }
   .bar { gap: 8px; }
@@ -666,6 +700,7 @@ textarea.field { resize: vertical; }
 }
 
 @media (min-width: 960px) {
+  .bar .wide-redundant { display: none; }
   body { padding-left: 96px; }
   .wrap { max-width: 1180px; padding: 0 24px 48px; }
   .bar {

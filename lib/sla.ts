@@ -329,10 +329,10 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
 }
 
 export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
-  { key: "today", label: "Today" },
-  { key: "7d", label: "7 Days" },
-  { key: "month", label: "This month" },
-  { key: "all", label: "All" },
+  { key: "today", label: "Hari ini" },
+  { key: "7d", label: "7 hari" },
+  { key: "month", label: "Bulan ini" },
+  { key: "all", label: "Semua" },
 ];
 
 /** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
@@ -426,39 +426,39 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
     const active = k.running + k.paused;
     return {
       tier: "standby",
-      tierLabel: "IN PROGRESS",
-      motivation: active > 0 ? `${active} in progress` : "No tickets in this period.",
+      tierLabel: "BERJALAN",
+      motivation: active > 0 ? `${active} tiket berjalan` : "Belum ada tiket pada periode ini.",
       neededForTarget: 0,
     };
   }
   if (k.pct === 100) {
     return {
       tier: "elite",
-      tierLabel: "100% ON TIME",
-      motivation: "Target met.",
+      tierLabel: "100% TEPAT WAKTU",
+      motivation: "Target tercapai.",
       neededForTarget: 0,
     };
   }
   if (k.pct >= SLA_TARGET) {
     return {
       tier: "target",
-      tierLabel: "ON TARGET",
-      motivation: "Target met.",
+      tierLabel: "SESUAI TARGET",
+      motivation: "Target tercapai.",
       neededForTarget: 0,
     };
   }
   if (k.pct >= 85) {
     return {
       tier: "chase",
-      tierLabel: "BELOW TARGET",
-      motivation: `+${needed} on-time to target`,
+      tierLabel: "DI BAWAH TARGET",
+      motivation: `Perlu ${needed} tiket tepat waktu lagi`,
       neededForTarget: needed,
     };
   }
   return {
     tier: "focus",
-    tierLabel: "BELOW TARGET",
-    motivation: `+${needed} on-time to target`,
+    tierLabel: "DI BAWAH TARGET",
+    motivation: `Perlu ${needed} tiket tepat waktu lagi`,
     neededForTarget: needed,
   };
 }
@@ -475,7 +475,7 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
     if (!m.has(code)) m.set(code, emptyKpi());
   }
   for (const i of list) {
-    const code = i.tim && i.tim !== "-" ? i.tim.trim() : "No team";
+    const code = i.tim && i.tim !== "-" ? i.tim.trim() : "Belum ditentukan";
     if (!m.has(code)) m.set(code, emptyKpi());
     addKpi(m.get(code)!, i, now);
   }
