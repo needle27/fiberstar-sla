@@ -15,17 +15,24 @@ export function sanitizeUsername(v: unknown) {
   return typeof v === "string" ? v.trim().toLowerCase().slice(0, 64) : "";
 }
 
-export function normalizeUser(u: Partial<User>): User {
+export function normalizeUser(u: Partial<User> & { area?: string }): User {
   const now = Date.now();
   const o = u as Partial<User> & Record<string, unknown>;
   const username = sanitizeUsername(o.username);
+  const areaIds = Array.isArray(o.areaIds)
+    ? o.areaIds.filter((id): id is string => typeof id === "string")
+    : typeof o.area === "string" && o.area.trim()
+      ? [o.area.trim().toLowerCase()]
+      : [];
   return {
     id: typeof o.id === "string" && u.id ? o.id : `usr_${randomUUID().slice(0, 8)}`,
     username,
     name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 80) : username || "User",
     role: normalizeRole(o.role),
-    area: typeof o.area === "string" && o.area.trim() ? o.area.trim().slice(0, 80) : "",
+    areaIds,
     active: typeof o.active === "boolean" ? o.active : true,
+    mustSetPassword: o.mustSetPassword === true,
+    sessionVersion: typeof o.sessionVersion === "number" ? o.sessionVersion : 0,
     passwordHash: typeof o.passwordHash === "string" ? o.passwordHash : "",
     createdAt: typeof o.createdAt === "number" ? o.createdAt : now,
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : now,
@@ -33,7 +40,7 @@ export function normalizeUser(u: Partial<User>): User {
 }
 
 export function toPublicUser(u: User): UserPublic {
-  const { passwordHash: _ph, ...rest } = u;
+  const { passwordHash: _ph, sessionVersion: _sv, ...rest } = u;
   return rest;
 }
 
@@ -52,11 +59,11 @@ export function verifyPassword(password: string, stored: string) {
 }
 
 export function canManageIncidents(role: Role) {
-  return role === "PIC_AREA" || role === "SUPER_ADMIN";
+  return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
 }
 
 export function canManageTeams(role: Role) {
-  return role === "PIC_AREA" || role === "SUPER_ADMIN";
+  return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
 }
 
 export function canViewKpi(_role: Role) {
@@ -74,7 +81,7 @@ export function canManageAllUsers(role: Role) {
 export function roleLabel(role: Role) {
   switch (role) {
     case "PIC_AREA": return "PIC Area";
-    case "LEADER_AREA": return "Leader Area";
-    case "SUPER_ADMIN": return "Super Admin";
+    case "LEADER_AREA": return "City Leader";
+    case "SUPER_ADMIN": return "Superuser";
   }
 }

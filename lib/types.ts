@@ -13,9 +13,24 @@ export interface HoldEntry {
   reason: string;
 }
 
+export interface IncidentActivity {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  summary: string;
+  at: number;
+}
+
 /** Semua waktu disimpan sebagai epoch milidetik. */
 export interface Incident {
   id: string;
+  areaId?: string;
+  createdById?: string;
+  createdByName?: string;
+  updatedById?: string;
+  updatedByName?: string;
+  activity?: IncidentActivity[];
   kind: IncidentKind;
   title: string;
   ticket: string;
@@ -66,6 +81,7 @@ export interface Team {
   name: string;
   members?: string;
   area?: string;
+  areaId?: string;
   isActive?: boolean;
   createdAt: number;
   updatedAt: number;
@@ -73,24 +89,36 @@ export interface Team {
 
 export type Role = "PIC_AREA" | "LEADER_AREA" | "SUPER_ADMIN";
 
+export interface Area {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface User {
   id: string;
   username: string;
   name: string;
   role: Role;
-  area?: string;
+  areaIds: string[];
   active: boolean;
+  mustSetPassword?: boolean;
+  sessionVersion?: number;
   passwordHash: string;
   createdAt: number;
   updatedAt: number;
 }
 
-export type UserPublic = Omit<User, "passwordHash">;
+export type UserPublic = Omit<User, "passwordHash" | "sessionVersion">;
 
 export interface SessionUser {
   id: string;
   username: string;
   name: string;
   role: Role;
-  area?: string;
+  areaIds: string[];
+  sessionVersion?: number;
 }

@@ -42,12 +42,12 @@ export default function Login() {
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">West, north, center — do better</p>
         <p>Masuk untuk melihat dashboard SLA.</p>
-        <input type="text" placeholder="Username (contoh: pic / leader / superadmin)" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" />
+        <input type="text" placeholder="Username (contoh: randi / zaenal.arifin / superadmin)" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" />
         <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err && <div className="err">{err}</div>}
         <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
         <p style={{ marginTop: 12, fontSize: 12, color: "var(--muted)" }}>
-          Default (jika belum ada user): <code>superadmin</code>, <code>pic</code>, <code>leader</code> dengan password dari <code>APP_PASSWORD</code>.
+          Akun awal Superuser: <code>superadmin</code>. Password ditetapkan melalui konfigurasi deployment.
         </p>
       </form>
     </main>

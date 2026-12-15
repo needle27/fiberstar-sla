@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { COOKIE, createSessionToken, safeEqual, sessionCookieOptions } from "@/lib/auth";
+import { COOKIE, createSessionToken, sessionCookieOptions } from "@/lib/auth";
 import { clearFailures, recordFailure, tooManyAttempts } from "@/lib/rate-limit";
 import { ensureBootstrapUsers, getUserByUsername } from "@/lib/store";
 import { verifyPassword, toPublicUser } from "@/lib/users";
@@ -31,27 +31,19 @@ export async function POST(req: Request) {
     );
   }
 
-  // Backward compat: if no username provided, treat as legacy single-password login (super admin)
-  if (!username) {
-    const expected = process.env.APP_PASSWORD;
-    if (!expected) return NextResponse.json({ error: "Password login not configured" }, { status: 400 });
-    if (!password || !safeEqual(password, expected)) {
-      await recordFailure(ip).catch(() => {});
-      return NextResponse.json({ error: "Wrong password" }, { status: 401 });
-    }
-    await ensureBootstrapUsers().catch(() => {});
-    await clearFailures(ip).catch(() => {});
-    const res = NextResponse.json({ ok: true, user: { id: "legacy-admin", username: "admin", name: "Admin", role: "SUPER_ADMIN", area: "" } });
-    res.cookies.set(COOKIE, createSessionToken({ id: "legacy-admin", username: "admin", name: "Admin", role: "SUPER_ADMIN", area: "" }), sessionCookieOptions());
-    return res;
-  }
-
-  if (!password) {
+  if (!username || !password) {
     await recordFailure(ip).catch(() => {});
     return NextResponse.json({ error: "Username and password required" }, { status: 400 });
   }
 
-  await ensureBootstrapUsers();
+  try {
+    await ensureBootstrapUsers();
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Account store is not configured" },
+      { status: 500 },
+    );
+  }
   const user = await getUserByUsername(username);
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
     await recordFailure(ip).catch(() => {});
@@ -59,7 +51,10 @@ export async function POST(req: Request) {
   }
 
   await clearFailures(ip).catch(() => {});
-  const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role, area: user.area || "" };
+  const sessionUser = {
+    id: user.id, username: user.username, name: user.name, role: user.role,
+    areaIds: user.areaIds, sessionVersion: user.sessionVersion ?? 0,
+  };
   const res = NextResponse.json({ ok: true, user: toPublicUser(user) });
   res.cookies.set(COOKIE, createSessionToken(sessionUser), sessionCookieOptions());
   return res;

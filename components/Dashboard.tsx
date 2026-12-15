@@ -3,8 +3,8 @@
 import { FilterBreakdown } from "@/components/FilterBreakdown";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import type { Filter, Incident, KpiPeriod, Role, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
-import { canManageIncidents, canManageTeams, canManageUsers, roleLabel } from "@/lib/users";
+import type { Area, Filter, Incident, KpiPeriod, Role, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
+import { canManageIncidents, canManageTeams, canManageUsers, roleLabel } from "@/lib/permissions";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
 import { activeTeams, newTeamId, normalizeTeam, teamLabel, teamsFromTickets } from "@/lib/teams";
@@ -46,6 +46,12 @@ const QUEUE_KEY = "trident_sla_queue_v1";
 const VIEW_KEY = "trident_sla_view_v1";
 const THEME_KEY = "trident_theme_v1";
 const ALERT_KEY = "trident_sla_alerts_v1";
+let activeStorageUserId = "";
+
+function scopedStorageKey(base: string) {
+  return activeStorageUserId ? `${base}_${activeStorageUserId}` : null;
+}
+
 const PULL_MAX = 96;
 const PULL_TRIGGER = 48;
 
@@ -91,7 +97,9 @@ const useLiveNow = () => useSyncExternalStore(subscribeTick, getLiveNow, getLive
 
 function readCache(): Incident[] | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const key = scopedStorageKey(CACHE_KEY);
+    if (!key) return null;
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as Incident[]).map(normalizeIncident) : null;
@@ -102,7 +110,8 @@ function readCache(): Incident[] | null {
 
 function writeCache(list: Incident[]) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+    const key = scopedStorageKey(CACHE_KEY);
+    if (key) localStorage.setItem(key, JSON.stringify(list));
   } catch {
     // ignore when storage is full or in private mode
   }
@@ -110,7 +119,9 @@ function writeCache(list: Incident[]) {
 
 function readTeamCache(): Team[] | null {
   try {
-    const raw = localStorage.getItem(TEAM_CACHE_KEY);
+    const key = scopedStorageKey(TEAM_CACHE_KEY);
+    if (!key) return null;
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as Team[]).map(normalizeTeam) : null;
@@ -121,7 +132,8 @@ function readTeamCache(): Team[] | null {
 
 function writeTeamCache(list: Team[]) {
   try {
-    localStorage.setItem(TEAM_CACHE_KEY, JSON.stringify(list));
+    const key = scopedStorageKey(TEAM_CACHE_KEY);
+    if (key) localStorage.setItem(key, JSON.stringify(list));
   } catch {
     // ignore when storage is full or in private mode
   }
@@ -129,7 +141,9 @@ function writeTeamCache(list: Team[]) {
 
 function readQueue(): QueuedOp[] {
   try {
-    const raw = localStorage.getItem(QUEUE_KEY);
+    const key = scopedStorageKey(QUEUE_KEY);
+    if (!key) return [];
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as QueuedOp[]) : [];
@@ -140,8 +154,10 @@ function readQueue(): QueuedOp[] {
 
 function writeQueue(q: QueuedOp[]) {
   try {
-    if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
-    else localStorage.removeItem(QUEUE_KEY);
+    const key = scopedStorageKey(QUEUE_KEY);
+    if (!key) return;
+    if (q.length) localStorage.setItem(key, JSON.stringify(q));
+    else localStorage.removeItem(key);
   } catch {
     // abaikan
   }
@@ -243,6 +259,8 @@ export default function Dashboard() {
   const router = useRouter();
   const [items, setItems] = useState<Incident[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [selectedAreaId, setSelectedAreaId] = useState("");
   const [me, setMe] = useState<SessionUser | null>(null);
   const [users, setUsers] = useState<UserPublic[]>([]);
   const [usersOpen, setUsersOpen] = useState(false);
@@ -306,6 +324,7 @@ export default function Dashboard() {
   }, []);
 
   const pull = useCallback(async () => {
+    if (!activeStorageUserId) return;
     if (inflight.current > 0 || flushing.current || pulling.current) return;
     if (readQueue().length > 0) return; // Jangan timpa perubahan lokal yang belum tersinkron.
     pulling.current = true;
@@ -478,12 +497,35 @@ export default function Dashboard() {
         const r = await fetch("/api/me", { cache: "no-store" });
         if (r.status === 401) return unauth();
         const j = await r.json();
-        if (r.ok && j.user) setMe(j.user as SessionUser);
+        if (r.ok && j.user) {
+          const user = j.user as SessionUser;
+          activeStorageUserId = user.id;
+          setMe(user);
+          const ar = await fetch("/api/areas", { cache: "no-store" });
+          const aj = await ar.json().catch(() => ({}));
+          const available = Array.isArray(aj.areas) ? aj.areas as Area[] : [];
+          setAreas(available);
+          setSelectedAreaId(user.areaIds?.[0] || available[0]?.id || "");
+          const cached = readCache();
+          if (cached?.length) {
+            itemsRef.current = cached;
+            setItems(cached);
+            setLoaded(true);
+          }
+          const cachedTeams = readTeamCache();
+          const mergedTeams = adoptTicketTeams(cached ?? [], cachedTeams ?? []);
+          setTeams(mergedTeams);
+          writeTeamCache(mergedTeams);
+          const queued = readQueue();
+          setPendingCount(queued.length);
+          if (queued.length) void flushQueue(true);
+          else void pull();
+        }
       } catch {
         // abaikan; dashboard tetap bisa coba load data
       }
     })();
-  }, [unauth]);
+  }, [adoptTicketTeams, flushQueue, pull, unauth]);
 
   useEffect(() => {
     if (!canUsers) return;
@@ -676,7 +718,11 @@ export default function Dashboard() {
 
   function ingest(raw: string): boolean {
     const ts = Date.now();
-    const parsed = parseAll(raw, ts);
+    if (!selectedAreaId) {
+      say("Pilih area tiket terlebih dahulu.", true);
+      return false;
+    }
+    const parsed = parseAll(raw, ts).map((item) => ({ ...item, areaId: selectedAreaId }));
     if (!parsed.length) {
       say("Could not read the text. Make sure it contains valid ticket text.", true);
       return false;
@@ -875,7 +921,11 @@ export default function Dashboard() {
 
   function saveTeam(next: Team, msg: string) {
     if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
-    const item = normalizeTeam(next);
+    const item = normalizeTeam({
+      ...next,
+      areaId: next.areaId || selectedAreaId,
+      area: areas.find((area) => area.id === (next.areaId || selectedAreaId))?.code || "",
+    });
     const prev = teams;
     const before = prev.find((t) => t.id === item.id);
     const exists = !!before;
@@ -1006,7 +1056,7 @@ export default function Dashboard() {
           {installPrompt && (
             <button className="btn sm install-btn" onClick={triggerInstall}>Install App</button>
           )}
-          {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.area ? ` · ${me.area}` : ""}</span>}
+          {me && <span className="sync-stat" title={me.username}>{roleLabel(me.role)}{me.areaIds.length ? ` · ${me.areaIds.map((id) => areas.find((area) => area.id === id)?.code ?? id).join(", ")}` : " · All areas"}</span>}
           {canTeam && <button className="btn sm teams-btn" onClick={() => setTeamsOpen(true)}>Teams</button>}
           {canUsers && <button className="btn sm users-btn" onClick={() => setUsersOpen(true)}>Users</button>}
           <button className="btn sm settings-btn" onClick={() => setMoreOpen(true)}>Settings</button>
@@ -1045,6 +1095,12 @@ export default function Dashboard() {
 
       {canTicket ? (
       <section className="paste">
+        <label className="hint" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          Area tiket
+          <select className="field" value={selectedAreaId} onChange={(e) => setSelectedAreaId(e.target.value)} style={{ width: "auto", minWidth: 120 }}>
+            {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+          </select>
+        </label>
         <textarea
           ref={pasteRef}
           placeholder="Paste ticket text from WhatsApp here (many tickets at once)…"
@@ -1161,6 +1217,8 @@ export default function Dashboard() {
         <EditModal
           incident={editTarget}
           teams={teams}
+          areas={areas}
+          canReassignArea={me?.role === "SUPER_ADMIN"}
           onClose={() => setEditTarget(null)}
           onSave={saveEdit}
         />
@@ -1179,6 +1237,7 @@ export default function Dashboard() {
         <UsersModal
           me={me}
           users={users}
+          areas={areas}
           onClose={() => setUsersOpen(false)}
           onSaved={(u) => setUsers((prev) => { const n=[...prev.filter(x=>x.id!==u.id), u]; return n.sort((a,b)=>a.name.localeCompare(b.name)); })}
           onDeleted={(id) => setUsers((prev) => prev.filter((u) => u.id !== id))}
@@ -1202,7 +1261,11 @@ export default function Dashboard() {
           alertsOn={alertsOn}
           theme={theme}
           canInstall={!!installPrompt}
+          canManageTeams={canTeam}
+          canManageUsers={canUsers}
           onInstall={() => void triggerInstall()}
+          onManageTeams={() => { setMoreOpen(false); setTeamsOpen(true); }}
+          onManageUsers={() => { setMoreOpen(false); setUsersOpen(true); }}
           onToggleAlerts={() => void toggleAlerts()}
           onTheme={setTheme}
           onSignOut={() => {
@@ -1217,15 +1280,10 @@ export default function Dashboard() {
         <ConfirmDeleteModal
           incident={deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onArchiveInstead={() => {
-            const id = deleteTarget.id;
-            setDeleteTarget(null);
-            toggleArchive(id);
-          }}
           onConfirm={() => {
             const id = deleteTarget.id;
             setDeleteTarget(null);
-            remove([id], "Ticket deleted permanently.");
+            remove([id], "Ticket archived; audit and KPI history are retained.");
           }}
         />
       )}
@@ -1250,15 +1308,15 @@ export default function Dashboard() {
             Menu
           </button>
         )}
-        {canTeam ? (
-          <button onClick={() => setTeamsOpen(true)}>
-            <svg viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M13 20c0-3 2.2-5 5-5" /></svg>
-            Teams
-          </button>
-        ) : canUsers ? (
+        {canUsers ? (
           <button onClick={() => setUsersOpen(true)}>
             <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="3.5" /><path d="M20 8v6M17 11h6" /></svg>
             Users
+          </button>
+        ) : canTeam ? (
+          <button onClick={() => setTeamsOpen(true)}>
+            <svg viewBox="0 0 24 24"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M13 20c0-3 2.2-5 5-5" /></svg>
+            Teams
           </button>
         ) : (
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
@@ -1492,6 +1550,22 @@ function DetailBody({ i }: { i: Incident }) {
         </div>
       )}
       <div className="addr">Open time source: {OPEN_SRC_EN[i.openTimeSource] ?? i.openTimeSource} · SLA {i.slaHours} h</div>
+      {(i.createdByName || i.updatedByName) && (
+        <div className="addr">
+          Diinput oleh <b>{i.createdByName ?? "Tidak diketahui"}</b>
+          {i.updatedByName && <> · Terakhir diubah oleh <b>{i.updatedByName}</b></>}
+        </div>
+      )}
+      {i.activity && i.activity.length > 0 && (
+        <>
+          <h4>Riwayat perubahan ({i.activity.length})</h4>
+          <ul>
+            {[...i.activity].reverse().map((entry) => (
+              <li key={entry.id}>{fmtWIB(entry.at)} · <b>{entry.actorName}</b> · {entry.summary}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {i.holdHistory && i.holdHistory.length > 0 && (
         <>
           <h4>Hold history ({i.holdHistory.length})</h4>
@@ -1538,6 +1612,7 @@ function CompactRow(p: ItemActions) {
           <div className="crow-sub">
             <span title={i.location}>{i.location}</span>
             <span title={i.tim}>· {i.tim}</span>
+            {i.createdByName && <span>· Input oleh {i.createdByName}</span>}
             <span>· Opened {fmtWIB(i.openedAt)}</span>
             {i.isResolved && i.resolvedAt && <span>· Done {fmtWIB(i.resolvedAt)}</span>}
           </div>
@@ -1609,6 +1684,8 @@ function Card(p: ItemActions) {
         <div><span>Impact</span><b>{i.impact} users</b></div>
         <div><span>Device</span><b title={i.device}>{i.device}</b></div>
         <div><span>PIC</span><b title={i.pic}>{i.pic}</b></div>
+        <div><span>Area</span><b>{i.areaId?.toUpperCase() ?? "Unassigned"}</b></div>
+        <div><span>Input oleh</span><b title={i.createdByName}>{i.createdByName ?? "Belum tercatat"}</b></div>
         <div style={{ gridColumn: "1 / -1" }}><span>Team code</span><b title={i.tim}>{i.tim}</b></div>
       </div>
 
@@ -1680,11 +1757,15 @@ function HoldModal({
 function EditModal({
   incident,
   teams,
+  areas,
+  canReassignArea,
   onClose,
   onSave,
 }: {
   incident: Incident;
   teams: Team[];
+  areas: Area[];
+  canReassignArea: boolean;
   onClose: () => void;
   onSave: (updated: Incident) => void;
 }) {
@@ -1700,6 +1781,7 @@ function EditModal({
   const [closeWib, setCloseWib] = useState(() => toWibInputValue(incident.resolvedAt ?? Date.now()));
   const [holdMins, setHoldMins] = useState(() => String(Math.round(totalPausedSec(incident, Date.now()) / 60)));
   const [notes, setNotes] = useState(incident.notes ?? "");
+  const [areaId, setAreaId] = useState(incident.areaId || "");
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -1716,6 +1798,7 @@ function EditModal({
     const endedAt = Date.now();
     onSave({
       ...incident,
+      areaId: canReassignArea ? areaId : incident.areaId,
       title: title.trim() || incident.title,
       tim: tim.trim() || "-",
       pic: pic.trim() || "-",
@@ -1748,6 +1831,15 @@ function EditModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="form-grid">
+          <label>
+            <span>Area tiket</span>
+            {canReassignArea ? (
+              <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+                <option value="">Pilih area</option>
+                {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+              </select>
+            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Belum dipetakan"} readOnly />}
+          </label>
           <label className="full">
             <span>Site / Title</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -1829,33 +1921,25 @@ function EditModal({
 function ConfirmDeleteModal({
   incident,
   onClose,
-  onArchiveInstead,
   onConfirm,
 }: {
   incident: Incident;
   onClose: () => void;
-  onArchiveInstead: () => void;
   onConfirm: () => void;
 }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Delete ticket {incident.ticket}?</h3>
+          <h3>Archive ticket {incident.ticket}?</h3>
           <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <p className="modal-sub">
-          Deleting permanently removes this ticket from the <b>95% KPI</b>.
-          {incident.isResolved && !incident.isArchived
-            ? " To clean up the list but keep KPI history, choose Archive instead."
-            : ""}
+          Ticket will be removed from the active list, but its audit trail and KPI history will be retained.
         </p>
         <div className="modal-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
-          {incident.isResolved && !incident.isArchived && (
-            <button className="btn primary" onClick={onArchiveInstead}>Archive only</button>
-          )}
-          <button className="btn danger" onClick={onConfirm}>Delete permanently</button>
+          <button className="btn danger" onClick={onConfirm}>Archive ticket</button>
         </div>
       </div>
     </div>
@@ -2014,6 +2098,7 @@ function TeamsModal({
 function UsersModal({
   me,
   users,
+  areas,
   onClose,
   onSaved,
   onDeleted,
@@ -2022,6 +2107,7 @@ function UsersModal({
 }: {
   me: SessionUser;
   users: UserPublic[];
+  areas: Area[];
   onClose: () => void;
   onSaved: (u: UserPublic) => void;
   onDeleted: (id: string) => void;
@@ -2032,22 +2118,23 @@ function UsersModal({
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("PIC_AREA");
-  const [area, setArea] = useState("");
+  const [areaId, setAreaId] = useState(me.areaIds[0] || areas[0]?.id || "");
   const [busy, setBusy] = useState(false);
   const canAll = me.role === "SUPER_ADMIN";
 
   async function addUser() {
     setBusy(true);
     try {
+      const areaIds = role === "SUPER_ADMIN" ? [] : role === "LEADER_AREA" ? areas.map((a) => a.id) : [areaId];
       const r = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, name, password, role, area, active: true }),
+        body: JSON.stringify({ username, name, password, role, areaIds }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Gagal menambah user");
       if (j.user) onSaved(j.user as UserPublic);
-      setUsername(""); setName(""); setPassword(""); setArea(""); setRole("PIC_AREA");
+      setUsername(""); setName(""); setPassword(""); setRole("PIC_AREA");
       onInfo(`User ${username} ditambahkan.`);
     } catch (e) {
       onError(e instanceof Error ? e.message : "Gagal menambah user");
@@ -2056,53 +2143,82 @@ function UsersModal({
     }
   }
 
-  async function removeUser(id: string, uname: string) {
+  async function setUserPassword(user: UserPublic) {
     if (!canAll) return;
-    if (!confirm(`Hapus user ${uname}?`)) return;
+    const nextPassword = prompt(`Atur password baru untuk ${user.name} (minimal 8 karakter):`);
+    if (!nextPassword) return;
     try {
-      const r = await fetch("/api/users", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] }) });
+      const r = await fetch("/api/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: user.id, password: nextPassword, active: true }),
+      });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal hapus user");
-      onDeleted(id);
-      onInfo(`User ${uname} dihapus.`);
+      if (!r.ok) throw new Error(j.error || "Gagal mengaktifkan akun");
+      if (j.user) onSaved(j.user as UserPublic);
+      onInfo(`Password akun ${user.username} sudah diperbarui dan akun aktif.`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Gagal hapus user");
+      onError(e instanceof Error ? e.message : "Gagal mengatur password");
     }
   }
+
+  async function deactivateUser(user: UserPublic) {
+    if (!canAll || user.id === me.id) return;
+    if (!confirm(`Nonaktifkan akun ${user.username}?`)) return;
+    try {
+      const r = await fetch("/api/users", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [user.id] }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan user");
+      onDeleted(user.id);
+      onInfo(`User ${user.username} dinonaktifkan.`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Gagal menonaktifkan user");
+    }
+  }
+
+  const areaLabel = (u: UserPublic) => u.areaIds.length
+    ? u.areaIds.map((id) => areas.find((area) => area.id === id)?.code ?? id).join(", ")
+    : "Semua area";
 
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Users</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Kelola akun</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
-        <p className="modal-sub">Tambah akun sesuai role. Leader Area bisa add user (PIC/Leader). Super Admin bisa kelola semua.</p>
-        <div className="modal-sep" />
+        <p className="modal-sub">Akun roster dibuat tanpa password bersama. Superuser mengatur password masing-masing akun di bawah.</p>
         <div className="modal-sep" />
         <div className="modal-form" style={{ display: "grid", gap: 10 }}>
           <label>Nama<input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" /></label>
-          <label>Username<input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoCapitalize="none" /></label>
-          <label>Password<input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 6 karakter" /></label>
+          <label>Username<input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="contoh: nama.belakang" autoCapitalize="none" /></label>
+          <label>Password awal<input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 8 karakter" /></label>
           <label>Role
             <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="PIC_AREA">PIC Area</option>
-              <option value="LEADER_AREA">Leader Area</option>
-              {canAll && <option value="SUPER_ADMIN">Super Admin</option>}
+              {canAll && <option value="LEADER_AREA">City Leader</option>}
+              {canAll && <option value="SUPER_ADMIN">Superuser</option>}
             </select>
           </label>
-          <label>Area (opsional)<input className="field" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Contoh: Jakarta Barat" /></label>
-          <button className="btn primary" onClick={addUser} disabled={busy || !name.trim() || !username.trim() || password.length < 6}>{busy ? "Saving..." : "Add user"}</button>
+          {role === "PIC_AREA" && <label>Area
+            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+              {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+            </select>
+          </label>}
+          <button className="btn primary" onClick={addUser} disabled={busy || !name.trim() || !username.trim() || password.length < 8 || (role === "PIC_AREA" && !areaId)}>{busy ? "Menyimpan…" : "Tambah akun"}</button>
         </div>
         <div className="modal-sep" />
-        <div style={{ display: "grid", gap: 8, maxHeight: 320, overflow: "auto" }}>
+        <div style={{ display: "grid", gap: 8, maxHeight: 360, overflow: "auto" }}>
           {users.map((u) => (
             <div key={u.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 13 }}>{u.name} <span style={{ color: "var(--muted)", fontWeight: 500 }}>@{u.username}</span></div>
-                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{roleLabel(u.role)}{u.area ? ` · ${u.area}` : ""}{u.active ? "" : " · nonaktif"}</div>
+                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{roleLabel(u.role)} · {areaLabel(u)} · {u.active ? "Aktif" : "Menunggu aktivasi"}</div>
               </div>
-              {canAll && u.id !== me.id && <button className="btn sm danger" onClick={() => void removeUser(u.id, u.username)}>Hapus</button>}
+              {canAll && u.id !== me.id && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <button className="btn sm" onClick={() => void setUserPassword(u)}>{u.active ? "Reset password" : "Atur password"}</button>
+                {u.active && <button className="btn sm danger" onClick={() => void deactivateUser(u)}>Nonaktifkan</button>}
+              </div>}
             </div>
           ))}
           {users.length === 0 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Belum ada data user.</div>}
@@ -2141,7 +2257,11 @@ function MoreModal({
   alertsOn,
   theme,
   canInstall,
+  canManageTeams,
+  canManageUsers,
   onInstall,
+  onManageTeams,
+  onManageUsers,
   onToggleAlerts,
   onTheme,
   onSignOut,
@@ -2150,7 +2270,11 @@ function MoreModal({
   alertsOn: boolean;
   theme: ThemeMode;
   canInstall: boolean;
+  canManageTeams: boolean;
+  canManageUsers: boolean;
   onInstall: () => void;
+  onManageTeams: () => void;
+  onManageUsers: () => void;
   onToggleAlerts: () => void;
   onTheme: (mode: ThemeMode) => void;
   onSignOut: () => void;
@@ -2164,6 +2288,18 @@ function MoreModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="team-list">
+          {canManageTeams && (
+            <div className="team-row">
+              <div className="team-row-main"><b>Kelola tim</b><small>Tim lapangan sesuai area yang diizinkan</small></div>
+              <button type="button" className="btn sm" onClick={onManageTeams}>Buka</button>
+            </div>
+          )}
+          {canManageUsers && (
+            <div className="team-row">
+              <div className="team-row-main"><b>Kelola akun</b><small>Tambah atau atur akun pengguna</small></div>
+              <button type="button" className="btn sm" onClick={onManageUsers}>Buka</button>
+            </div>
+          )}
           <div className="team-row">
             <div className="team-row-main">
               <b>Theme</b>

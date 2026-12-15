@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import type { Role, SessionUser } from "./types";
 import { isRole } from "./users";
+import { getUserById } from "./store";
 
 export const COOKIE = "fs_session";
 
@@ -33,19 +34,8 @@ export function createSessionToken(user: SessionUser) {
   return `${payload}.${sign(payload)}`;
 }
 
-// Legacy token support (old single-password session)
-export const legacyToken = () => createHmac("sha256", secret()).update("fiberstar-ok").digest("hex");
-
 export function verifySessionToken(token: string | undefined): SessionUser | null {
   if (!token) return null;
-  // legacy
-  try {
-    if (safeEqual(token, legacyToken())) {
-      return { id: "legacy-admin", username: "admin", name: "Admin", role: "SUPER_ADMIN", area: "" };
-    }
-  } catch {
-    // ignore
-  }
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
   let expected: string;
@@ -63,7 +53,8 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
       username: data.username,
       name: typeof data.name === "string" ? data.name : data.username,
       role: data.role as Role,
-      area: typeof data.area === "string" ? data.area : "",
+      areaIds: Array.isArray(data.areaIds) ? data.areaIds.filter((id): id is string => typeof id === "string") : [],
+      sessionVersion: typeof data.sessionVersion === "number" ? data.sessionVersion : 0,
     };
   } catch {
     return null;
@@ -73,7 +64,20 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
 export async function getSession(): Promise<SessionUser | null> {
   try {
     const v = (await cookies()).get(COOKIE)?.value;
-    return verifySessionToken(v);
+    const tokenUser = verifySessionToken(v);
+    if (!tokenUser) return null;
+    // Reload role/area/active state from storage so a deactivated user or changed role
+    // cannot keep using stale permissions embedded in an old cookie.
+    const current = await getUserById(tokenUser.id);
+    if (!current || !current.active || (tokenUser.sessionVersion ?? 0) !== (current.sessionVersion ?? 0)) return null;
+    return {
+      id: current.id,
+      username: current.username,
+      name: current.name,
+      role: current.role,
+      areaIds: current.areaIds,
+      sessionVersion: current.sessionVersion,
+    };
   } catch {
     return null;
   }

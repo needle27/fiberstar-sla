@@ -11,6 +11,5 @@ export async function GET() {
   await ensureBootstrapUsers().catch(() => {});
   const user = await getUserById(session.id);
   if (user) return NextResponse.json({ user: toPublicUser(user) });
-  // legacy session fallback
-  return NextResponse.json({ user: session });
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
