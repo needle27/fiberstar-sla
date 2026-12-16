@@ -56,9 +56,6 @@ export default function Login() {
         {notice && <div className="ok">{notice}</div>}
         {err && <div className="err">{err}</div>}
         <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
-        <p style={{ marginTop: 12, fontSize: 12, color: "var(--muted)" }}>
-          Akun awal Superuser: <code>superadmin</code>. Password ditetapkan melalui konfigurasi deployment.
-        </p>
       </form>
     </main>
   );
