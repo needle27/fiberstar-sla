@@ -39,6 +39,7 @@ export function useDashboardSync({
   const inflight = useRef(0);
   const flushing = useRef(false);
   const pulling = useRef(false);
+  const lastSyncError = useRef("");
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
 
@@ -98,7 +99,7 @@ export function useDashboardSync({
     flushing.current = true;
     setSyncing(true);
     let sent = 0;
-    let rejected = 0;
+    const rejectedMessages: string[] = [];
     try {
       // Re-read each iteration so edits queued during sync are not lost.
       for (let guard = 0; guard < 200; guard++) {
@@ -113,25 +114,44 @@ export function useDashboardSync({
           unauth();
           return;
         }
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        const serverMessage = typeof payload?.error === "string" && payload.error ? payload.error : "";
         const permanentlyRejected =
           response.status >= 400 && response.status < 500 && response.status !== 429;
-        if (!response.ok && !permanentlyRejected) throw new Error("Sync gagal");
+
+        if (!response.ok && !permanentlyRejected) {
+          // 5xx/429: keep the operation queued, but make the failure explicit.
+          throw new Error(serverMessage || `Server mengembalikan HTTP ${response.status}`);
+        }
 
         const remaining = readQueue().filter((entry) => entry.id !== operation.id);
         writeQueue(remaining);
         setPendingCount(remaining.length);
-        if (permanentlyRejected) rejected++;
-        else sent++;
+        if (permanentlyRejected) {
+          // 4xx will never succeed on retry: drop it and surface the server reason.
+          rejectedMessages.push(serverMessage || `Perubahan ditolak (HTTP ${response.status})`);
+        } else {
+          sent++;
+        }
       }
       setOnline(true);
-      if (!quiet && (sent > 0 || rejected > 0)) {
+      lastSyncError.current = "";
+      if (!quiet && (sent > 0 || rejectedMessages.length > 0)) {
         const parts: string[] = [];
         if (sent > 0) parts.push(`${sent} perubahan tersinkron`);
-        if (rejected > 0) parts.push(`${rejected} perubahan ditolak server`);
-        say(`${parts.join(", ")}.`, rejected > 0);
+        if (rejectedMessages.length > 0) {
+          const detail = rejectedMessages.slice(0, 2).join("; ");
+          parts.push(`${rejectedMessages.length} perubahan ditolak: ${detail}${rejectedMessages.length > 2 ? " …" : ""}`);
+        }
+        say(`${parts.join(", ")}.`, rejectedMessages.length > 0);
       }
-    } catch {
+    } catch (e) {
       setOnline(false);
+      const message = e instanceof Error ? e.message : "Sinkronisasi gagal";
+      const text = `Sinkronisasi gagal: ${message}. Perubahan tetap di antrean dan dicoba lagi.`;
+      // Avoid spamming the same error every 15s, but never hide a new failure.
+      if (!quiet || lastSyncError.current !== text) say(text, true);
+      lastSyncError.current = text;
     } finally {
       flushing.current = false;
       setSyncing(false);
@@ -163,7 +183,7 @@ export function useDashboardSync({
       }
       if (!response.ok) {
         const payload = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(payload.error ?? "Gagal menyimpan perubahan");
+        throw new Error(payload.error ?? `Gagal menyimpan perubahan (HTTP ${response.status})`);
       }
 
       const payload = await response.json().catch(() => ({})) as { conflicts?: Incident[] };
@@ -174,10 +194,11 @@ export function useDashboardSync({
         return;
       }
       setOnline(true);
-    } catch {
+    } catch (e) {
       setOnline(false);
       enqueue(method, body);
-      say("Koneksi terputus — perubahan masuk antrean dan disinkronkan saat online.");
+      const message = e instanceof Error ? e.message : "Koneksi terputus";
+      say(`Perubahan masuk antrean: ${message}`, true);
     } finally {
       inflight.current--;
     }

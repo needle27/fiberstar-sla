@@ -3,7 +3,7 @@ import path from "path";
 import { assertServerOnlyStorageConfig, dataNamespace, storageBackend } from "./backend";
 import { query, withTransaction } from "./postgres";
 import { getRedis, hasRedis, redisKey } from "./redis";
-import { normalizeIncident } from "./sla";
+import { DEFAULT_SLA_HOURS, normalizeIncident } from "./sla";
 import { normalizeTeam } from "./teams";
 import { hashPassword, normalizeUser, sanitizeUsername } from "./users";
 import type { Area, Incident, IncidentActivity, SessionUser, Team, User } from "./types";
@@ -11,6 +11,14 @@ import type { Area, Incident, IncidentActivity, SessionUser, Team, User } from "
 assertServerOnlyStorageConfig();
 
 type UpsertIncidentResult = { conflicts: Incident[] };
+
+/** User-facing validation error: API routes must map this to HTTP 400 (not 500). */
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
 
 const NS = dataNamespace();
 const backend = storageBackend();
@@ -146,8 +154,11 @@ function incidentParams(i: Incident) {
   const anyI = i as any;
   return [
     NS, i.id, i.areaId ?? null, i.createdById ?? null, i.createdByName ?? null, i.updatedById ?? null, i.updatedByName ?? null,
-    i.kind, i.title, i.ticket, i.secondaryTicket, i.crt, i.location, i.address, i.device, i.portPon, i.impact, i.pic, i.tim, i.contact,
-    i.openedAt, null, i.resolvedAt ?? null, i.slaHours, i.rawText ?? "", anyI.source ?? "paste",
+    // The schema declares these NOT NULL; coalesce partial/offline payloads so a
+    // missing optional field can never turn a client write into HTTP 500.
+    i.kind ?? "", i.title ?? "", i.ticket ?? "", i.secondaryTicket ?? "", i.crt ?? "", i.location ?? "", i.address ?? "",
+    i.device ?? "", i.portPon ?? "", i.impact ?? 0, i.pic ?? "", i.tim ?? "", i.contact ?? "",
+    i.openedAt ?? Date.now(), null, i.resolvedAt ?? null, i.slaHours ?? DEFAULT_SLA_HOURS, i.rawText ?? "", anyI.source ?? "paste",
     i.isResolved ?? false, i.isArchived ?? false, i.archivedAt ?? null, i.restoredAt ?? null, i.isPaused ?? false, i.pauseStartedAt ?? null,
     i.pausedSeconds ?? 0, anyI.totalPausedSeconds ?? i.pausedSeconds ?? 0, i.holdReason ?? "", anyI.holdCount ?? (i.holdHistory?.length ?? 0),
     JSON.stringify(i.holdHistory ?? []), JSON.stringify(i.complaints ?? []), JSON.stringify(i.actionItems ?? []),
@@ -286,7 +297,7 @@ async function pgUpsertIncidents(items: Incident[], actor?: SessionUser, validat
 
       // Let validator inspect stored row and normalize final area/permissions.
       const err = validate?.(prev, merged);
-      if (err) throw new Error(err);
+      if (err) throw new ValidationError(err);
 
       // Idempotent offline retry: same version and same meaningful payload => no-op, no duplicate audit.
       if (prev && (prev.version ?? 0) === (merged.version ?? 0) && sameMeaningfulIncident(prev, merged)) {
@@ -408,10 +419,10 @@ export async function listIncidents(areaIds?: string[] | null): Promise<Incident
     const set = new Set(areaIds);
     return all.filter((i) => i.areaId && set.has(i.areaId));
   }
-  if (areaIds === null) { // SUPER_ADMIN all
-    return pgListIncidents();
-  }
-  if (!areaIds || areaIds.length === 0) return [];
+  // No argument means "all rows in this namespace" (same as Redis/file mode).
+  // An explicit empty array is a real empty scope and must stay empty.
+  if (areaIds === null || areaIds === undefined) return pgListIncidents();
+  if (areaIds.length === 0) return [];
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident).map(stripRaw);
 }
@@ -422,11 +433,11 @@ export async function listIncidentsForServer(areaIds?: string[] | null): Promise
     const set = new Set(areaIds);
     return all.filter((i) => i.areaId && set.has(i.areaId));
   }
-  if (areaIds === null) {
+  if (areaIds === null || areaIds === undefined) {
     const res = await query<any>(`select * from incidents where namespace = $1 order by opened_at desc`, [NS]);
     return res.rows.map(rowToIncident);
   }
-  if (!areaIds || areaIds.length === 0) return [];
+  if (areaIds.length === 0) return [];
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident);
 }
@@ -437,8 +448,8 @@ export async function listTeams(areaIds?: string[] | null): Promise<Team[]> {
     const set = new Set(areaIds);
     return all.filter((t) => t.areaId && set.has(t.areaId));
   }
-  if (areaIds === null) return pgListTeams();
-  if (!areaIds || areaIds.length === 0) return [];
+  if (areaIds === null || areaIds === undefined) return pgListTeams();
+  if (areaIds.length === 0) return [];
   const res = await query<any>(`select * from teams where namespace = $1 and area_id = any($2::text[]) order by code asc`, [NS, areaIds]);
   return res.rows.map(rowToTeam);
 }
@@ -449,8 +460,8 @@ export async function listAreas(areaIds?: string[] | null): Promise<Area[]> {
     const set = new Set(areaIds);
     return all.filter((a) => set.has(a.id));
   }
-  if (areaIds === null) return pgListAreas();
-  if (!areaIds || areaIds.length === 0) return [];
+  if (areaIds === null || areaIds === undefined) return pgListAreas();
+  if (areaIds.length === 0) return [];
   const res = await query<any>(`select * from areas where namespace = $1 and id = any($2::text[]) order by code asc`, [NS, areaIds]);
   return res.rows.map(rowToArea);
 }
@@ -477,7 +488,7 @@ export async function upsertIncidentsChecked(items: Incident[], actor: SessionUs
   for (const incoming of items) {
     const prev = (await listIncidentsRaw()).find((i) => i.id === incoming.id) ?? null;
     const err = validate(prev, incoming);
-    if (err) throw new Error(err);
+    if (err) throw new ValidationError(err);
   }
   return kvUpsertIncidents(items, actor);
 }

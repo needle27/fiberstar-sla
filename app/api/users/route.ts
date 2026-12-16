@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   if (role === "PIC_AREA" && areaIds.length !== 1) return bad("Akun PIC harus terikat tepat ke satu area.");
   if (role === "LEADER_AREA" && session.role !== "SUPER_ADMIN") return forbidden();
   if (session.role !== "SUPER_ADMIN" && areaIds.some((id) => !session.areaIds.includes(id))) return forbidden();
-  const validAreas = new Set((await listAreas()).filter((area) => area.active).map((area) => area.id));
+  const validAreas = new Set((await listAreas(null)).filter((area) => area.active).map((area) => area.id));
   if (areaIds.some((id) => !validAreas.has(id))) return bad("Area tidak valid.");
   if (role === "LEADER_AREA" && areaIds.length !== validAreas.size) return bad("City Leader harus memiliki akses ke seluruh area operasional.");
   if (role === "SUPER_ADMIN" && areaIds.length) return bad("Superuser tidak dibatasi oleh area.");

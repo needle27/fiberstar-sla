@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { listAreas, listIncidents, listTeams, upsertIncidentsChecked } from "@/lib/store";
+import { listAreas, listIncidents, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser, Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +9,12 @@ const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status
 const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const fail = (e: unknown) => {
   const message = e instanceof Error ? e.message : "Server error";
+  // Validation problems are client-correctable: 400, not 500. The sync hook treats
+  // 4xx as permanent rejections instead of retrying forever via the offline queue.
+  if (e instanceof ValidationError) {
+    const status = message === "Forbidden" ? 403 : 400;
+    return NextResponse.json({ error: status === 403 ? "Forbidden" : message }, { status });
+  }
   const status = message === "Forbidden" ? 403 : 500;
   return NextResponse.json({ error: status === 403 ? "Forbidden" : message }, { status });
 };
@@ -68,7 +74,7 @@ export async function POST(req: Request) {
     const valid = body.incidents.filter(isValidIncident);
     if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
     const allAreaIds = new Set(areas.map((a) => a.id));
 
     // Prepare request-side area assignment; authoritative stored-row checks happen in upsertIncidentsChecked.
@@ -96,7 +102,9 @@ export async function POST(req: Request) {
         areaId = incoming.areaId || body.targetAreaId || teamArea(incoming.tim, teams);
       }
 
-      if (!areaId || !allAreaIds.has(areaId)) return "Tentukan area JAK1/JAK2 untuk tiket ini.";
+      if (!areaId || !allAreaIds.has(areaId)) {
+        return `Tiket ${incoming.ticket || incoming.id}: tentukan area JAK1/JAK2 untuk tiket ini.`;
+      }
       if (!canAccessArea(session, areaId)) return "Forbidden";
 
       const assignedTeamArea = teamArea(incoming.tim, teams);
@@ -125,7 +133,7 @@ export async function DELETE(req: Request) {
     const body = (await req.json()) as { ids?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
     const allAreaIds = new Set(areas.map((a) => a.id));
     const ids = [...new Set(body.ids.map(String).filter(Boolean))];
     // Build archive updates; only for existing rows. Missing IDs are ignored to keep idempotent behavior.
