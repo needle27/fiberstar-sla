@@ -8,9 +8,7 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await ensureBootstrapUsers();
-  const areas = await listAreas();
-  const visible = session.role === "SUPER_ADMIN"
-    ? areas
-    : areas.filter((area) => session.areaIds.includes(area.id));
-  return NextResponse.json({ areas: visible.filter((area) => area.active) });
+  const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
+  const areas = await listAreas(areaScope);
+  return NextResponse.json({ areas: areas.filter((area) => area.active) });
 }

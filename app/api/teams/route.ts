@@ -13,7 +13,8 @@ export async function GET() {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
-    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
+    const [teams, areas] = await Promise.all([listTeams(areaScope), listAreas(session.role === "SUPER_ADMIN" ? null : session.areaIds)]);
     const mapped = teams.map((t) => ({
       ...t,
       areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
   try {
     const { teams: input } = (await req.json()) as { teams?: unknown };
     if (!Array.isArray(input) || input.length > 200) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    const [existing, areas] = await Promise.all([listTeams(), listAreas()]);
+    const [existing, areas] = await Promise.all([listTeams(null), listAreas(null)]);
     const existingById = new Map(existing.map((t) => [t.id, t]));
     const areaIds = new Set(areas.map((a) => a.id));
     const valid: Team[] = [];
@@ -67,7 +68,7 @@ export async function DELETE(req: Request) {
   try {
     const body = (await req.json()) as { ids?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
     const ids = body.ids.map(String);
     const selected = teams.filter((t) => ids.includes(t.id));
     for (const t of selected) {
