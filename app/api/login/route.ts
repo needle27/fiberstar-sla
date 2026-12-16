@@ -17,7 +17,10 @@ export async function POST(req: Request) {
       );
     }
   } catch {
-    // Redis bermasalah: izinkan percobaan login daripada mengunci semua orang.
+    return NextResponse.json(
+      { error: "Login temporarily unavailable. Please try again." },
+      { status: 503 },
+    );
   }
 
   const body = (await req.json().catch(() => ({}))) as { username?: string; password?: string };
@@ -32,7 +35,7 @@ export async function POST(req: Request) {
   }
 
   if (!username || !password) {
-    await recordFailure(ip).catch(() => {});
+    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
     return NextResponse.json({ error: "Username and password required" }, { status: 400 });
   }
 
@@ -46,11 +49,11 @@ export async function POST(req: Request) {
   }
   const user = await getUserByUsername(username);
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
-    await recordFailure(ip).catch(() => {});
+    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
     return NextResponse.json({ error: "Wrong username or password" }, { status: 401 });
   }
 
-  await clearFailures(ip).catch(() => {});
+  try { await clearFailures(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
   const sessionUser = {
     id: user.id, username: user.username, name: user.name, role: user.role,
     areaIds: user.areaIds, sessionVersion: user.sessionVersion ?? 0,

@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { listAreas, listIncidents, listTeams, upsertIncidents } from "@/lib/store";
+import { listAreas, listIncidents, listTeams, upsertIncidentsChecked } from "@/lib/store";
 import type { Incident, SessionUser, Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
+const fail = (e: unknown) => {
+  const message = e instanceof Error ? e.message : "Server error";
+  const status = message === "Forbidden" ? 403 : 500;
+  return NextResponse.json({ error: status === 403 ? "Forbidden" : message }, { status });
+};
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function isValidIncident(i: unknown): i is Incident {
@@ -19,7 +23,9 @@ function isValidIncident(i: unknown): i is Incident {
 }
 
 function teamArea(teamCode: string, teams: Team[]): string | undefined {
-  const matches = teams.filter((t) => t.code.trim().toLowerCase() === teamCode.trim().toLowerCase());
+  const code = teamCode.trim().toLowerCase();
+  if (!code) return undefined;
+  const matches = teams.filter((t) => t.code.trim().toLowerCase() === code);
   const ids = [...new Set(matches.map((t) => t.areaId || t.area?.trim().toLowerCase()).filter((x): x is string => !!x))];
   return ids.length === 1 ? ids[0] : undefined;
 }
@@ -33,16 +39,21 @@ export async function GET() {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
-    const [incidents, teams, areas] = await Promise.all([listIncidents(), listTeams(), listAreas()]);
+    const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
+    const [incidents, teams, areas] = await Promise.all([
+      listIncidents(areaScope),
+      listTeams(areaScope),
+      listAreas(areaScope),
+    ]);
     const migratedTeams = teams.map((t) => ({
       ...t,
       areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
     }));
-    const scopedTeams = migratedTeams.filter((t) => canAccessArea(session, t.areaId));
     const scopedIncidents = incidents
       .map((i) => ({ ...i, areaId: i.areaId || teamArea(i.tim, migratedTeams) }))
       .filter((i) => canAccessArea(session, i.areaId));
-    return NextResponse.json({ incidents: scopedIncidents, teams: scopedTeams });
+    // API contract: list response contains incidents + teams. rawText is stripped by store for bandwidth.
+    return NextResponse.json({ incidents: scopedIncidents, teams: migratedTeams });
   } catch (e) {
     return fail(e);
   }
@@ -57,34 +68,50 @@ export async function POST(req: Request) {
     const valid = body.incidents.filter(isValidIncident);
     if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-    const [stored, teams, areas] = await Promise.all([listIncidents(), listTeams(), listAreas()]);
+    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
     const allAreaIds = new Set(areas.map((a) => a.id));
-    const byId = new Map(stored.map((i) => [i.id, i]));
+
+    // Prepare request-side area assignment; authoritative stored-row checks happen in upsertIncidentsChecked.
     const prepared: Incident[] = [];
     for (const incoming of valid) {
-      const previous = byId.get(incoming.id);
+      let areaId = incoming.areaId || body.targetAreaId;
+      if (!areaId) {
+        const inferred = teamArea(incoming.tim, teams);
+        // Only infer from team code when mapping is unambiguous.
+        if (inferred) areaId = inferred;
+      }
+      if (session.role === "PIC_AREA") areaId = session.areaIds[0] || areaId;
+      // area may be resolved later against stored row in validator for updates; for creates require it.
+      prepared.push({ ...incoming, ...(areaId ? { areaId } : {}) });
+    }
+
+    const { conflicts } = await upsertIncidentsChecked(prepared, session, (previous, incoming) => {
       const existingArea = previous?.areaId || (previous ? teamArea(previous.tim, teams) : undefined);
       let areaId = existingArea;
       if (!previous) {
-        areaId = session.role === "PIC_AREA" ? session.areaIds[0] : (incoming.areaId || body.targetAreaId);
+        areaId = session.role === "PIC_AREA" ? session.areaIds[0] : (incoming.areaId || body.targetAreaId || teamArea(incoming.tim, teams));
       } else if (session.role === "SUPER_ADMIN" && incoming.areaId) {
         areaId = incoming.areaId;
       } else if (!areaId) {
-        areaId = incoming.areaId || body.targetAreaId;
+        areaId = incoming.areaId || body.targetAreaId || teamArea(incoming.tim, teams);
       }
-      if (!areaId || !allAreaIds.has(areaId)) return NextResponse.json({ error: "Tentukan area JAK1/JAK2 untuk tiket ini." }, { status: 400 });
-      if (!canAccessArea(session, areaId)) return forbidden();
+
+      if (!areaId || !allAreaIds.has(areaId)) return "Tentukan area JAK1/JAK2 untuk tiket ini.";
+      if (!canAccessArea(session, areaId)) return "Forbidden";
+
       const assignedTeamArea = teamArea(incoming.tim, teams);
       if (assignedTeamArea && assignedTeamArea !== areaId) {
-        return NextResponse.json({ error: "Area tiket harus sesuai dengan area tim yang dipilih." }, { status: 400 });
+        return "Area tiket harus sesuai dengan area tim yang dipilih.";
       }
       // PIC Area cannot move records across areas, including by forging the request payload.
-      if (session.role === "PIC_AREA" && previous && existingArea !== session.areaIds[0]) return forbidden();
-      if (previous && existingArea && incoming.areaId && incoming.areaId !== existingArea && session.role !== "SUPER_ADMIN") return forbidden();
-      prepared.push({ ...incoming, areaId });
-    }
+      if (session.role === "PIC_AREA" && previous && existingArea && existingArea !== session.areaIds[0]) return "Forbidden";
+      if (previous && existingArea && incoming.areaId && incoming.areaId !== existingArea && session.role !== "SUPER_ADMIN") return "Forbidden";
 
-    const { conflicts } = await upsertIncidents(prepared, session);
+      // Normalize final area used for write.
+      incoming.areaId = areaId;
+      return null;
+    });
+
     return NextResponse.json({ ok: true, conflicts });
   } catch (e) {
     return fail(e);
@@ -97,21 +124,45 @@ export async function DELETE(req: Request) {
   try {
     const body = (await req.json()) as { ids?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
-    const [incidents, teams] = await Promise.all([listIncidents(), listTeams()]);
+
+    const [teams, areas] = await Promise.all([listTeams(), listAreas()]);
+    const allAreaIds = new Set(areas.map((a) => a.id));
+    const ids = [...new Set(body.ids.map(String).filter(Boolean))];
+    // Build archive updates; only for existing rows. Missing IDs are ignored to keep idempotent behavior.
+    // We need stored rows for permission checks; fetch through store API by listing scoped is not enough.
+    const incidents = await listIncidentsRawForDelete();
     const byId = new Map(incidents.map((i) => [i.id, i]));
     const updates: Incident[] = [];
-    for (const rawId of body.ids) {
-      const id = String(rawId);
+    for (const id of ids) {
       const item = byId.get(id);
       if (!item) continue;
       const areaId = item.areaId || teamArea(item.tim, teams);
-      if (!canAccessArea(session, areaId)) return forbidden();
-      updates.push({ ...item, areaId, isArchived: true, archivedAt: Date.now(), version: (item.version ?? 0) + 1, updatedAt: Date.now() });
+      if (!areaId || !allAreaIds.has(areaId)) {
+        // legacy ambiguous row: do not archive via blind area expansion
+        if (session.role !== "SUPER_ADMIN") return forbidden();
+      }
+      updates.push({ ...item, areaId: areaId || item.areaId, isArchived: true, archivedAt: Date.now(), version: (item.version ?? 0) + 1, updatedAt: Date.now() });
     }
-    if (updates.length) await upsertIncidents(updates, session);
+
+    if (updates.length) {
+      await upsertIncidentsChecked(updates, session, (previous, incoming) => {
+        if (!previous) return "Tiket tidak ditemukan.";
+        const areaId = previous.areaId || teamArea(previous.tim, teams) || incoming.areaId;
+        if (!areaId || !canAccessArea(session, areaId)) return "Forbidden";
+        // Force archive-only mutation target area to stored area.
+        incoming.areaId = areaId;
+        return null;
+      });
+    }
     // Deletion endpoint is an archive operation so the audit trail and KPI records remain available.
     return NextResponse.json({ ok: true, archived: updates.length });
   } catch (e) {
     return fail(e);
   }
+}
+
+// Internal helper via store module boundary.
+async function listIncidentsRawForDelete(): Promise<Incident[]> {
+  const mod = await import("@/lib/store");
+  return mod.listIncidentsForServer();
 }
