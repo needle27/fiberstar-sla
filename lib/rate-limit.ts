@@ -71,26 +71,28 @@ export async function recordFailure(ip: string): Promise<void> {
   const now = Date.now();
   try {
     await query(
+      // Explicit bigint casts: `$3 + $4` with two untyped parameters makes Postgres
+      // report "operator is not unique: unknown + unknown" and breaks failure tracking.
       `insert into login_attempts (namespace, ip, fail_count, first_failed_at, blocked_until, updated_at)
-       values ($1, $2, 1, $3, $3 + $4, $3)
+       values ($1, $2, 1, $3::bigint, $3::bigint + $4::bigint, $3::bigint)
        on conflict (namespace, ip) do update set
          fail_count = case
-           when login_attempts.blocked_until > $3 and login_attempts.fail_count >= $5 then login_attempts.fail_count
-           when ($3 - login_attempts.first_failed_at) >= $4 then 1
+           when login_attempts.blocked_until > $3::bigint and login_attempts.fail_count >= $5 then login_attempts.fail_count
+           when ($3::bigint - login_attempts.first_failed_at) >= $4::bigint then 1
            else login_attempts.fail_count + 1
          end,
          first_failed_at = case
-           when login_attempts.blocked_until > $3 and login_attempts.fail_count >= $5 then login_attempts.first_failed_at
-           when ($3 - login_attempts.first_failed_at) >= $4 then $3
+           when login_attempts.blocked_until > $3::bigint and login_attempts.fail_count >= $5 then login_attempts.first_failed_at
+           when ($3::bigint - login_attempts.first_failed_at) >= $4::bigint then $3::bigint
            else login_attempts.first_failed_at
          end,
          blocked_until = case
-           when login_attempts.blocked_until > $3 and login_attempts.fail_count >= $5 then login_attempts.blocked_until
-           when ($3 - login_attempts.first_failed_at) >= $4 then $3 + $4
-           when login_attempts.fail_count + 1 >= $5 then login_attempts.first_failed_at + $4
-           else login_attempts.first_failed_at + $4
+           when login_attempts.blocked_until > $3::bigint and login_attempts.fail_count >= $5 then login_attempts.blocked_until
+           when ($3::bigint - login_attempts.first_failed_at) >= $4::bigint then $3::bigint + $4::bigint
+           when login_attempts.fail_count + 1 >= $5 then login_attempts.first_failed_at + $4::bigint
+           else login_attempts.first_failed_at + $4::bigint
          end,
-         updated_at = $3`,
+         updated_at = $3::bigint`,
       [NS, ip, now, WINDOW_MS, LIMIT],
     );
     if (Math.random() < 0.02) {

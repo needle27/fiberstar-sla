@@ -1,0 +1,90 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+export function ChangePasswordModal({
+  username,
+  onClose,
+  onError,
+}: {
+  username: string;
+  onClose: () => void;
+  onError: (msg: string) => void;
+}) {
+  const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (newPassword.length < 8) {
+      setError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Konfirmasi password baru tidak cocok.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await fetch("/api/me/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const j = await r.json().catch(() => ({})) as { error?: string; requireLogin?: boolean };
+      if (!r.ok) throw new Error(j.error ?? "Gagal mengubah password.");
+
+      // The API bumps sessionVersion, so this session is already invalid. Send the
+      // user to login and show a durable message there (toast would vanish on navigate).
+      sessionStorage.setItem("fs_pw_changed", "1");
+      onClose();
+      router.replace("/login");
+      router.refresh();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Gagal mengubah password.";
+      setError(message);
+      onError(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Ganti password saya</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+        </div>
+        <p className="modal-sub">
+          Akun <b>@{username}</b>. Masukkan password lama, lalu password baru minimal 8 karakter.
+          Setelah berhasil Anda harus masuk lagi.
+        </p>
+        <form className="modal-form" style={{ display: "grid", gap: 10 }} onSubmit={submit}>
+          <label>Password lama
+            <input className="field" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+          </label>
+          <label>Password baru
+            <input className="field" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
+          </label>
+          <label>Ulangi password baru
+            <input className="field" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
+          </label>
+          {error && <div className="err" style={{ color: "var(--crit)", fontSize: 13 }}>{error}</div>}
+          <div className="modal-foot" style={{ padding: 0 }}>
+            <button type="button" className="btn sm" onClick={onClose}>Batal</button>
+            <button type="submit" className="btn primary sm" disabled={busy || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}>
+              {busy ? "Menyimpan…" : "Simpan password"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

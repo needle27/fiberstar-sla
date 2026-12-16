@@ -7,6 +7,7 @@ import { ConfirmArchiveModal, EditModal, HoldModal } from "@/components/dashboar
 import { TeamsModal } from "@/components/dashboard/modals/TeamsModal";
 import { UsersModal } from "@/components/dashboard/modals/UsersModal";
 import { ConfirmSignOutModal, MoreModal } from "@/components/dashboard/modals/SettingsModal";
+import { ChangePasswordModal } from "@/components/dashboard/modals/ChangePasswordModal";
 import { currentAlertLevel, notifyBrowser, playAlertTone } from "@/components/dashboard/alerts";
 import type { AlertLevel } from "@/components/dashboard/alerts";
 import { ALERT_KEY, THEME_KEY, VIEW_KEY, writeIncidentCache, writeTeamCache } from "@/components/dashboard/storage";
@@ -72,6 +73,7 @@ export default function Dashboard() {
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
   const [period, setPeriod] = useState<KpiPeriod>("all");
@@ -860,6 +862,14 @@ export default function Dashboard() {
         />
       )}
 
+      {passwordOpen && me && (
+        <ChangePasswordModal
+          username={me.username}
+          onClose={() => setPasswordOpen(false)}
+          onError={(msg) => say(msg, true)}
+        />
+      )}
+
       {signOutOpen && (
         <ConfirmSignOutModal
           onClose={() => setSignOutOpen(false)}
@@ -880,6 +890,7 @@ export default function Dashboard() {
           onInstall={() => void triggerInstall()}
           onManageTeams={() => { setMoreOpen(false); setTeamsOpen(true); }}
           onManageUsers={() => { setMoreOpen(false); setUsersOpen(true); }}
+          onChangePassword={() => { setMoreOpen(false); setPasswordOpen(true); }}
           onToggleAlerts={() => void toggleAlerts()}
           onTheme={setTheme}
           onSignOut={() => {

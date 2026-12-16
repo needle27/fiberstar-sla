@@ -36,6 +36,7 @@ export function MoreModal({
   onInstall,
   onManageTeams,
   onManageUsers,
+  onChangePassword,
   onToggleAlerts,
   onTheme,
   onSignOut,
@@ -49,6 +50,7 @@ export function MoreModal({
   onInstall: () => void;
   onManageTeams: () => void;
   onManageUsers: () => void;
+  onChangePassword: () => void;
   onToggleAlerts: () => void;
   onTheme: (mode: ThemeMode) => void;
   onSignOut: () => void;
@@ -110,6 +112,13 @@ export function MoreModal({
               <button type="button" className="btn sm" onClick={onInstall}>Pasang</button>
             </div>
           )}
+          <div className="team-row">
+            <div className="team-row-main">
+              <b>Ganti password saya</b>
+              <small>Ubah password akun ini dengan verifikasi password lama</small>
+            </div>
+            <button type="button" className="btn sm" onClick={onChangePassword}>Buka</button>
+          </div>
           <div className="team-row">
             <div className="team-row-main">
               <b>Keluar</b>

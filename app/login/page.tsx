@@ -1,14 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function Login() {
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    // Set by the self-service password change flow after the session is invalidated.
+    if (sessionStorage.getItem("fs_pw_changed") === "1") {
+      sessionStorage.removeItem("fs_pw_changed");
+      setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
+    }
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -44,6 +53,7 @@ export default function Login() {
         <p>Masuk untuk melihat dashboard SLA.</p>
         <input type="text" placeholder="Username (contoh: randi / zaenal.arifin / superadmin)" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" />
         <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {notice && <div className="ok">{notice}</div>}
         {err && <div className="err">{err}</div>}
         <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
         <p style={{ marginTop: 12, fontSize: 12, color: "var(--muted)" }}>

@@ -299,6 +299,7 @@ button { cursor: pointer; }
 }
 .login .btn { width: 100%; }
 .login .err { color: var(--crit); font-size: 13px; margin: -4px 0 10px; text-align: center; }
+.login .ok { color: var(--ok); font-size: 13px; margin: -4px 0 10px; text-align: center; }
 
 /* KPI */
 .kpi {
