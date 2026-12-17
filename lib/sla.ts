@@ -563,66 +563,66 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   lines.push(
     team
       ? `Team: *${teamName || team}*${teamName && teamName.toLowerCase() !== team.toLowerCase() ? ` (${team})` : ""}${pic ? ` · PIC ${pic}` : ""}`
-      : `Team: *unassigned*${pic ? ` · PIC ${pic}` : ""}`,
+      : `Team: *belum ditentukan*${pic ? ` · PIC ${pic}` : ""}`,
   );
-  if (i.impact > 0) lines.push(`Impact: ${i.impact} users`);
+  if (i.impact > 0) lines.push(`Impact: ${i.impact} user`);
 
-  lines.push(``, `*SLA ${i.slaHours} hours*`);
+  lines.push(``, `*SLA ${i.slaHours} jam*`);
   lines.push(`Open    : ${fmtWIB(i.openedAt)} (${openTimeSourceLabel(i.openTimeSource)})`);
   if (i.isResolved && i.resolvedAt != null) {
-    const workSec = Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - totalPausedSec(i, now));
+    const durationSec = Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - totalPausedSec(i, now));
     lines.push(`Done    : ${fmtWIB(i.resolvedAt)}`);
-    lines.push(`Duration: ${formatDurationShort(workSec)} work`);
+    lines.push(`Duration: ${formatDurationShort(durationSec)}`);
     lines.push(
-      `Result  : ${rem >= 0 ? `within SLA, ${formatDurationShort(rem)} left` : `over SLA ${countdown(i, now)}`}`,
+      `Hasil   : ${rem >= 0 ? `sesuai SLA, sisa ${formatDurationShort(rem)}` : `over SLA ${countdown(i, now)}`}`,
     );
   } else if (!i.isResolved && i.restoredAt != null) {
     lines.push(`Link up : ${fmtWIB(i.restoredAt)}`);
-    lines.push(`Duration: ${elapsedLabel(i, now)} work`);
-    lines.push(`Left    : ${countdown(i, now)}${rem > 0 ? "" : " (over SLA)"}`);
+    lines.push(`Duration: ${elapsedLabel(i, now)}`);
+    lines.push(`Sisa    : ${countdown(i, now)}${rem > 0 ? "" : " (over SLA)"}`);
   } else if (i.isPaused) {
     lines.push(
       `Hold    : ${formatDurationShort(totalPausedSec(i, now))} total${
-        i.pauseStartedAt != null ? ` · this session ${fmtWIB(i.pauseStartedAt)}` : ""
+        i.pauseStartedAt != null ? ` · sesi ini ${fmtWIB(i.pauseStartedAt)}` : ""
       }`,
     );
-    lines.push(`Duration: ${elapsedLabel(i, now)} work`);
-    lines.push(`Left    : ${countdown(i, now)} while on hold`);
+    lines.push(`Duration: ${elapsedLabel(i, now)}`);
+    lines.push(`Sisa    : ${countdown(i, now)} saat di-Hold`);
   } else {
     lines.push(`Deadline: ${fmtWIB(deadline)}`);
-    lines.push(`Duration: ${elapsedLabel(i, now)} work${totalPausedSec(i, now) > 0 ? ` · hold ${formatDurationShort(totalPausedSec(i, now))}` : ""}`);
-    lines.push(`Left    : ${rem > 0 ? countdown(i, now) : `over SLA ${countdown(i, now)}`}`);
+    lines.push(`Duration: ${elapsedLabel(i, now)}${totalPausedSec(i, now) > 0 ? ` · hold ${formatDurationShort(totalPausedSec(i, now))}` : ""}`);
+    lines.push(`Sisa    : ${rem > 0 ? countdown(i, now) : `over SLA ${countdown(i, now)}`}`);
   }
 
   if (hasProgress) {
     const last = i.actionItems.slice(-3);
-    lines.push(``, `*Latest updates*`);
+    lines.push(``, `*Update terakhir*`);
     for (const item of last) lines.push(`• ${item}`);
     if (i.actionItems.length > last.length)
-      lines.push(`• +${i.actionItems.length - last.length} earlier updates`);
+      lines.push(`• +${i.actionItems.length - last.length} update sebelumnya`);
   } else if (!i.isResolved) {
-    lines.push(``, `*Latest updates*`, `• no updates since ${fmtWIB(i.createdAt)}`);
+    lines.push(``, `*Update terakhir*`, `• belum ada update sejak ${fmtWIB(i.createdAt)}`);
   }
 
   if (i.complaints.length) {
-    lines.push(``, `*User complaints (${i.complaints.length})*`);
+    lines.push(``, `*Komplain user (${i.complaints.length})*`);
     for (const c of i.complaints.slice(-2)) lines.push(`• ${c}`);
   }
-  if (notes) lines.push(``, `Notes: ${notes}`);
+  if (notes) lines.push(``, `Catatan: ${notes}`);
 
-  if (!i.isResolved) {
+  if (i.isResolved) {
+    if (rem >= 0) lines.push(``, `Tiket close sesuai SLA. Beri apresiasi untuk tim.`);
+  } else {
     lines.push(``);
-    if (waitingRfo) lines.push(`Please share RFO & close time, then mark Done.`);
-    else if (i.isPaused) lines.push(`Please share ETA for further handling.`);
-    else if (!team)
-      lines.push(
-        hasProgress
-          ? `Please confirm the handling team & next update.`
-          : `Please confirm the handling team and start handling.`,
-      );
-    else if (!hasProgress) lines.push(`Please share the first progress update from team ${team}.`);
-    else if (isOverdue(i, now)) lines.push(`Please expedite an update — ticket is over SLA.`);
-    else lines.push(`Please share the next update & estimated completion.`);
+    if (waitingRfo) lines.push(`Mohon info RFO & Report Close tiket, pastikan uptime mengikuti Up time sistem.`);
+    else if (i.isPaused) lines.push(`Mohon info kapan progres tiket bisa dilanjutkan.`);
+    else if (!team) lines.push(`Mohon assign tim yang handle tiket ini. SLA masih berjalan.`);
+    else if (isOverdue(i, now)) {
+      lines.push(`Mohon percepatan ETR, tiket sudah over SLA. Jika ada kendala di lokasi, segera infokan dan follow up lebih lanjut.`);
+    } else if (isCritical(i, now)) {
+      lines.push(`Mohon percepatan, sisa SLA sudah mendekati batas. Jika ada kendala, segera infokan dan follow up.`);
+    } else if (!hasProgress) lines.push(`Mohon update progres pertama dari tim ${team}.`);
+    else lines.push(`Mohon update progres berikutnya & ETR selesai.`);
   }
 
   return lines.join("\n");
