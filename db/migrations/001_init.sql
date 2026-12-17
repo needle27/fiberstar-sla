@@ -25,10 +25,12 @@ create table if not exists users (
   must_set_password boolean not null default false,
   password_hash text not null default '',
   session_version integer not null default 0,
+  last_seen_at bigint,
   created_at bigint not null,
   updated_at bigint not null,
   primary key (namespace, id)
 );
+alter table users add column if not exists last_seen_at bigint;
 create unique index if not exists users_namespace_username_idx on users (namespace, lower(username));
 create index if not exists users_namespace_active_idx on users (namespace, active);
 create index if not exists users_namespace_role_idx on users (namespace, role);

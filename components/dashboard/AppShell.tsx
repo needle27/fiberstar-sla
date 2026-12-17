@@ -8,7 +8,7 @@ import { Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
 import { DetailDrawer } from "./DetailDrawer";
 import { ChangePasswordModal } from "./modals/ChangePasswordModal";
-import { ConfirmArchiveModal, EditModal, HoldModal } from "./modals/IncidentModals";
+import { ConfirmArchiveModal, ConfirmDeleteModal, EditModal, HoldModal } from "./modals/IncidentModals";
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
@@ -46,6 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         else if (d.addOpen) d.setAddOpen(false);
         else if (d.holdTarget) d.setHoldTarget(null);
         else if (d.editTarget) d.setEditTarget(null);
+        else if (d.permanentDeleteTarget) d.setPermanentDeleteTarget(null);
         else if (d.deleteTarget) d.setDeleteTarget(null);
         else if (d.passwordOpen) d.setPasswordOpen(false);
         else if (d.installHelpOpen) d.setInstallHelpOpen(false);
@@ -248,6 +249,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             const id = d.deleteTarget!.id;
             d.setDeleteTarget(null);
             d.remove([id], `Ticket ${d.items.find((x) => x.id === id)?.ticket ?? id} archived.`);
+          }}
+        />
+      )}
+      {d.permanentDeleteTarget && (
+        <ConfirmDeleteModal
+          incident={d.permanentDeleteTarget}
+          onClose={() => d.setPermanentDeleteTarget(null)}
+          onConfirm={() => {
+            const id = d.permanentDeleteTarget!.id;
+            d.setPermanentDeleteTarget(null);
+            d.deleteTickets([id]);
           }}
         />
       )}

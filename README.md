@@ -11,6 +11,7 @@ Next.js 15 (App Router) + TypeScript, deploy ke Vercel. Penyimpanan produksi **S
 - Parsing pesan WhatsApp dengan pratinjau sebelum tiket disimpan.
 - Peran dan cakupan area: Superuser, City Leader, dan PIC Area hanya melihat data areanya.
 - Kelola tim dan akun dari aplikasi, termasuk reset password dan penonaktifan akun.
+- City Leader dan Superuser dapat menghapus tiket secara permanen.
 - Ganti password sendiri dari halaman Pengaturan, plus kewajiban ganti password saat login pertama.
 - Antrean offline: perubahan tersimpan di browser dan dikirim ulang saat koneksi kembali.
 - PWA yang bisa dipasang ke layar utama, tema terang/gelap, pengingat SLA, dan ekspor CSV.
@@ -80,7 +81,7 @@ npm run build       # build produksi
    - `APP_PASSWORD`
 3. Deploy, masuk sebagai `superadmin`, buka halaman **Akun**, lalu aktifkan akun tim dan atur password masing-masing.
 
-**Migration SQL tidak dijalankan otomatis saat deploy.** Jalankan sekali di SQL Editor Supabase sebelum deploy pertama.
+**Migration SQL tidak dijalankan otomatis saat deploy.** Jalankan sekali di SQL Editor Supabase sebelum deploy pertama. Setelah pembaruan yang menambah kolom database, jalankan kembali `db/migrations/001_init.sql`; skripnya aman diulang.
 
 ## Variabel lingkungan
 

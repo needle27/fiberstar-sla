@@ -251,3 +251,30 @@ export function ConfirmArchiveModal({
   );
 }
 
+export function ConfirmDeleteModal({
+  incident,
+  onClose,
+  onConfirm,
+}: {
+  incident: Incident;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Delete ticket {incident.ticket} permanently?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <p className="modal-sub">
+          This permanently deletes the ticket and its history. It will no longer count toward KPI, and this action cannot be undone.
+        </p>
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn danger" onClick={onConfirm}>Delete permanently</button>
+        </div>
+      </div>
+    </div>
+  );
+}

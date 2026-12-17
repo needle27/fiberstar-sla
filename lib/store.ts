@@ -33,10 +33,12 @@ const INC_KEY = redisKey("fiberstar:incidents");
 const TEAM_KEY = redisKey("fiberstar:teams");
 const USER_KEY = redisKey("fiberstar:users");
 const AREA_KEY = redisKey("fiberstar:areas");
+const PRESENCE_KEY = redisKey("fiberstar:presence");
 const incFile = path.join(process.cwd(), ".data", "incidents.json");
 const teamFile = path.join(process.cwd(), ".data", "teams.json");
 const userFile = path.join(process.cwd(), ".data", "users.json");
 const areaFile = path.join(process.cwd(), ".data", "areas.json");
+const presenceFile = path.join(process.cwd(), ".data", "presence.json");
 
 function parseItem<T>(v: unknown): T | null {
   if (!v) return null;
@@ -471,6 +473,36 @@ export async function getUserById(id: string): Promise<User | null> { return use
 
 export async function upsertAreas(items: Area[]) { return usePg ? pgUpsertAreas(items) : kvUpsertAreas(items); }
 export async function upsertUsers(items: User[]) { return usePg ? pgUpsertUsers(items) : kvUpsertUsers(items); }
+export async function touchUserPresence(id: string, at: number) {
+  if (usePg) {
+    const result = await query(`update users set last_seen_at = $3 where namespace = $1 and id = $2 and active = true`, [NS, id, at]);
+    return (result.rowCount ?? 0) > 0;
+  }
+  const user = await kvGetUserById(id);
+  if (!user || !user.active) return false;
+  if (useRedis) {
+    await getRedis().hset(PRESENCE_KEY, { [id]: at });
+  } else {
+    const entries = (await readFile<{ id: string; lastSeenAt: number }>(presenceFile)).filter((entry) => entry.id !== id);
+    await writeFile(presenceFile, [...entries, { id, lastSeenAt: at }]);
+  }
+  return true;
+}
+
+export async function listUserPresence(cutoff: number): Promise<{ id: string; lastSeenAt: number }[]> {
+  if (usePg) {
+    const result = await query<any>(`select id, last_seen_at from users where namespace = $1 and active = true and last_seen_at >= $2`, [NS, cutoff]);
+    return result.rows.map((row) => ({ id: row.id, lastSeenAt: Number(row.last_seen_at) }));
+  }
+  const activeIds = new Set((await kvListUsers()).filter((user) => user.active).map((user) => user.id));
+  const presence = useRedis
+    ? await getRedis().hgetall<Record<string, unknown>>(PRESENCE_KEY) ?? {}
+    : Object.fromEntries((await readFile<{ id: string; lastSeenAt: number }>(presenceFile)).map((entry) => [entry.id, entry.lastSeenAt]));
+  return Object.entries(presence).flatMap(([id, value]) => {
+    const lastSeenAt = Number(value);
+    return activeIds.has(id) && Number.isFinite(lastSeenAt) && lastSeenAt >= cutoff ? [{ id, lastSeenAt }] : [];
+  });
+}
 export async function deleteUsers(ids: string[]) { return usePg ? pgDeleteUsers(ids) : kvDeleteUsers(ids); }
 export async function upsertTeams(items: Team[]) { return usePg ? pgUpsertTeams(items) : kvUpsertTeams(items); }
 export async function deleteTeams(ids: string[]) { return usePg ? pgDeleteTeams(ids) : kvDeleteTeams(ids); }

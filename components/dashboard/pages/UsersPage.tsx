@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Role, UserPublic } from "@/lib/types";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
 
-type StatusFilter = "all" | "active" | "pending";
+type StatusFilter = "all" | "active" | "pending" | "online";
 
 export function UsersPage() {
   const d = useDashboard();
@@ -16,21 +16,51 @@ export function UsersPage() {
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [pwTarget, setPwTarget] = useState<UserPublic | null>(null);
+  const [onlineIds, setOnlineIds] = useState<string[]>([]);
 
   const me = d.me;
   const canAll = me?.role === "SUPER_ADMIN";
   const userAreas = (u: UserPublic) => areaLabel(u.areaIds, d.areas);
+  const onlineIdSet = useMemo(() => new Set(onlineIds), [onlineIds]);
+
+  useEffect(() => {
+    if (!canAll) {
+      setOnlineIds([]);
+      return;
+    }
+    let cancelled = false;
+    const refreshPresence = async () => {
+      try {
+        const response = await fetch("/api/presence", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const ids = Array.isArray(payload.onlineUsers)
+          ? payload.onlineUsers.map((user: { id: string }) => user.id)
+          : [];
+        if (!cancelled) setOnlineIds(ids);
+      } catch {
+        // Presence is best-effort; keep the last successful result.
+      }
+    };
+    void refreshPresence();
+    const timer = window.setInterval(() => void refreshPresence(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [canAll]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return d.users.filter((u) => {
       if (status === "active" && !u.active) return false;
       if (status === "pending" && u.active) return false;
+      if (status === "online" && !onlineIdSet.has(u.id)) return false;
       if (areaFilter && !u.areaIds.includes(areaFilter) && !(areaFilter === "__all" && u.areaIds.length === 0)) return false;
       if (!q) return true;
       return [u.name, u.username, roleLabel(u.role), userAreas(u)].some((v) => v.toLowerCase().includes(q));
     });
-  }, [d.users, d.areas, status, areaFilter, query]);
+  }, [d.users, d.areas, status, areaFilter, query, onlineIdSet]);
 
   const groups = [
     { title: "PIC JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
@@ -43,6 +73,13 @@ export function UsersPage() {
   })).filter((g) => g.items.length > 0);
 
   const pending = d.users.filter((u) => !u.active).length;
+  const onlineCount = d.users.filter((u) => onlineIdSet.has(u.id)).length;
+  const filters: { key: StatusFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: d.users.length },
+    { key: "active", label: "Active", count: d.users.filter((u) => u.active).length },
+    { key: "pending", label: "Pending", count: pending },
+  ];
+  if (canAll) filters.push({ key: "online", label: "Online", count: onlineCount });
 
   if (!me || !d.canUsers) {
     return <EmptyState title="Page unavailable" hint="This account does not have permission to manage users." />;
@@ -54,7 +91,7 @@ export function UsersPage() {
         <div>
           <h2>Users & access</h2>
           <p>
-            {d.users.length} registered users{pending ? ` · ${pending} pending activation` : ""}. Only a Superuser can activate, reset, or deactivate accounts.
+            {d.users.length} registered users{pending ? ` · ${pending} pending activation` : ""}{canAll ? ` · ${onlineCount} online now` : ""}. Only a Superuser can activate, reset, or deactivate accounts.
           </p>
         </div>
         {canAll && (
@@ -65,11 +102,7 @@ export function UsersPage() {
       </div>
 
       <div className="filter-bar compact" role="tablist" aria-label="User status filter">
-        {([
-          { key: "all", label: "All", count: d.users.length },
-          { key: "active", label: "Active", count: d.users.filter((u) => u.active).length },
-          { key: "pending", label: "Pending", count: pending },
-        ] as const).map((f) => (
+        {filters.map((f) => (
           <button
             key={f.key}
             role="tab"
@@ -101,8 +134,8 @@ export function UsersPage() {
 
       {groups.length === 0 ? (
         <EmptyState
-          title={d.users.length ? "No matching users" : "No users yet"}
-          hint={d.users.length ? "Change the filter or search query." : "Add a new user."}
+          title={status === "online" ? "No users online" : d.users.length ? "No matching users" : "No users yet"}
+          hint={status === "online" ? "Users appear here while active in the app." : d.users.length ? "Change the filter or search query." : "Add a new user."}
         />
       ) : (
         <div className="user-groups">
@@ -117,7 +150,9 @@ export function UsersPage() {
                     <span className="dim">@{u.username}</span>
                     <small>{roleLabel(u.role)} · {userAreas(u)}</small>
                   </div>
-                  <span className={`pill ${u.active ? "teal" : "warn"}`}>{u.active ? "Active" : "Pending"}</span>
+                  <span className={`pill ${!u.active ? "warn" : canAll ? onlineIdSet.has(u.id) ? "teal" : "muted" : "teal"}`}>
+                    {!u.active ? "Pending" : canAll ? onlineIdSet.has(u.id) ? "Online" : "Offline" : "Active"}
+                  </span>
                   {canAll && u.id !== me.id && (
                     <div className="user-actions">
                       <button className="btn sm" onClick={() => setPwTarget(u)}>

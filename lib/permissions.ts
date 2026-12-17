@@ -4,6 +4,10 @@ export function canManageIncidents(role: Role) {
   return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
 }
 
+export function canDeleteTickets(role: Role) {
+  return role === "LEADER_AREA" || role === "SUPER_ADMIN";
+}
+
 export function canManageTeams(role: Role) {
   return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
 }

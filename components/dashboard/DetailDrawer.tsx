@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useLiveNow } from "./useLiveNow";
 import { useDashboard } from "./DashboardContext";
+import { canDeleteTickets } from "@/lib/permissions";
 import { Icon } from "./ui";
 import {
   badge, countdown, elapsedLabel, fmtWIB, formatDurationShort, isLate,
@@ -122,6 +123,11 @@ export function DetailDrawer() {
         <footer className="drawer-foot">
           <button className="btn sm" onClick={() => d.copyFollowUp(i)}><Icon name="chat" size={15} /> FU WA</button>
           <button className="btn sm" onClick={() => { d.setDetailId(null); d.setEditTarget(i); }}><Icon name="edit" size={15} /> Edit</button>
+          {d.me && canDeleteTickets(d.me.role) && (
+            <button className="btn sm danger" onClick={() => { d.setDetailId(null); d.setPermanentDeleteTarget(i); }}>
+              <Icon name="trash" size={15} /> Delete
+            </button>
+          )}
           <button
             className="btn sm primary"
             onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}

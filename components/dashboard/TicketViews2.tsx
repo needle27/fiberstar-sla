@@ -9,6 +9,7 @@ import {
 import { useLiveNow } from "./useLiveNow";
 import { Icon } from "./ui";
 import { useDashboard } from "./DashboardContext";
+import { canDeleteTickets } from "@/lib/permissions";
 
 /** Status untuk WARN warna: merah HANYA untuk tiket aktif yang breach. */
 export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" | "warn" | "ok" {
@@ -61,6 +62,7 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
         item("Reopen", "refresh", () => d.toggleResolve(i.id))
       )}
       {item("Edit ticket", "edit", () => d.setEditTarget(i))}
+      {d.me && canDeleteTickets(d.me.role) && item("Delete permanently", "trash", () => d.setPermanentDeleteTarget(i), true)}
       {i.isResolved || i.isArchived
         ? item(i.isArchived ? "Restore from archive" : "Archive ticket", "archive", () => d.toggleArchive(i.id))
         : item("Archive ticket", "archive", () => { d.setDeleteTarget(i); }, true)}

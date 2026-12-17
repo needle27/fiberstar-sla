@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { listAreas, listIncidents, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
+import { deleteIncidents, listAreas, listIncidents, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser, Team } from "@/lib/types";
+import { canDeleteTickets } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -130,7 +131,7 @@ export async function DELETE(req: Request) {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
-    const body = (await req.json()) as { ids?: unknown };
+    const body = (await req.json()) as { ids?: unknown; permanent?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
     const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
@@ -140,6 +141,23 @@ export async function DELETE(req: Request) {
     // We need stored rows for permission checks; fetch through store API by listing scoped is not enough.
     const incidents = await listIncidentsRawForDelete();
     const byId = new Map(incidents.map((i) => [i.id, i]));
+    if (body.permanent === true) {
+      if (!canDeleteTickets(session.role)) return forbidden();
+      const deleting: string[] = [];
+      for (const id of ids) {
+        const item = byId.get(id);
+        if (!item) continue;
+        const areaId = item.areaId || teamArea(item.tim, teams);
+        if (!areaId || !allAreaIds.has(areaId)) {
+          if (session.role !== "SUPER_ADMIN") return forbidden();
+        } else if (!canAccessArea(session, areaId)) {
+          return forbidden();
+        }
+        deleting.push(id);
+      }
+      if (deleting.length) await deleteIncidents(deleting);
+      return NextResponse.json({ ok: true, deleted: deleting.length });
+    }
     const updates: Incident[] = [];
     for (const id of ids) {
       const item = byId.get(id);

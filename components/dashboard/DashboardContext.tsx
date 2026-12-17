@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { Area, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
-import { canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
+import { canDeleteTickets, canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
 import { activeTeams, normalizeTeam, teamsFromTickets } from "@/lib/teams";
@@ -134,6 +134,8 @@ type DashboardContextValue = {
   setEditTarget: (i: Incident | null) => void;
   deleteTarget: Incident | null;
   setDeleteTarget: (i: Incident | null) => void;
+  permanentDeleteTarget: Incident | null;
+  setPermanentDeleteTarget: (i: Incident | null) => void;
   passwordOpen: boolean;
   setPasswordOpen: (open: boolean) => void;
   signOutOpen: boolean;
@@ -159,6 +161,7 @@ type DashboardContextValue = {
   toggleArchive: (id: string) => void;
   saveEdit: (updated: Incident) => void;
   remove: (ids: string[], msg: string) => void;
+  deleteTickets: (ids: string[]) => void;
   copyFollowUp: (i: Incident) => Promise<void>;
   logout: () => Promise<void>;
   saveTeam: (team: Team, msg: string) => void;
@@ -205,6 +208,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [holdTarget, setHoldTarget] = useState<Incident | null>(null);
   const [editTarget, setEditTarget] = useState<Incident | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<Incident | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
 
@@ -319,6 +323,22 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [unauth]);
+
+  const presenceUserId = me?.id ?? "";
+  useEffect(() => {
+    if (!presenceUserId) return;
+    const heartbeat = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/presence", { method: "POST", keepalive: true }).catch(() => {});
+    };
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 30_000);
+    document.addEventListener("visibilitychange", heartbeat);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", heartbeat);
+    };
+  }, [presenceUserId]);
 
   useEffect(() => {
     if (!canUsers) return;
@@ -586,6 +606,19 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     say(msg);
   }, [call, canTicket, itemsRef, say, setItems]);
 
+  const deleteTickets = useCallback((ids: string[]) => {
+    if (!me || !canDeleteTickets(me.role)) {
+      say("This account does not have permission to delete tickets.", true);
+      return;
+    }
+    if (!ids.length) return;
+    const out = itemsRef.current.filter((i) => !ids.includes(i.id));
+    itemsRef.current = out;
+    setItems(out);
+    writeIncidentCache(out);
+    void call("DELETE", { ids, permanent: true });
+  }, [call, itemsRef, me, say, setItems]);
+
   const copyFollowUp = useCallback(async (i: Incident) => {
     const ok = await copyText(buildFollowUpWA(i, Date.now(), teams));
     say(ok ? `Follow-up message for ${i.ticket} copied.` : "Failed to copy message.", !ok);
@@ -737,10 +770,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     toast, say, dismissToast,
     addOpen, setAddOpen, detailId, setDetailId,
     holdTarget, setHoldTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
+    permanentDeleteTarget, setPermanentDeleteTarget,
     passwordOpen, setPasswordOpen, signOutOpen, setSignOutOpen,
     periodItems, periodLabel, kAll, kTeams, c, list, resolvedActiveIds,
     ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve,
-    toggleArchive, saveEdit, remove, copyFollowUp, logout, saveTeam, removeTeam,
+    toggleArchive, saveEdit, remove, deleteTickets, copyFollowUp, logout, saveTeam, removeTeam,
     deactivateTeams, copyKpiWA, copyTeamWA, exportCsv, unauth,
   };
 
