@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { deleteIncidents, listAreas, listIncidents, listIncidentsDigest, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
+import { deleteIncidents, listAreas, listIncidents, listIncidentsDigest, listIncidentsForServer, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser, Team } from "@/lib/types";
 import { canDeleteTickets } from "@/lib/permissions";
 
@@ -85,6 +85,8 @@ export async function POST(req: Request) {
     const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
     const allAreaIds = new Set(areas.map((a) => a.id));
 
+    const normTicket = (v: unknown) => String(v ?? "").trim().toUpperCase();
+
     // Prepare request-side area assignment; authoritative stored-row checks happen in upsertIncidentsChecked.
     const prepared: Incident[] = [];
     for (const incoming of valid) {
@@ -97,6 +99,29 @@ export async function POST(req: Request) {
       if (session.role === "PIC_AREA") areaId = session.areaIds[0] || areaId;
       // area may be resolved later against stored row in validator for updates; for creates require it.
       prepared.push({ ...incoming, ...(areaId ? { areaId } : {}) });
+    }
+
+    // Guard server-side: nomor tiket/INC harus unik global (mencegah duplikat lintas area / data legacy tanpa areaId).
+    // PIC hanya melihat area sendiri, jadi cek dilakukan terhadap seluruh namespace.
+    const allExisting = await listIncidentsForServer(null);
+    const byTicket = new Map<string, Incident>();
+    for (const it of allExisting) {
+      const k = normTicket(it.ticket);
+      if (k && k !== "-" && !byTicket.has(k)) byTicket.set(k, it);
+    }
+    for (const x of prepared) {
+      const k = normTicket(x.ticket);
+      const existing = byTicket.get(k);
+      if (existing && existing.id !== x.id) {
+        const existingArea = existing.areaId || teamArea(existing.tim, teams);
+        const sameArea = !!(existingArea && x.areaId && existingArea === x.areaId);
+        const knownToUser = !!(existingArea && canAccessArea(session, existingArea));
+        if (sameArea || knownToUser) {
+          return NextResponse.json({ error: "Conflict: nomor tiket sudah ada", conflicts: [existing] }, { status: 409 });
+        }
+        return NextResponse.json({ error: "Nomor tiket/INC sudah terdaftar (mungkin di area lain). Gunakan nomor yang berbeda atau minta admin cek.", code: "DUPLICATE_TICKET" }, { status: 409 });
+      }
+      if (k && k !== "-") byTicket.set(k, x);
     }
 
     const { conflicts } = await upsertIncidentsChecked(prepared, session, (previous, incoming) => {

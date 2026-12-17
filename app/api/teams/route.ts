@@ -47,15 +47,19 @@ export async function POST(req: Request) {
     }
     if (!valid.length) return NextResponse.json({ error: "No valid team data or area not specified." }, { status: 400 });
     const replacing = new Set(valid.map((team) => team.id));
-    const codeAreas = new Map<string, string>();
+    // Kode tim unik per area. Kode yang sama boleh ada di area berbeda (mis. tim vendor yang bisa handle semua area),
+    // tapi tidak boleh duplikat dalam area yang sama.
+    const codeAreaOwner = new Map<string, string>(); // key: code::areaId -> team.id
     for (const team of [...existing.filter((team) => !replacing.has(team.id)), ...valid]) {
       const code = team.code.trim().toLowerCase();
       const areaId = team.areaId || areas.find((area) => area.code.toLowerCase() === (team.area || "").trim().toLowerCase())?.id;
-      const priorAreaId = codeAreas.get(code);
-      if (priorAreaId && areaId && priorAreaId !== areaId) {
-        return NextResponse.json({ error: `Team code ${team.code} is already used in another area.` }, { status: 409 });
+      if (!code || !areaId) continue;
+      const key = `${code}::${areaId}`;
+      const priorId = codeAreaOwner.get(key);
+      if (priorId && priorId !== team.id) {
+        return NextResponse.json({ error: `Kode tim ${team.code} sudah dipakai di area yang sama.` }, { status: 409 });
       }
-      if (areaId) codeAreas.set(code, areaId);
+      codeAreaOwner.set(key, team.id);
     }
     await upsertTeams(valid);
     return NextResponse.json({ ok: true });

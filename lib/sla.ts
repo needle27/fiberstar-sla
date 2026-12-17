@@ -282,19 +282,32 @@ export function fromWibInputValue(val: string): number | null {
   return Date.UTC(y, mo - 1, d, h, mi) - WIB_OFFSET_MS;
 }
 
-/** Gabungkan hasil parse ke daftar yang ada (cocokkan lewat nomor tiket). */
+const ticketKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+const realTicket = (v: unknown) => {
+  const k = ticketKey(v);
+  return k && k !== "-" ? k : "";
+};
+
+/** Gabungkan hasil parse ke daftar yang ada (cocokkan lewat nomor tiket global). */
 export function mergeIngest(existing: Incident[], parsed: Incident[], now: number) {
   const list = [...existing];
   const touched: Incident[] = [];
   let added = 0;
   let updated = 0;
   for (const p of parsed) {
-    const key = p.ticket.trim().toUpperCase();
-    const idx = key && key !== "-"
-      ? list.findIndex((e) => e.ticket.trim().toUpperCase() === key && e.areaId === p.areaId)
+    const key = realTicket(p.ticket);
+    const idx = key
+      ? list.findIndex((e) => {
+          if (realTicket(e.ticket) !== key) return false;
+          // Nomor tiket/INC dianggap unik global. Kecocokan tetap diterima bila
+          // salah satu record lama belum punya areaId (data legacy) agar tidak dobel.
+          return !e.areaId || !p.areaId || e.areaId === p.areaId;
+        })
       : -1;
     if (idx >= 0) {
       const e = { ...list[idx] };
+      // Pertahankan areaId yang sudah ada; isi bila record lama belum punya.
+      if (!e.areaId && p.areaId) e.areaId = p.areaId;
       e.kind = p.kind;
       if (p.title) e.title = p.title;
       if (p.secondaryTicket) e.secondaryTicket = p.secondaryTicket;
