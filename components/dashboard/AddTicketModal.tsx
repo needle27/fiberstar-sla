@@ -35,6 +35,16 @@ export function AddTicketModal() {
     }));
   }, [text, areaId]);
 
+  const teamDisplay = (code: string) => {
+    const c = (code ?? "").trim();
+    if (!c || c === "-") return "-";
+    const key = c.toLowerCase();
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key && (!areaId || t.areaId === areaId))
+      ?? d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    const name = (match?.name ?? "").trim();
+    return name && name.toLowerCase() !== key ? `${name} (${c})` : c;
+  };
+
   async function fromClipboard() {
     try {
       const value = await navigator.clipboard.readText();
@@ -106,7 +116,7 @@ export function AddTicketModal() {
                     <span>Location: <b>{p.location}</b></span>
                     <span>Device: <b>{p.device}</b></span>
                     <span>PIC: <b>{p.pic}</b></span>
-                    {p.tim !== "-" && <span>Team: <b>{p.tim}</b></span>}
+                    {p.tim !== "-" && <span>Team: <b>{teamDisplay(p.tim)}</b></span>}
                   </div>
                 </div>
               ))}
