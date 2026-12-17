@@ -25,6 +25,10 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --sidebar: 236px;
   --nav-h: 66px;
+  --mh-h: 52px;
+  /* Header mobile: pink FiberStar (tiang/HDPE) */
+  --pink-1: #f0478f;
+  --pink-2: #c2185b;
   --shadow: 0 1px 2px rgba(17, 19, 24, 0.06), 0 8px 28px rgba(17, 19, 24, 0.08);
 }
 
@@ -188,18 +192,44 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .side-user-meta small { color: var(--ink-3); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .workspace { min-width: 0; max-width: 100%; overflow-x: clip; }
+/* Header mobile: menetap di atas, gaya iOS (glass + gradient pink). */
 .mobile-header {
-  position: sticky; top: 0; z-index: 30;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 30;
   display: flex; align-items: center; gap: 10px;
-  height: 52px; padding: 0 14px;
-  border-bottom: 1px solid var(--line); background: var(--surface);
+  min-height: calc(var(--mh-h) + env(safe-area-inset-top));
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
   max-width: 100%;
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(165deg, var(--pink-1) 0%, var(--pink-2) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0 0 18px 18px;
+  box-shadow: 0 8px 24px rgba(214, 21, 94, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
 }
-.mobile-header .sync-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mh-brand { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: 0.06em; }
-.mh-brand .brand-mark { width: 24px; height: 24px; }
-.mh-brand .brand-mark svg { width: 15px; height: 15px; }
-.mobile-header .sync-state { margin-left: auto; }
+.mobile-header .sync-state {
+  margin-left: auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.94);
+}
+.mh-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mh-brand .brand-mark {
+  width: 32px; height: 32px; color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.mh-brand .brand-mark svg { width: 18px; height: 18px; }
+.mh-text { display: grid; min-width: 0; line-height: 1.15; }
+.mh-title { font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.mh-motto {
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap;
+  color: rgba(255, 255, 255, 0.78);
+  overflow: hidden; text-overflow: ellipsis;
+}
 .sync-state {
   display: inline-flex; align-items: center; gap: 6px;
   border: 0; background: transparent; color: var(--ink-2); font-size: 11.5px; font-weight: 600;
@@ -207,8 +237,13 @@ textarea.field { resize: vertical; line-height: 1.5; }
 }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 .dot.off { background: var(--warn); }
+.mobile-header .dot { background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28); }
+.mobile-header .dot.off { background: #ffe1ec; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.24); }
 .topbar { display: none; }
-.content { padding: 14px 14px calc(var(--nav-h) + 24px); max-width: 1500px; margin: 0 auto; min-width: 0; }
+.content {
+  padding: calc(var(--mh-h) + env(safe-area-inset-top) + 14px) 14px calc(var(--nav-h) + 24px);
+  max-width: 1500px; margin: 0 auto; min-width: 0;
+}
 .page { display: grid; gap: 14px; min-width: 0; }
 
 /* ---------- Bottom nav (mobile) ---------- */
@@ -235,6 +270,8 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .ptr {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   overflow: hidden; color: var(--ink-2); font-size: 11.5px;
+  /* Header mobile kini fixed, jadi indikator tarik-turun diberi ruang di bawahnya. */
+  margin-top: calc(var(--mh-h) + env(safe-area-inset-top));
 }
 .ptr-ico { font-family: var(--mono); transition: transform 120ms ease; }
 .ptr-ico.ready { transform: rotate(180deg); color: var(--brand); }
@@ -635,6 +672,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
   .workspace { margin-left: var(--sidebar); }
   .mobile-header { display: none; }
   .bottom-nav { display: none; }
+  .ptr { margin-top: 0; }
   .content { padding: 22px 28px 40px; }
   .form-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar {
