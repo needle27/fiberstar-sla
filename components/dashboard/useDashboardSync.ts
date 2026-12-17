@@ -40,6 +40,7 @@ export function useDashboardSync({
   const flushing = useRef(false);
   const pulling = useRef(false);
   const lastSyncError = useRef("");
+  const lastEtag = useRef<string>("");
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
 
@@ -62,10 +63,18 @@ export function useDashboardSync({
 
     pulling.current = true;
     try {
-      const response = await fetch("/api/incidents", { cache: "no-store" });
+      const headers: HeadersInit = {};
+      if (lastEtag.current) headers["If-None-Match"] = lastEtag.current;
+      const response = await fetch("/api/incidents", { cache: "no-store", headers });
       if (response.status === 401) return unauth();
+      if (response.status === 304) {
+        setOnline(true);
+        return;
+      }
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error);
+      const etag = response.headers.get("etag");
+      if (etag) lastEtag.current = etag;
 
       if (inflight.current === 0 && readQueue().length === 0) {
         const incidents = (Array.isArray(payload.incidents) ? payload.incidents : []).map(normalizeIncident);
@@ -232,10 +241,14 @@ export function useDashboardSync({
       else void pull();
     };
     const onOffline = () => setOnline(false);
+    let visTimer: ReturnType<typeof setTimeout> | undefined;
     const onVisibilityChange = () => {
       if (document.visibilityState !== "visible") return;
-      if (readQueue().length) void flushQueue(true);
-      else void pull();
+      clearTimeout(visTimer);
+      visTimer = setTimeout(() => {
+        if (readQueue().length) void flushQueue(true);
+        else void pull();
+      }, 800);
     };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -244,10 +257,11 @@ export function useDashboardSync({
       if (document.visibilityState === "hidden") return;
       if (readQueue().length) void flushQueue(true);
       else void pull();
-    }, 15_000);
+    }, 45_000);
 
     return () => {
       window.clearInterval(poll);
+      clearTimeout(visTimer);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisibilityChange);

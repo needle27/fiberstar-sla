@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { deleteIncidents, listAreas, listIncidents, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
+import { deleteIncidents, listAreas, listIncidents, listIncidentsDigest, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser, Team } from "@/lib/types";
 import { canDeleteTickets } from "@/lib/permissions";
 
@@ -42,11 +42,18 @@ function canAccessArea(session: SessionUser, areaId: string | undefined) {
   return !!areaId && session.areaIds.includes(areaId);
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
     const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
+    // Cheap digest first: avoid transferring full incident/team rows when nothing changed.
+    const digest = await listIncidentsDigest(areaScope);
+    const ifNoneMatch = req.headers.get("if-none-match");
+    if (ifNoneMatch && ifNoneMatch === digest) {
+      return new NextResponse(null, { status: 304, headers: { ETag: digest, "Cache-Control": "private, no-cache" } });
+    }
+
     const [incidents, teams, areas] = await Promise.all([
       listIncidents(areaScope),
       listTeams(areaScope),
@@ -60,7 +67,7 @@ export async function GET() {
       .map((i) => ({ ...i, areaId: i.areaId || teamArea(i.tim, migratedTeams) }))
       .filter((i) => canAccessArea(session, i.areaId));
     // API contract: list response contains incidents + teams. rawText is stripped by store for bandwidth.
-    return NextResponse.json({ incidents: scopedIncidents, teams: migratedTeams });
+    return NextResponse.json({ incidents: scopedIncidents, teams: migratedTeams }, { headers: { ETag: digest, "Cache-Control": "private, no-cache" } });
   } catch (e) {
     return fail(e);
   }
