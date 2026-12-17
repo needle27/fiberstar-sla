@@ -152,7 +152,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="workspace">
         <header className="mobile-header">
-          <span className="mh-brand">{logo}<b>TRIDENT JKT</b></span>
+          <span className="mh-brand">
+            {logo}
+            <span className="mh-text">
+              <b className="mh-title">TRIDENT JKT</b>
+              <small className="mh-motto">Jakarta Raya — Do Better</small>
+            </span>
+          </span>
           <span className="sync-state" title={d.me?.username}>
             <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
           </span>
