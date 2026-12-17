@@ -637,7 +637,7 @@ export function buildKpiRecapWA(
     `REKAP SLA — TRIDENT JKT`,
     `Periode: ${periodLabel}`,
     `Update: ${fmtWIB(now)}`,
-    `Area: Jakarta Barat · Utara · Pusat`,
+    `Area: JAK1 · JAK2 · Pusat`,
     `SLA: ${pctStr(all.pct)} (${status})`,
     `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
     `Tiket: ${all.total} total | ${all.met} on-time | ${all.breached} over SLA | ${all.running} berjalan | ${all.paused} hold`,

@@ -34,8 +34,8 @@ export function UsersPage() {
   }, [d.users, d.areas, status, areaFilter, query]);
 
   const groups = [
-    { title: "PIC · Jakarta Barat", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
-    { title: "PIC · Jakarta Utara", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
+    { title: "PIC · JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
+    { title: "PIC · JAK2", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
     { title: "PIC · area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
     { title: "Pengelola", items: filtered.filter((u) => u.role !== "PIC_AREA") },
   ].map((g) => ({

@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TRIDENT JKT · Fiber SLA Command",
   description:
-    "West, north, center — do better. Fiber SLA command for Jakarta Barat, Utara, and Pusat: ticket countdowns and the 95% KPI.",
+    "West, north, center — do better. Fiber SLA command for JAK1, JAK2, and Pusat: ticket countdowns and the 95% KPI.",
   applicationName: "TRIDENT JKT",
   appleWebApp: {
     capable: true,
