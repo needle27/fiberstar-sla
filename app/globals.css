@@ -632,6 +632,10 @@ textarea.field { resize: vertical; line-height: 1.5; }
 
 /* ---------- Mobile touch targets ---------- */
 @media (max-width: 767px) {
+  /* iOS Safari auto-zooms any focused field under 16px and does not zoom back out.
+     16px keeps the layout in place when the keyboard opens. */
+  input, select, textarea, .field, .compact-select, .search-box input, .login input { font-size: 16px; }
+
   .btn.sm, .filter-chip, .seg-btn, .icon-btn, .compact-select, .chip, .menu-item,
   .search-box, .search-box.compact, .tab, .side-item { min-height: 44px; }
   .btn.sm { padding: 0 12px; }
