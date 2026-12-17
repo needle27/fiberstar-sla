@@ -60,7 +60,7 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="skeleton-list" aria-busy="true" aria-label="Memuat data">
+    <div className="skeleton-list" aria-busy="true" aria-label="Loading data">
       {Array.from({ length: rows }, (_, i) => (
         <div className="skeleton-row" key={i}>
           <span className="sk sk-rail" />

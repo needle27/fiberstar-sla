@@ -239,7 +239,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     })
       .then(async (response) => {
         if (response.status === 401) return unauth();
-        if (!response.ok) throw new Error("Gagal menyimpan tim");
+        if (!response.ok) throw new Error("Failed to save team");
       })
       .catch(() => {
         // Pull berikutnya akan mencoba kembali.
@@ -254,7 +254,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const discardQueue = useCallback(() => {
     writeQueue([]);
-    say("Antrean perubahan dibatalkan.", true);
+    say("Changes in queue discarded.", true);
   }, [say]);
 
   useEffect(() => {
@@ -403,14 +403,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       if (typeof Notification !== "undefined" && Notification.permission === "default") {
         await Notification.requestPermission().catch(() => {});
       }
-      say("Pengingat SLA aktif (≤1 jam, ≤30 menit, atau SLA terlewat).");
+      say("SLA alerts enabled (≤1 hour, ≤30 minutes, or over SLA).");
     } else {
-      say("Pengingat SLA nonaktif.");
+      say("SLA alerts disabled.");
     }
   }, [alertsOn, say]);
 
   const triggerInstall = useCallback(async () => {
-    if (installed) return say("Aplikasi sudah terpasang di perangkat ini.");
+    if (installed) return say("The app is already installed on this device.");
     if (!installPrompt) {
       setInstallHelpOpen(true);
       return;
@@ -427,12 +427,12 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     const ts = Date.now();
     const area = areaOverride || selectedAreaId;
     if (!area) {
-      say("Pilih area tiket terlebih dahulu.", true);
+      say("Select a ticket area first.", true);
       return false;
     }
     const parsed = parseAll(raw, ts).map((item) => ({ ...item, areaId: area }));
     if (!parsed.length) {
-      say("Teks tiket tidak terbaca. Pastikan format tiketnya benar.", true);
+      say("Unable to parse ticket text. Check the ticket format.", true);
       return false;
     }
     const { list: merged, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
@@ -442,19 +442,19 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     setFilter((prev) => (prev === "resolved" || prev === "paused" || prev === "archived" ? "all" : prev));
     call("POST", { incidents: touched });
     const resolvedCount = touched.filter((t) => t.isResolved).length;
-    if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
-    else if (added === 1 && resolvedCount === 1) say(`Tiket selesai ${touched[0].ticket} ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
-    else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
-    else if (added && resolvedCount === added) say(`+${added} tiket selesai ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
-    else if (added) say(`+${added} tiket ditambahkan dan countdown dimulai.`);
-    else say(`${updated} tiket diperbarui.`);
+    if (added && updated) say(`+${added} new tickets, ${updated} updated.`);
+    else if (added === 1 && resolvedCount === 1) say(`Done ticket ${touched[0].ticket} added. Check the done time before archiving.`);
+    else if (added === 1) say(`Countdown started: ${touched[0].ticket}`);
+    else if (added && resolvedCount === added) say(`+${added} done tickets added. Check the done time before archiving.`);
+    else if (added) say(`+${added} tickets added and countdown started.`);
+    else say(`${updated} tickets updated.`);
     return true;
   }, [call, itemsRef, say, selectedAreaId, setItems]);
 
   const loadSample = useCallback(() => ingest(SAMPLE_TEXT), [ingest]);
 
   const mutate = useCallback((id: string, fn: (i: Incident, ts: number) => Incident) => {
-    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!canTicket) { say("This account does not have permission to modify tickets.", true); return; }
     const ts = Date.now();
     const cur = itemsRef.current.find((i) => i.id === id);
     if (!cur) return;
@@ -467,7 +467,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [call, canTicket, itemsRef, say, setItems]);
 
   const mutateMany = useCallback((ids: string[], fn: (i: Incident, ts: number) => Incident, msg: string) => {
-    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!canTicket) { say("This account does not have permission to modify tickets.", true); return; }
     if (!ids.length) return;
     const ts = Date.now();
     const idSet = new Set(ids);
@@ -491,7 +491,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     mutate(id, (i, ts) => {
       if (i.isResolved || i.isPaused) return i;
       const hist = [...(i.holdHistory ?? [])];
-      hist.push({ startedAt: ts, endedAt: null, reason: clean || "Tanpa catatan" });
+      hist.push({ startedAt: ts, endedAt: null, reason: clean || "No notes" });
       i.pauseStartedAt = ts;
       i.isPaused = true;
       i.holdReason = clean;
@@ -499,7 +499,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       return i;
     });
     setHoldTarget(null);
-    say(clean ? `Tiket ditahan: ${clean}` : "Tiket ditahan.");
+    say(clean ? `Ticket put on hold: ${clean}` : "Ticket put on hold.");
   }, [mutate, say]);
 
   const resumeHold = useCallback((id: string) => {
@@ -517,7 +517,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       }
       return i;
     });
-    say("Countdown dilanjutkan.");
+    say("Countdown resumed.");
   }, [mutate, say]);
 
   const toggleResolve = useCallback((id: string) => {
@@ -559,11 +559,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       i.archivedAt = archiving ? ts : null;
       return i;
     });
-    say(archiving ? "Tiket diarsipkan dan tetap dihitung dalam KPI." : "Tiket dipulihkan dari arsip.");
+    say(archiving ? "Ticket archived and still counted in KPI." : "Ticket restored from archive.");
   }, [itemsRef, mutate, say]);
 
   const saveEdit = useCallback((updated: Incident) => {
-    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!canTicket) { say("This account does not have permission to modify tickets.", true); return; }
     const ts = Date.now();
     const next: Incident = { ...updated, version: (updated.version ?? 0) + 1, updatedAt: ts };
     const out = itemsRef.current.map((i) => (i.id === next.id ? next : i));
@@ -572,11 +572,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     writeIncidentCache(out);
     call("POST", { incidents: [next] });
     setEditTarget(null);
-    say(`Perubahan tiket ${next.ticket} disimpan.`);
+    say(`Changes to ticket ${next.ticket} saved.`);
   }, [call, canTicket, itemsRef, say, setItems]);
 
   const remove = useCallback((ids: string[], msg: string) => {
-    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!canTicket) { say("This account does not have permission to modify tickets.", true); return; }
     if (!ids.length) return;
     const out = itemsRef.current.filter((i) => !ids.includes(i.id));
     itemsRef.current = out;
@@ -588,7 +588,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const copyFollowUp = useCallback(async (i: Incident) => {
     const ok = await copyText(buildFollowUpWA(i, Date.now(), teams));
-    say(ok ? `Pesan tindak lanjut ${i.ticket} disalin.` : "Gagal menyalin pesan.", !ok);
+    say(ok ? `Follow-up message for ${i.ticket} copied.` : "Failed to copy message.", !ok);
   }, [say, teams]);
 
   const logout = useCallback(async () => {
@@ -597,7 +597,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   const saveTeam = useCallback((next: Team, msg: string) => {
-    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    if (!canTeam) { say("This account does not have permission to manage teams.", true); return; }
     const item = normalizeTeam({
       ...next,
       areaId: next.areaId || selectedAreaId,
@@ -611,7 +611,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     writeTeamCache(list);
     if (before && before.code !== item.code) {
       const ids = itemsRef.current.filter((i) => (i.tim ?? "").trim() === before.code).map((i) => i.id);
-      if (ids.length) mutateMany(ids, (i) => ({ ...i, tim: item.code }), `${ids.length} tiket dipindahkan ke ${item.code}.`);
+      if (ids.length) mutateMany(ids, (i) => ({ ...i, tim: item.code }), `${ids.length} tickets moved to ${item.code}.`);
     }
     void fetch("/api/teams", {
       method: "POST",
@@ -622,19 +622,19 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         if (r.status === 401) return unauth();
         if (!r.ok) {
           const j = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Gagal menyimpan tim");
+          throw new Error(j.error ?? "Failed to save team");
         }
         say(msg);
       })
       .catch((e) => {
         setTeams(prev);
         writeTeamCache(prev);
-        say(e instanceof Error ? e.message : "Gagal menyimpan tim — coba lagi saat online.", true);
+        say(e instanceof Error ? e.message : "Failed to save team — try again when online.", true);
       });
   }, [areas, canTeam, itemsRef, mutateMany, say, selectedAreaId, setTeams, teams, unauth]);
 
   const removeTeam = useCallback((id: string) => {
-    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    if (!canTeam) { say("This account does not have permission to manage teams.", true); return; }
     const cur = teams.find((t) => t.id === id);
     if (!cur) return;
     const prev = teams;
@@ -648,18 +648,18 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     })
       .then(async (r) => {
         if (r.status === 401) return unauth();
-        if (!r.ok) throw new Error("Gagal menghapus tim");
-        say(`Tim ${cur.name || cur.code} dinonaktifkan.`);
+        if (!r.ok) throw new Error("Failed to deactivate team");
+        say(`Team ${cur.name || cur.code} deactivated.`);
       })
       .catch(() => {
         setTeams(prev);
         writeTeamCache(prev);
-        say("Gagal menonaktifkan tim — coba lagi saat online.", true);
+        say("Failed to deactivate team — try again when online.", true);
       });
   }, [canTeam, say, setTeams, teams, unauth]);
 
   const deactivateTeams = useCallback((ids: string[]) => {
-    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    if (!canTeam) { say("This account does not have permission to manage teams.", true); return; }
     if (!ids.length) return;
     const idSet = new Set(ids);
     const prev = teams;
@@ -678,14 +678,14 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         if (r.status === 401) return unauth();
         if (!r.ok) {
           const j = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Gagal menonaktifkan tim");
+          throw new Error(j.error ?? "Failed to deactivate team");
         }
-        say(`${changed.length} tim dinonaktifkan.`);
+        say(`${changed.length} teams deactivated.`);
       })
       .catch((e) => {
         setTeams(prev);
         writeTeamCache(prev);
-        say(e instanceof Error ? e.message : "Gagal menonaktifkan tim — coba lagi saat online.", true);
+        say(e instanceof Error ? e.message : "Failed to deactivate team — try again when online.", true);
       });
   }, [canTeam, say, setTeams, teams, unauth]);
 
@@ -702,16 +702,16 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
   const copyKpiWA = useCallback(async () => {
     const ok = await copyText(buildKpiRecapWA(kAll, kTeams, periodLabel, Date.now()));
-    say(ok ? `Rekap KPI (${periodLabel}) disalin.` : "Gagal menyalin rekap.", !ok);
+    say(ok ? `KPI recap (${periodLabel}) copied.` : "Failed to copy recap.", !ok);
   }, [kAll, kTeams, periodLabel, say]);
 
   const copyTeamWA = useCallback(async (t: TeamKpi) => {
     const ok = await copyText(buildTeamAppreciationWA(t, periodLabel, Date.now()));
-    say(ok ? `Pesan apresiasi untuk ${t.team} disalin.` : "Gagal menyalin pesan.", !ok);
+    say(ok ? `Appreciation message for ${t.team} copied.` : "Failed to copy message.", !ok);
   }, [periodLabel, say]);
 
   const exportCsv = useCallback(() => {
-    if (!periodItems.length) return say("Tidak ada tiket pada periode ini untuk diekspor.", true);
+    if (!periodItems.length) return say("No tickets in this period to export.", true);
     const csv = incidentsToCsv(periodItems, Date.now());
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -723,7 +723,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    say(`Ekspor CSV selesai (${periodItems.length} tiket).`);
+    say(`CSV export complete (${periodItems.length} tickets).`);
   }, [period, periodItems, say]);
 
   const value: DashboardContextValue = {

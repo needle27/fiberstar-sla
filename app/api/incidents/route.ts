@@ -103,13 +103,13 @@ export async function POST(req: Request) {
       }
 
       if (!areaId || !allAreaIds.has(areaId)) {
-        return `Tiket ${incoming.ticket || incoming.id}: tentukan area JAK1/JAK2 untuk tiket ini.`;
+        return `Ticket ${incoming.ticket || incoming.id}: select area JAK1/JAK2 for this ticket.`;
       }
       if (!canAccessArea(session, areaId)) return "Forbidden";
 
       const assignedTeamArea = teamArea(incoming.tim, teams);
       if (assignedTeamArea && assignedTeamArea !== areaId) {
-        return "Area tiket harus sesuai dengan area tim yang dipilih.";
+        return "Ticket area must match the selected team area.";
       }
       // PIC Area cannot move records across areas, including by forging the request payload.
       if (session.role === "PIC_AREA" && previous && existingArea && existingArea !== session.areaIds[0]) return "Forbidden";
@@ -154,7 +154,7 @@ export async function DELETE(req: Request) {
 
     if (updates.length) {
       await upsertIncidentsChecked(updates, session, (previous, incoming) => {
-        if (!previous) return "Tiket tidak ditemukan.";
+        if (!previous) return "Ticket not found.";
         const areaId = previous.areaId || teamArea(previous.tim, teams) || incoming.areaId;
         if (!areaId || !canAccessArea(session, areaId)) return "Forbidden";
         // Force archive-only mutation target area to stored area.

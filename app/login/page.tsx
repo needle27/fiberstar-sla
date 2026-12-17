@@ -60,7 +60,7 @@ function LoginForm() {
     const j = (await r.json().catch(() => ({}))) as { error?: string; mustSetPassword?: boolean };
     setBusy(false);
     if (!r.ok) {
-      setErr(j.error ?? "Login gagal.");
+      setErr(j.error ?? "Login failed.");
       return;
     }
     if (j.mustSetPassword) {
@@ -75,9 +75,9 @@ function LoginForm() {
   async function submitChange(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    if (newPw.length < 8) { setErr("Password baru minimal 8 karakter."); return; }
-    if (newPw !== confirmPw) { setErr("Konfirmasi password baru tidak cocok."); return; }
-    if (newPw === pw) { setErr("Password baru harus berbeda dari password lama."); return; }
+    if (newPw.length < 8) { setErr("New password must be at least 8 characters."); return; }
+    if (newPw !== confirmPw) { setErr("New password confirmation does not match."); return; }
+    if (newPw === pw) { setErr("New password must be different from the current password."); return; }
     setBusy(true);
     const r = await fetch("/api/me/password", {
       method: "POST",
@@ -87,7 +87,7 @@ function LoginForm() {
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     setBusy(false);
     if (!r.ok) {
-      setErr(j.error ?? "Gagal mengubah password.");
+      setErr(j.error ?? "Failed to change password.");
       return;
     }
     // Password changed and session invalidated by API; ask user to sign in with new password.
@@ -110,7 +110,7 @@ function LoginForm() {
         </div>
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">Jakarta Raya — Do Better</p>
-        <p>{mustChange ? "Buat password baru untuk akun Anda." : "Masuk untuk melihat dashboard SLA."}</p>
+        <p>{mustChange ? "Create a new password for your account." : "Sign in to view the SLA dashboard."}</p>
 
         {!mustChange ? (
           <>
@@ -120,12 +120,12 @@ function LoginForm() {
         ) : (
           <>
             <label className="login-field">
-              <span>Password baru</span>
-              <PasswordInput placeholder="Minimal 8 karakter" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus autoComplete="new-password" minLength={8} required />
+              <span>New password</span>
+              <PasswordInput placeholder="At least 8 characters" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus autoComplete="new-password" minLength={8} required />
             </label>
             <label className="login-field">
-              <span>Ulangi password baru</span>
-              <PasswordInput placeholder="Ulangi password baru" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
+              <span>Repeat new password</span>
+              <PasswordInput placeholder="Repeat new password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
             </label>
           </>
         )}
@@ -133,7 +133,7 @@ function LoginForm() {
         {notice && <div className="notice">{notice}</div>}
         {err && <div className="err">{err}</div>}
         <button className="btn primary" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
-          {busy ? "Memproses…" : mustChange ? "Simpan password baru" : "Sign in"}
+          {busy ? "Processing…" : mustChange ? "Save new password" : "Sign in"}
         </button>
       </form>
     </main>

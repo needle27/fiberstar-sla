@@ -20,27 +20,27 @@ export async function POST(req: Request) {
   const limiterKey = `pw:${ipOf(req)}`;
   try {
     if (await tooManyAttempts(limiterKey)) {
-      return NextResponse.json({ error: "Terlalu banyak percobaan. Coba lagi beberapa menit." }, { status: 429 });
+      return NextResponse.json({ error: "Too many attempts. Try again in a few minutes." }, { status: 429 });
     }
   } catch {
-    return NextResponse.json({ error: "Layanan sementara tidak tersedia. Coba lagi." }, { status: 503 });
+    return NextResponse.json({ error: "Service temporarily unavailable. Try again." }, { status: 503 });
   }
 
   const body = (await req.json().catch(() => ({}))) as { currentPassword?: string; newPassword?: string };
   const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
   const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
   if (newPassword.length < 8) {
-    return NextResponse.json({ error: "Password baru minimal 8 karakter." }, { status: 400 });
+    return NextResponse.json({ error: "New password must be at least 8 characters." }, { status: 400 });
   }
   if (newPassword === currentPassword) {
-    return NextResponse.json({ error: "Password baru harus berbeda dari password lama." }, { status: 400 });
+    return NextResponse.json({ error: "New password must be different from the current password." }, { status: 400 });
   }
 
   try {
     const user = await getUserById(session.id);
     if (!user || !user.active || !verifyPassword(currentPassword, user.passwordHash)) {
       try { await recordFailure(limiterKey); } catch { /* limiter failure must not leak details */ }
-      return NextResponse.json({ error: "Password lama tidak sesuai." }, { status: 400 });
+      return NextResponse.json({ error: "Current password is incorrect." }, { status: 400 });
     }
 
     await upsertUsers([normalizeUser({
@@ -56,6 +56,6 @@ export async function POST(req: Request) {
     // The client must send the user back to the login screen with the new password.
     return NextResponse.json({ ok: true, requireLogin: true });
   } catch {
-    return NextResponse.json({ error: "Gagal menyimpan password. Coba lagi." }, { status: 500 });
+    return NextResponse.json({ error: "Failed to save password. Try again." }, { status: 500 });
   }
 }

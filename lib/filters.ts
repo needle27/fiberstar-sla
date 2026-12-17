@@ -10,14 +10,14 @@ export type FilterSpec = {
 };
 
 export const FILTER_SPECS: FilterSpec[] = [
-  { key: "all", label: "Semua", tone: "all" },
-  { key: "active", label: "Aktif", tone: "active" },
-  { key: "critical", label: "≤1 Jam", tone: "critical", alert: true },
-  { key: "overdue", label: "Lewat waktu", tone: "overdue", alert: true },
-  { key: "late", label: "SLA terlewat", tone: "late", alert: true },
-  { key: "paused", label: "Ditahan", tone: "paused" },
-  { key: "resolved", label: "Selesai", tone: "resolved" },
-  { key: "archived", label: "Arsip", tone: "archived" },
+  { key: "all", label: "All", tone: "all" },
+  { key: "active", label: "Active", tone: "active" },
+  { key: "critical", label: "≤1 Hour", tone: "critical", alert: true },
+  { key: "overdue", label: "Over SLA", tone: "overdue", alert: true },
+  { key: "late", label: "Done Over SLA", tone: "late", alert: true },
+  { key: "paused", label: "Hold", tone: "paused" },
+  { key: "resolved", label: "Done", tone: "resolved" },
+  { key: "archived", label: "Archived", tone: "archived" },
 ];
 
 export const FILTER_KEYS: Filter[] = FILTER_SPECS.map((f) => f.key);

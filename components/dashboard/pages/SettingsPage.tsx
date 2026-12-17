@@ -7,9 +7,9 @@ import { useDashboard } from "../DashboardContext";
 import { Icon } from "../ui";
 
 const THEMES: { key: ThemeMode; label: string; icon: "sun" | "moon" | "settings" }[] = [
-  { key: "system", label: "Otomatis", icon: "settings" },
-  { key: "light", label: "Terang", icon: "sun" },
-  { key: "dark", label: "Gelap", icon: "moon" },
+  { key: "system", label: "System", icon: "settings" },
+  { key: "light", label: "Light", icon: "sun" },
+  { key: "dark", label: "Dark", icon: "moon" },
 ];
 
 export function SettingsPage() {
@@ -25,15 +25,15 @@ export function SettingsPage() {
           <h2>{me?.name ?? "—"}</h2>
           <p>@{me?.username ?? "—"} · {me ? roleLabel(me.role) : "—"} · {scopeLabel}</p>
         </div>
-        <span className="pill teal">Sesi aktif</span>
+        <span className="pill teal">Active session</span>
       </section>
 
       <section className="panel settings-group">
-        <h3>Tampilan</h3>
+        <h3>Appearance</h3>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Tema</b>
-            <small>Ikuti pengaturan perangkat atau pilih tema tetap.</small>
+            <b>Theme</b>
+            <small>Follow device settings or choose a fixed theme.</small>
           </div>
           <div className="seg">
             {THEMES.map((t) => (
@@ -46,83 +46,83 @@ export function SettingsPage() {
       </section>
 
       <section className="panel settings-group">
-        <h3>Operasional</h3>
+        <h3>Operations</h3>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Pengingat SLA</b>
-            <small>Bunyi dan notifikasi saat tersisa ≤1 jam, ≤30 menit, atau SLA terlewat.</small>
+            <b>SLA alerts</b>
+            <small>Sound and notification at ≤1 hour, ≤30 minutes left, or over SLA.</small>
           </div>
           <button className={`btn sm${d.alertsOn ? " primary" : ""}`} onClick={() => void d.toggleAlerts()}>
-            <Icon name="bell" size={14} /> {d.alertsOn ? "Aktif" : "Nonaktif"}
+            <Icon name="bell" size={14} /> {d.alertsOn ? "On" : "Off"}
           </button>
         </div>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Sinkronisasi data</b>
+            <b>Data sync</b>
             <small>
               {d.pendingCount > 0
-                ? `${d.pendingCount} perubahan masih dalam antrean offline.`
-                : d.online ? "Semua perubahan tersinkron." : "Perangkat offline — perubahan akan antre otomatis."}
+                ? `${d.pendingCount} changes are still in the offline queue.`
+                : d.online ? "All changes are synced." : "Device offline — changes will be queued automatically."}
             </small>
           </div>
           <div className="setting-actions">
             <button className="btn sm" onClick={() => void d.flushQueue()} disabled={d.syncing}>
-              <Icon name="refresh" size={14} /> Sinkronkan
+              <Icon name="refresh" size={14} /> Sync
             </button>
             {d.pendingCount > 0 && (
-              <button className="btn sm danger" onClick={d.discardQueue}>Batalkan antrean</button>
+              <button className="btn sm danger" onClick={d.discardQueue}>Discard queue</button>
             )}
           </div>
         </div>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Ekspor data</b>
-            <small>Unduh rekap tiket periode berjalan dalam format CSV.</small>
+            <b>Export data</b>
+            <small>Download the current period ticket recap as CSV.</small>
           </div>
-          <button className="btn sm" onClick={d.exportCsv}><Icon name="download" size={14} /> Unduh CSV</button>
+          <button className="btn sm" onClick={d.exportCsv}><Icon name="download" size={14} /> Download CSV</button>
         </div>
       </section>
 
       <section className="panel settings-group">
-        <h3>Akses & akun</h3>
+        <h3>Access & account</h3>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Ganti password saya</b>
-            <small>Verifikasi password lama, lalu masukkan password baru minimal 8 karakter. Anda akan diminta masuk lagi.</small>
+            <b>Change my password</b>
+            <small>Verify the current password, then enter a new password of at least 8 characters. You will be asked to sign in again.</small>
           </div>
-          <button className="btn sm" onClick={() => d.setPasswordOpen(true)}><Icon name="settings" size={14} /> Ubah</button>
+          <button className="btn sm" onClick={() => d.setPasswordOpen(true)}><Icon name="settings" size={14} /> Change</button>
         </div>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Keluar</b>
-            <small>Akhiri sesi di perangkat ini.</small>
+            <b>Sign out</b>
+            <small>End the session on this device.</small>
           </div>
-          <button className="btn sm danger" onClick={() => d.setSignOutOpen(true)}><Icon name="logout" size={14} /> Keluar</button>
+          <button className="btn sm danger" onClick={() => d.setSignOutOpen(true)}><Icon name="logout" size={14} /> Sign out</button>
         </div>
       </section>
 
       <section className="panel settings-group">
-        <h3>Aplikasi</h3>
+        <h3>App</h3>
         <div className="setting-row">
           <div className="setting-main">
-            <b>Pasang ke layar utama</b>
+            <b>Install to home screen</b>
             <small>
               {d.installed
-                ? "Aplikasi sudah terpasang di perangkat ini."
-                : "Akses lebih cepat seperti aplikasi native."}
+                ? "The app is installed on this device."
+                : "Faster access like a native app."}
             </small>
           </div>
           {d.installed ? (
-            <span className="pill teal">Terpasang</span>
+            <span className="pill teal">Installed</span>
           ) : (
             <button className="btn sm" onClick={() => void d.triggerInstall()}>
-              <Icon name="download" size={14} /> Pasang aplikasi
+              <Icon name="download" size={14} /> Install app
             </button>
           )}
         </div>
       </section>
 
-      <p className="version-note">TRIDENT JKT · Panel operasional SLA</p>
+      <p className="version-note">TRIDENT JKT · SLA operations panel</p>
     </div>
   );
 }

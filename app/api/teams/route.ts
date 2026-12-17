@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       if (previous && previous.areaId && previous.areaId !== areaId) return forbidden();
       valid.push({ ...t, areaId, area: areas.find((a) => a.id === areaId)?.code ?? "", code: t.code.trim(), name: (t.name ?? "").trim() });
     }
-    if (!valid.length) return NextResponse.json({ error: "Tidak ada data tim valid atau area belum ditentukan." }, { status: 400 });
+    if (!valid.length) return NextResponse.json({ error: "No valid team data or area not specified." }, { status: 400 });
     const replacing = new Set(valid.map((team) => team.id));
     const codeAreas = new Map<string, string>();
     for (const team of [...existing.filter((team) => !replacing.has(team.id)), ...valid]) {
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       const areaId = team.areaId || areas.find((area) => area.code.toLowerCase() === (team.area || "").trim().toLowerCase())?.id;
       const priorAreaId = codeAreas.get(code);
       if (priorAreaId && areaId && priorAreaId !== areaId) {
-        return NextResponse.json({ error: `Kode tim ${team.code} sudah dipakai di area lain.` }, { status: 409 });
+        return NextResponse.json({ error: `Team code ${team.code} is already used in another area.` }, { status: 409 });
       }
       if (areaId) codeAreas.set(code, areaId);
     }

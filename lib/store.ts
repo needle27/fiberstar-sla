@@ -67,24 +67,24 @@ function auditedIncident(item: Incident, previous: Incident | null, actor?: Sess
           ? item.isArchived ? "archived" : "restored"
           : "updated";
   const labels: Partial<Record<keyof Incident, string>> = {
-    title: "judul", ticket: "nomor tiket", tim: "tim", areaId: "area", location: "lokasi",
-    address: "alamat", device: "perangkat", impact: "dampak", status: "status",
-    slaHours: "target SLA", notes: "catatan", holdReason: "alasan hold",
+    title: "title", ticket: "ticket number", tim: "team", areaId: "area", location: "location",
+    address: "address", device: "device", impact: "impact", status: "status",
+    slaHours: "SLA target", notes: "notes", holdReason: "hold reason",
   };
   const summary = !previous
-    ? "TT/INC diinput"
-    : action === "held" ? `Hold: ${item.holdReason || "tanpa alasan"}`
-      : action === "resumed" ? "Hold dilanjutkan"
-        : action === "resolved" ? "TT/INC diselesaikan"
-          : action === "reopened" ? "TT/INC dibuka kembali"
-            : action === "archived" ? "TT/INC diarsipkan"
-              : action === "restored" ? "TT/INC dipulihkan dari arsip"
-                : changed.length ? `Perubahan: ${changed.map((key) => labels[key] ?? String(key)).join(", ")}` : "TT/INC diperbarui";
+    ? "TT/INC created"
+    : action === "held" ? `Hold: ${item.holdReason || "no reason"}`
+      : action === "resumed" ? "Hold resumed"
+        : action === "resolved" ? "TT/INC resolved"
+          : action === "reopened" ? "TT/INC reopened"
+            : action === "archived" ? "TT/INC archived"
+              : action === "restored" ? "TT/INC restored from archive"
+                : changed.length ? `Changed: ${changed.map((key) => labels[key] ?? String(key)).join(", ")}` : "TT/INC updated";
   const entry: IncidentActivity = { id: `${at}_${actor.id}`, actorId: actor.id, actorName: actor.name, action, summary, at };
   return {
     ...item,
     createdById: previous ? previous.createdById || "legacy" : actor.id,
-    createdByName: previous ? previous.createdByName || "Belum tercatat (data lama)" : actor.name,
+    createdByName: previous ? previous.createdByName || "Not recorded (legacy data)" : actor.name,
     updatedById: actor.id,
     updatedByName: actor.name,
     activity: [...(previous?.activity ?? []), entry],

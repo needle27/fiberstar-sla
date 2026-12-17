@@ -46,7 +46,7 @@ Pisahkan navigasi menjadi 4 halaman/view penuh yang jelas (tanpa duplikasi tombo
 - **Power-User Shortcuts (Desktop):** `/` fokus ke pencarian, `N` buka modal tambah tiket, `Esc` tutup drawer/modal (nonaktif saat mengetik di input/textarea).
 
 ## 6. Standar Mobile (< 768px — Native-Grade)
-- **Header 1 baris ringkas:** Brand + indikator sync + aksi akun/keluar (jangan taruh `Pasang aplikasi` di header mobile).
+- **Header 1 baris ringkas:** Brand + indikator sync (jangan taruh `Pasang aplikasi` atau tombol keluar di header mobile).
 - **KPI strip horizontal** & **filter status 1 baris geser horizontal** (`overflow-x-auto`) — daftar tiket harus langsung terlihat tanpa scroll 2 layar.
 - **Bottom navbar:** 4–5 item seimbang dengan tombol `+` di tengah; beri `padding-bottom` + `env(safe-area-inset-bottom)` agar konten bawah tidak tertutup navbar.
 - **Bottom sheet & touch target:** Modal/detail di mobile tampil sebagai bottom sheet (`max-h-[85dvh]`), semua target sentuh minimal `44×44px`.

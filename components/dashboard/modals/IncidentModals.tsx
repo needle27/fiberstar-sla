@@ -6,11 +6,11 @@ import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
 
 const HOLD_PRESETS = [
-  "Menunggu akses gedung",
-  "Menunggu pelanggan",
-  "Gangguan PLN / cuaca",
-  "Izin lokasi / keamanan",
-  "Menunggu material / tim bantuan",
+  "Waiting for building access",
+  "Waiting for customer",
+  "PLN / weather disruption",
+  "Site / security clearance",
+  "Waiting for materials / support team",
 ];
 
 export function HoldModal({
@@ -27,10 +27,10 @@ export function HoldModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Tahan tiket · {incident.ticket}</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Hold ticket · {incident.ticket}</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <p className="modal-sub">Catat alasan penahanan untuk riwayat SLA.</p>
+        <p className="modal-sub">Add a hold reason for the SLA history.</p>
         <div className="chips">
           {HOLD_PRESETS.map((p) => (
             <button
@@ -45,14 +45,14 @@ export function HoldModal({
         </div>
         <input
           className="field"
-          placeholder="Atau tulis alasan lain…"
+          placeholder="Or enter another reason…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           autoFocus
         />
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai tahan</button>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" onClick={() => onConfirm(reason)}>Start hold</button>
         </div>
       </div>
     </div>
@@ -132,29 +132,29 @@ export function EditModal({
     <div className="modal-bg" onClick={onClose}>
       <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Ubah tiket · {incident.ticket}</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Edit ticket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="form-grid">
           <label>
-            <span>Area tiket</span>
+            <span>Ticket area</span>
             {canReassignArea ? (
               <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
-                <option value="">Pilih area</option>
+                <option value="">Select area</option>
                 {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
               </select>
-            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Belum dipetakan"} readOnly />}
+            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Unmapped"} readOnly />}
           </label>
           <label className="full">
-            <span>Judul / lokasi</span>
+            <span>Title / location</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Kode tim</span>
+            <span>Team code</span>
             <input
               className="field"
               list="team-options"
-              placeholder="Pilih atau masukkan kode tim"
+              placeholder="Select or enter a team code"
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
@@ -169,11 +169,11 @@ export function EditModal({
             <input className="field" value={pic} onChange={(e) => setPic(e.target.value)} />
           </label>
           <label>
-            <span>Lokasi</span>
+            <span>Location</span>
             <input className="field" value={location} onChange={(e) => setLocation(e.target.value)} />
           </label>
           <label>
-            <span>Perangkat / OLT</span>
+            <span>Device / OLT</span>
             <input className="field" value={device} onChange={(e) => setDevice(e.target.value)} />
           </label>
           <label>
@@ -181,42 +181,42 @@ export function EditModal({
             <input className="field" value={portPon} onChange={(e) => setPortPon(e.target.value)} />
           </label>
           <label>
-            <span>Waktu buka (WIB)</span>
+            <span>Open time (WIB)</span>
             <input type="datetime-local" className="field" value={openWib} onChange={(e) => setOpenWib(e.target.value)} />
           </label>
           <label>
-            <span>Target SLA (jam)</span>
+            <span>SLA target (hours)</span>
             <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
           </label>
           <label>
-            <span>Total ditahan (menit)</span>
+            <span>Total hold (minutes)</span>
             <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
           </label>
           <label>
-            <span>Status tiket</span>
+            <span>Ticket status</span>
             <button
               type="button"
               className={`btn ${isResolved ? "wa" : ""}`}
               style={{ height: 40 }}
               onClick={() => setIsResolved((v) => !v)}
             >
-              {isResolved ? "Selesai" : "Masih aktif"}
+              {isResolved ? "Done" : "Active"}
             </button>
           </label>
           {isResolved && (
             <label className="full">
-              <span>Waktu selesai (WIB)</span>
+              <span>Done time (WIB)</span>
               <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
             </label>
           )}
           <label className="full">
-            <span>Catatan PIC</span>
-            <textarea className="field" rows={3} placeholder="Koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <span>PIC notes</span>
+            <textarea className="field" rows={3} placeholder="Coordination, access, constraints…" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </label>
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Batal</button>
-          <button type="submit" className="btn primary">Simpan perubahan</button>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary">Save changes</button>
         </div>
       </form>
     </div>
@@ -236,15 +236,15 @@ export function ConfirmArchiveModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Arsipkan tiket {incident.ticket}?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <h3>Archive ticket {incident.ticket}?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <p className="modal-sub">
-          Tiket akan disembunyikan dari daftar aktif, tetapi riwayat perubahan dan KPI tetap tersimpan.
+          The ticket will be hidden from the active list, but change history and KPI remain stored.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn danger" onClick={onConfirm}>Arsipkan tiket</button>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn danger" onClick={onConfirm}>Archive ticket</button>
         </div>
       </div>
     </div>
