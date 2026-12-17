@@ -51,9 +51,9 @@ export default function Login() {
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">West, north, center — do better</p>
         <p>Masuk untuk melihat dashboard SLA.</p>
-        <input type="text" placeholder="Username (contoh: randi / zaenal.arifin / superadmin)" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" />
-        <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        {notice && <div className="ok">{notice}</div>}
+        <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" autoComplete="username" />
+        <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+        {notice && <div className="notice">{notice}</div>}
         {err && <div className="err">{err}</div>}
         <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
       </form>

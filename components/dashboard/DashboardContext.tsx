@@ -1,0 +1,717 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useRouter } from "next/navigation";
+import type { Area, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
+import { canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
+import { parseAll } from "@/lib/parser";
+import { SAMPLE_TEXT } from "@/lib/samples";
+import { activeTeams, normalizeTeam, teamsFromTickets } from "@/lib/teams";
+import {
+  KPI_PERIODS,
+  buildFollowUpWA,
+  buildKpiRecapWA,
+  buildTeamAppreciationWA,
+  counts,
+  filterByPeriod,
+  incidentsToCsv,
+  kpiAll,
+  kpiByTeam,
+  mergeIngest,
+  visible,
+} from "@/lib/sla";
+import type { TeamKpi } from "@/lib/sla";
+import { currentAlertLevel, notifyBrowser, playAlertTone } from "./alerts";
+import type { AlertLevel } from "./alerts";
+import { useDashboardSync } from "./useDashboardSync";
+import {
+  ALERT_KEY,
+  THEME_KEY,
+  VIEW_KEY,
+  writeIncidentCache,
+  writeQueue,
+  writeTeamCache,
+} from "./storage";
+import type { ThemeMode, ViewMode } from "./types";
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type Toast = { msg: string; err: boolean };
+
+export async function copyText(str: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(str);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+type DashboardContextValue = {
+  // session & reference data
+  me: SessionUser | null;
+  areas: Area[];
+  selectedAreaId: string;
+  setSelectedAreaId: (id: string) => void;
+  users: UserPublic[];
+  setUsers: React.Dispatch<React.SetStateAction<UserPublic[]>>;
+  role: string | null;
+  canTicket: boolean;
+  canTeam: boolean;
+  canUsers: boolean;
+
+  // synced data
+  items: Incident[];
+  teams: Team[];
+  itemsRef: React.MutableRefObject<Incident[]>;
+  loaded: boolean;
+  online: boolean;
+  pendingCount: number;
+  syncing: boolean;
+  pull: () => Promise<void>;
+  flushQueue: (quiet?: boolean) => Promise<void>;
+  discardQueue: () => void;
+  call: (method: "POST" | "DELETE", body: unknown) => Promise<void>;
+
+  // view state
+  now: number;
+  filter: Filter;
+  setFilter: (f: Filter) => void;
+  period: KpiPeriod;
+  setPeriod: (p: KpiPeriod) => void;
+  sort: Sort;
+  setSort: (s: Sort) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  viewMode: ViewMode;
+  switchView: (mode: ViewMode) => void;
+  theme: ThemeMode;
+  setTheme: (mode: ThemeMode) => void;
+  alertsOn: boolean;
+  toggleAlerts: () => Promise<void>;
+  installPrompt: InstallPromptEvent | null;
+  triggerInstall: () => Promise<void>;
+
+  // feedback & overlays
+  toast: Toast | null;
+  say: (msg: string, err?: boolean) => void;
+  dismissToast: () => void;
+  addOpen: boolean;
+  setAddOpen: (open: boolean) => void;
+  detailId: string | null;
+  setDetailId: (id: string | null) => void;
+  holdTarget: Incident | null;
+  setHoldTarget: (i: Incident | null) => void;
+  editTarget: Incident | null;
+  setEditTarget: (i: Incident | null) => void;
+  deleteTarget: Incident | null;
+  setDeleteTarget: (i: Incident | null) => void;
+  passwordOpen: boolean;
+  setPasswordOpen: (open: boolean) => void;
+  signOutOpen: boolean;
+  setSignOutOpen: (open: boolean) => void;
+
+  // derived
+  periodItems: Incident[];
+  periodLabel: string;
+  kAll: ReturnType<typeof kpiAll>;
+  kTeams: TeamKpi[];
+  c: Record<Filter, number>;
+  list: Incident[];
+  resolvedActiveIds: string[];
+
+  // actions
+  ingest: (raw: string, areaId?: string) => boolean;
+  loadSample: () => void;
+  mutate: (id: string, fn: (i: Incident, ts: number) => Incident) => void;
+  mutateMany: (ids: string[], fn: (i: Incident, ts: number) => Incident, msg: string) => void;
+  startHold: (id: string, reason: string) => void;
+  resumeHold: (id: string) => void;
+  toggleResolve: (id: string) => void;
+  toggleArchive: (id: string) => void;
+  saveEdit: (updated: Incident) => void;
+  remove: (ids: string[], msg: string) => void;
+  copyFollowUp: (i: Incident) => Promise<void>;
+  logout: () => Promise<void>;
+  saveTeam: (team: Team, msg: string) => void;
+  removeTeam: (id: string) => void;
+  deactivateTeams: (ids: string[]) => void;
+  copyKpiWA: () => Promise<void>;
+  copyTeamWA: (t: TeamKpi) => Promise<void>;
+  exportCsv: () => void;
+  unauth: () => void;
+};
+
+const DashboardContext = createContext<DashboardContextValue | null>(null);
+
+export function useDashboard(): DashboardContextValue {
+  const value = useContext(DashboardContext);
+  if (!value) throw new Error("useDashboard must be used inside DashboardProvider");
+  return value;
+}
+
+export function DashboardProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [selectedAreaId, setSelectedAreaId] = useState("");
+  const [me, setMe] = useState<SessionUser | null>(null);
+  const [users, setUsers] = useState<UserPublic[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  const [filter, setFilter] = useState<Filter>("all");
+  const [period, setPeriod] = useState<KpiPeriod>("all");
+  const [sort, setSort] = useState<Sort>("urgent");
+  const [viewMode, setViewMode] = useState<ViewMode>("compact");
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window === "undefined") return "system";
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "light" || v === "dark" ? v : "system";
+  });
+  const [alertsOn, setAlertsOn] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [query, setQuery] = useState("");
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [holdTarget, setHoldTarget] = useState<Incident | null>(null);
+  const [editTarget, setEditTarget] = useState<Incident | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const alertedRef = useRef<Map<string, Set<AlertLevel>>>(new Map());
+  const baselineSeeded = useRef(false);
+
+  const say = useCallback((msg: string, err = false) => {
+    setToast({ msg, err });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), err ? 8000 : 4000);
+  }, []);
+  const dismissToast = useCallback(() => {
+    clearTimeout(toastTimer.current);
+    setToast(null);
+  }, []);
+  const unauth = useCallback(() => router.replace("/login"), [router]);
+
+  const role = me?.role ?? null;
+  const canTicket = role ? canManageIncidents(role) : false;
+  const canTeam = role ? canManageTeams(role) : false;
+  const canUsers = role ? canManageUsers(role) : false;
+
+  const adoptTeams = useCallback((list: Incident[], current: Team[]) => {
+    const merged = teamsFromTickets(list, current);
+    if (merged.length === current.length) return merged;
+    const added = merged.slice(current.length);
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: added }),
+    })
+      .then(async (response) => {
+        if (response.status === 401) return unauth();
+        if (!response.ok) throw new Error("Gagal menyimpan tim");
+      })
+      .catch(() => {
+        // Pull berikutnya akan mencoba kembali.
+      });
+    return merged;
+  }, [unauth]);
+
+  const {
+    items, setItems, teams, setTeams, itemsRef, online, loaded,
+    pendingCount, syncing, pull, flushQueue, call,
+  } = useDashboardSync({ userId: me?.id ?? null, say, unauth, adoptTeams });
+
+  const discardQueue = useCallback(() => {
+    writeQueue([]);
+    say("Antrean perubahan dibatalkan.", true);
+  }, [say]);
+
+  useEffect(() => {
+    try {
+      const view = localStorage.getItem(VIEW_KEY);
+      if (view === "compact" || view === "card") setViewMode(view);
+      if (localStorage.getItem(ALERT_KEY) === "1") setAlertsOn(true);
+    } catch {
+      // Preferensi lokal tidak wajib.
+    }
+    const onInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = theme === "dark" || (theme === "system" && media.matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    };
+    apply();
+    try { localStorage.setItem(THEME_KEY, theme); } catch { /* abaikan */ }
+    if (theme !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/me", { cache: "no-store" });
+        if (response.status === 401) return unauth();
+        const payload = await response.json();
+        if (!response.ok || !payload.user) return;
+        const user = payload.user as SessionUser;
+        setMe(user);
+        const areaResponse = await fetch("/api/areas", { cache: "no-store" });
+        const areaPayload = await areaResponse.json().catch(() => ({}));
+        const availableAreas = Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [];
+        setAreas(availableAreas);
+        setSelectedAreaId(user.areaIds?.[0] || availableAreas[0]?.id || "");
+      } catch {
+        // Sesi/data area akan dicoba ulang pada pemuatan berikutnya.
+      }
+    })();
+  }, [unauth]);
+
+  useEffect(() => {
+    if (!canUsers) return;
+    void (async () => {
+      try {
+        const r = await fetch("/api/users", { cache: "no-store" });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (Array.isArray(j.users)) setUsers(j.users as UserPublic[]);
+      } catch {
+        // abaikan
+      }
+    })();
+  }, [canUsers]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (!alertsOn || !loaded) return;
+    const check = () => {
+      const current = itemsRef.current;
+      const stamp = Date.now();
+      const map = alertedRef.current;
+      if (!baselineSeeded.current) {
+        for (const i of current) {
+          const lvl = currentAlertLevel(i, stamp);
+          if (lvl) {
+            const s = map.get(i.id) ?? new Set<AlertLevel>();
+            s.add(lvl);
+            if (lvl === "over") { s.add("30m"); s.add("60m"); }
+            else if (lvl === "30m") s.add("60m");
+            map.set(i.id, s);
+          }
+        }
+        baselineSeeded.current = true;
+        return;
+      }
+      for (const i of current) {
+        const lvl = currentAlertLevel(i, stamp);
+        const seen = map.get(i.id);
+        if (!lvl) {
+          if (seen) map.delete(i.id);
+          continue;
+        }
+        const levels = seen ?? new Set<AlertLevel>();
+        if (levels.has(lvl)) continue;
+        levels.add(lvl);
+        if (lvl === "over") { levels.add("30m"); levels.add("60m"); }
+        else if (lvl === "30m") levels.add("60m");
+        map.set(i.id, levels);
+        const label =
+          lvl === "over" ? `OVER SLA: ${i.ticket}`
+            : lvl === "30m" ? `≤30 min left: ${i.ticket}`
+              : `≤1 hour left: ${i.ticket}`;
+        const detail = `${i.title} (${i.tim !== "-" ? i.tim : i.location})`;
+        playAlertTone(lvl);
+        notifyBrowser(`TRIDENT JKT · ${label}`, detail);
+        say(`${label} — ${i.title}`, lvl === "over");
+        break;
+      }
+    };
+    check();
+    const t = setInterval(check, 1000);
+    return () => clearInterval(t);
+  }, [alertsOn, loaded, say, itemsRef]);
+
+  const switchView = useCallback((mode: ViewMode) => {
+    setViewMode(mode);
+    try { localStorage.setItem(VIEW_KEY, mode); } catch { /* abaikan */ }
+  }, []);
+
+  const toggleAlerts = useCallback(async () => {
+    const next = !alertsOn;
+    setAlertsOn(next);
+    baselineSeeded.current = false;
+    try { localStorage.setItem(ALERT_KEY, next ? "1" : "0"); } catch { /* abaikan */ }
+    if (next) {
+      playAlertTone("confirm");
+      if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        await Notification.requestPermission().catch(() => {});
+      }
+      say("Pengingat SLA aktif (≤1 jam, ≤30 menit, atau SLA terlewat).");
+    } else {
+      say("Pengingat SLA nonaktif.");
+    }
+  }, [alertsOn, say]);
+
+  const triggerInstall = useCallback(async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const res = await installPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
+    if (res.outcome === "accepted") setInstallPrompt(null);
+  }, [installPrompt]);
+
+  const ingest = useCallback((raw: string, areaOverride?: string): boolean => {
+    const ts = Date.now();
+    const area = areaOverride || selectedAreaId;
+    if (!area) {
+      say("Pilih area tiket terlebih dahulu.", true);
+      return false;
+    }
+    const parsed = parseAll(raw, ts).map((item) => ({ ...item, areaId: area }));
+    if (!parsed.length) {
+      say("Teks tiket tidak terbaca. Pastikan format tiketnya benar.", true);
+      return false;
+    }
+    const { list: merged, touched, added, updated } = mergeIngest(itemsRef.current, parsed, ts);
+    itemsRef.current = merged;
+    setItems(merged);
+    writeIncidentCache(merged);
+    setFilter((prev) => (prev === "resolved" || prev === "paused" || prev === "archived" ? "all" : prev));
+    call("POST", { incidents: touched });
+    const resolvedCount = touched.filter((t) => t.isResolved).length;
+    if (added && updated) say(`+${added} tiket baru, ${updated} diperbarui.`);
+    else if (added === 1 && resolvedCount === 1) say(`Tiket selesai ${touched[0].ticket} ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
+    else if (added === 1) say(`Countdown dimulai: ${touched[0].ticket}`);
+    else if (added && resolvedCount === added) say(`+${added} tiket selesai ditambahkan. Periksa waktu selesai sebelum mengarsipkan.`);
+    else if (added) say(`+${added} tiket ditambahkan dan countdown dimulai.`);
+    else say(`${updated} tiket diperbarui.`);
+    return true;
+  }, [call, itemsRef, say, selectedAreaId, setItems]);
+
+  const loadSample = useCallback(() => ingest(SAMPLE_TEXT), [ingest]);
+
+  const mutate = useCallback((id: string, fn: (i: Incident, ts: number) => Incident) => {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    const ts = Date.now();
+    const cur = itemsRef.current.find((i) => i.id === id);
+    if (!cur) return;
+    const next = { ...fn({ ...cur }, ts), version: (cur.version ?? 0) + 1, updatedAt: ts };
+    const out = itemsRef.current.map((i) => (i.id === id ? next : i));
+    itemsRef.current = out;
+    setItems(out);
+    writeIncidentCache(out);
+    call("POST", { incidents: [next] });
+  }, [call, canTicket, itemsRef, say, setItems]);
+
+  const mutateMany = useCallback((ids: string[], fn: (i: Incident, ts: number) => Incident, msg: string) => {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!ids.length) return;
+    const ts = Date.now();
+    const idSet = new Set(ids);
+    const touched: Incident[] = [];
+    const nextList = itemsRef.current.map((cur) => {
+      if (!idSet.has(cur.id)) return cur;
+      const next = { ...fn({ ...cur }, ts), version: (cur.version ?? 0) + 1, updatedAt: ts };
+      touched.push(next);
+      return next;
+    });
+    if (!touched.length) return;
+    itemsRef.current = nextList;
+    setItems(nextList);
+    writeIncidentCache(nextList);
+    call("POST", { incidents: touched });
+    say(msg);
+  }, [call, canTicket, itemsRef, say, setItems]);
+
+  const startHold = useCallback((id: string, reason: string) => {
+    const clean = reason.trim();
+    mutate(id, (i, ts) => {
+      if (i.isResolved || i.isPaused) return i;
+      const hist = [...(i.holdHistory ?? [])];
+      hist.push({ startedAt: ts, endedAt: null, reason: clean || "Tanpa catatan" });
+      i.pauseStartedAt = ts;
+      i.isPaused = true;
+      i.holdReason = clean;
+      i.holdHistory = hist;
+      return i;
+    });
+    setHoldTarget(null);
+    say(clean ? `Tiket ditahan: ${clean}` : "Tiket ditahan.");
+  }, [mutate, say]);
+
+  const resumeHold = useCallback((id: string) => {
+    mutate(id, (i, ts) => {
+      if (!i.isPaused) return i;
+      i.pausedSeconds += Math.max(0, (ts - (i.pauseStartedAt ?? ts)) / 1000);
+      i.pauseStartedAt = null;
+      i.isPaused = false;
+      i.holdReason = "";
+      if (i.holdHistory?.length) {
+        const hist = i.holdHistory.map((h) => ({ ...h }));
+        const last = hist[hist.length - 1];
+        if (last && last.endedAt == null) last.endedAt = ts;
+        i.holdHistory = hist;
+      }
+      return i;
+    });
+    say("Countdown dilanjutkan.");
+  }, [mutate, say]);
+
+  const toggleResolve = useCallback((id: string) => {
+    mutate(id, (i, ts) => {
+      if (i.isResolved) {
+        i.isResolved = false;
+        i.resolvedAt = null;
+        i.restoredAt = null;
+        i.isArchived = false;
+        i.archivedAt = null;
+        if (i.status === "DONE" || i.status === "CLOSED") i.status = "DOWN";
+      } else {
+        if (i.isPaused) {
+          i.pausedSeconds += Math.max(0, (ts - (i.pauseStartedAt ?? ts)) / 1000);
+          i.pauseStartedAt = null;
+          i.isPaused = false;
+          i.holdReason = "";
+          if (i.holdHistory?.length) {
+            const hist = i.holdHistory.map((h) => ({ ...h }));
+            const last = hist[hist.length - 1];
+            if (last && last.endedAt == null) last.endedAt = ts;
+            i.holdHistory = hist;
+          }
+        }
+        i.isResolved = true;
+        i.resolvedAt = ts;
+        i.status = "CLOSED";
+      }
+      return i;
+    });
+  }, [mutate]);
+
+  const toggleArchive = useCallback((id: string) => {
+    const cur = itemsRef.current.find((x) => x.id === id);
+    if (!cur) return;
+    const archiving = !cur.isArchived;
+    mutate(id, (i, ts) => {
+      i.isArchived = archiving;
+      i.archivedAt = archiving ? ts : null;
+      return i;
+    });
+    say(archiving ? "Tiket diarsipkan dan tetap dihitung dalam KPI." : "Tiket dipulihkan dari arsip.");
+  }, [itemsRef, mutate, say]);
+
+  const saveEdit = useCallback((updated: Incident) => {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    const ts = Date.now();
+    const next: Incident = { ...updated, version: (updated.version ?? 0) + 1, updatedAt: ts };
+    const out = itemsRef.current.map((i) => (i.id === next.id ? next : i));
+    itemsRef.current = out;
+    setItems(out);
+    writeIncidentCache(out);
+    call("POST", { incidents: [next] });
+    setEditTarget(null);
+    say(`Perubahan tiket ${next.ticket} disimpan.`);
+  }, [call, canTicket, itemsRef, say, setItems]);
+
+  const remove = useCallback((ids: string[], msg: string) => {
+    if (!canTicket) { say("Akun ini tidak punya izin mengubah tiket.", true); return; }
+    if (!ids.length) return;
+    const out = itemsRef.current.filter((i) => !ids.includes(i.id));
+    itemsRef.current = out;
+    setItems(out);
+    writeIncidentCache(out);
+    call("DELETE", { ids });
+    say(msg);
+  }, [call, canTicket, itemsRef, say, setItems]);
+
+  const copyFollowUp = useCallback(async (i: Incident) => {
+    const ok = await copyText(buildFollowUpWA(i, Date.now(), teams));
+    say(ok ? `Pesan tindak lanjut ${i.ticket} disalin.` : "Gagal menyalin pesan.", !ok);
+  }, [say, teams]);
+
+  const logout = useCallback(async () => {
+    await fetch("/api/login", { method: "DELETE" });
+    router.replace("/login");
+  }, [router]);
+
+  const saveTeam = useCallback((next: Team, msg: string) => {
+    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    const item = normalizeTeam({
+      ...next,
+      areaId: next.areaId || selectedAreaId,
+      area: areas.find((area) => area.id === (next.areaId || selectedAreaId))?.code || "",
+    });
+    const prev = teams;
+    const before = prev.find((t) => t.id === item.id);
+    const exists = !!before;
+    const list = exists ? prev.map((t) => (t.id === item.id ? item : t)) : [...prev, item];
+    setTeams(list);
+    writeTeamCache(list);
+    if (before && before.code !== item.code) {
+      const ids = itemsRef.current.filter((i) => (i.tim ?? "").trim() === before.code).map((i) => i.id);
+      if (ids.length) mutateMany(ids, (i) => ({ ...i, tim: item.code }), `${ids.length} tiket dipindahkan ke ${item.code}.`);
+    }
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: [item] }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) {
+          const j = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(j.error ?? "Gagal menyimpan tim");
+        }
+        say(msg);
+      })
+      .catch((e) => {
+        setTeams(prev);
+        writeTeamCache(prev);
+        say(e instanceof Error ? e.message : "Gagal menyimpan tim — coba lagi saat online.", true);
+      });
+  }, [areas, canTeam, itemsRef, mutateMany, say, selectedAreaId, setTeams, teams, unauth]);
+
+  const removeTeam = useCallback((id: string) => {
+    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    const cur = teams.find((t) => t.id === id);
+    if (!cur) return;
+    const prev = teams;
+    const list = prev.filter((t) => t.id !== id);
+    setTeams(list);
+    writeTeamCache(list);
+    void fetch("/api/teams", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [id] }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) throw new Error("Gagal menghapus tim");
+        say(`Tim ${cur.name || cur.code} dinonaktifkan.`);
+      })
+      .catch(() => {
+        setTeams(prev);
+        writeTeamCache(prev);
+        say("Gagal menonaktifkan tim — coba lagi saat online.", true);
+      });
+  }, [canTeam, say, setTeams, teams, unauth]);
+
+  const deactivateTeams = useCallback((ids: string[]) => {
+    if (!canTeam) { say("Akun ini tidak punya izin mengelola tim.", true); return; }
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const prev = teams;
+    const stamp = Date.now();
+    const changed = prev.filter((t) => idSet.has(t.id)).map((t) => ({ ...t, isActive: false, updatedAt: stamp }));
+    if (!changed.length) return;
+    const next = prev.map((t) => (idSet.has(t.id) ? changed.find((c) => c.id === t.id)! : t));
+    setTeams(next);
+    writeTeamCache(next);
+    void fetch("/api/teams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ teams: changed }),
+    })
+      .then(async (r) => {
+        if (r.status === 401) return unauth();
+        if (!r.ok) {
+          const j = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(j.error ?? "Gagal menonaktifkan tim");
+        }
+        say(`${changed.length} tim dinonaktifkan.`);
+      })
+      .catch((e) => {
+        setTeams(prev);
+        writeTeamCache(prev);
+        say(e instanceof Error ? e.message : "Gagal menonaktifkan tim — coba lagi saat online.", true);
+      });
+  }, [canTeam, say, setTeams, teams, unauth]);
+
+  const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
+  const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
+  const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
+  const kTeams = useMemo(() => kpiByTeam(periodItems, now, activeTeams(teams)), [periodItems, now, teams]);
+  const c = useMemo(() => counts(items, now), [items, now]);
+  const list = useMemo(() => visible(items, filter, sort, query, now), [items, filter, sort, query, now]);
+  const resolvedActiveIds = useMemo(
+    () => items.filter((i) => i.isResolved && !i.isArchived).map((i) => i.id),
+    [items],
+  );
+
+  const copyKpiWA = useCallback(async () => {
+    const ok = await copyText(buildKpiRecapWA(kAll, kTeams, periodLabel, Date.now()));
+    say(ok ? `Rekap KPI (${periodLabel}) disalin.` : "Gagal menyalin rekap.", !ok);
+  }, [kAll, kTeams, periodLabel, say]);
+
+  const copyTeamWA = useCallback(async (t: TeamKpi) => {
+    const ok = await copyText(buildTeamAppreciationWA(t, periodLabel, Date.now()));
+    say(ok ? `Pesan apresiasi untuk ${t.team} disalin.` : "Gagal menyalin pesan.", !ok);
+  }, [periodLabel, say]);
+
+  const exportCsv = useCallback(() => {
+    if (!periodItems.length) return say("Tidak ada tiket pada periode ini untuk diekspor.", true);
+    const csv = incidentsToCsv(periodItems, Date.now());
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `trident-jkt-sla-${period}-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    say(`Ekspor CSV selesai (${periodItems.length} tiket).`);
+  }, [period, periodItems, say]);
+
+  const value: DashboardContextValue = {
+    me, areas, selectedAreaId, setSelectedAreaId, users, setUsers,
+    role, canTicket, canTeam, canUsers,
+    items, teams, itemsRef, loaded, online, pendingCount, syncing,
+    pull, flushQueue, discardQueue, call,
+    now, filter, setFilter, period, setPeriod, sort, setSort, query, setQuery,
+    viewMode, switchView, theme, setTheme, alertsOn, toggleAlerts,
+    installPrompt, triggerInstall,
+    toast, say, dismissToast,
+    addOpen, setAddOpen, detailId, setDetailId,
+    holdTarget, setHoldTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
+    passwordOpen, setPasswordOpen, signOutOpen, setSignOutOpen,
+    periodItems, periodLabel, kAll, kTeams, c, list, resolvedActiveIds,
+    ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve,
+    toggleArchive, saveEdit, remove, copyFollowUp, logout, saveTeam, removeTeam,
+    deactivateTeams, copyKpiWA, copyTeamWA, exportCsv, unauth,
+  };
+
+  return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
+}
