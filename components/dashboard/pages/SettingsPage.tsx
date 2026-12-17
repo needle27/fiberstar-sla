@@ -101,18 +101,26 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {d.installPrompt && (
-        <section className="panel settings-group">
-          <h3>Aplikasi</h3>
-          <div className="setting-row">
-            <div className="setting-main">
-              <b>Pasang ke layar utama</b>
-              <small>Akses lebih cepat seperti aplikasi native.</small>
-            </div>
-            <button className="btn sm" onClick={() => void d.triggerInstall()}>Pasang</button>
+      <section className="panel settings-group">
+        <h3>Aplikasi</h3>
+        <div className="setting-row">
+          <div className="setting-main">
+            <b>Pasang ke layar utama</b>
+            <small>
+              {d.installed
+                ? "Aplikasi sudah terpasang di perangkat ini."
+                : "Akses lebih cepat seperti aplikasi native."}
+            </small>
           </div>
-        </section>
-      )}
+          {d.installed ? (
+            <span className="pill teal">Terpasang</span>
+          ) : (
+            <button className="btn sm" onClick={() => void d.triggerInstall()}>
+              <Icon name="download" size={14} /> Pasang aplikasi
+            </button>
+          )}
+        </div>
+      </section>
 
       <p className="version-note">TRIDENT JKT · Panel operasional SLA</p>
     </div>

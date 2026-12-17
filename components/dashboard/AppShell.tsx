@@ -10,6 +10,7 @@ import { DetailDrawer } from "./DetailDrawer";
 import { ChangePasswordModal } from "./modals/ChangePasswordModal";
 import { ConfirmArchiveModal, EditModal, HoldModal } from "./modals/IncidentModals";
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
+import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
 
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         else if (d.editTarget) d.setEditTarget(null);
         else if (d.deleteTarget) d.setDeleteTarget(null);
         else if (d.passwordOpen) d.setPasswordOpen(false);
+        else if (d.installHelpOpen) d.setInstallHelpOpen(false);
         else if (d.signOutOpen) d.setSignOutOpen(false);
         return;
       }
@@ -173,6 +175,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="tb-right">
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
+            {!d.installed && (
+              <button className="btn" onClick={() => void d.triggerInstall()}>
+                <Icon name="download" size={15} /> Pasang aplikasi
+              </button>
+            )}
             <button className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
               <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
             </button>
@@ -253,6 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {d.passwordOpen && d.me && (
         <ChangePasswordModal username={d.me.username} onClose={() => d.setPasswordOpen(false)} onError={(msg) => d.say(msg, true)} />
       )}
+      {d.installHelpOpen && <InstallHelpModal onClose={() => d.setInstallHelpOpen(false)} />}
       {d.signOutOpen && (
         <ConfirmSignOutModal onClose={() => d.setSignOutOpen(false)} onConfirm={() => { d.setSignOutOpen(false); void d.logout(); }} />
       )}

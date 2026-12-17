@@ -43,6 +43,12 @@ import {
 import type { ThemeMode, ViewMode } from "./types";
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+
+function isStandalone() {
+  if (typeof window === "undefined") return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
+}
 type Toast = { msg: string; err: boolean };
 
 export async function copyText(str: string): Promise<boolean> {
@@ -109,7 +115,10 @@ type DashboardContextValue = {
   alertsOn: boolean;
   toggleAlerts: () => Promise<void>;
   installPrompt: InstallPromptEvent | null;
+  installed: boolean;
   triggerInstall: () => Promise<void>;
+  installHelpOpen: boolean;
+  setInstallHelpOpen: (open: boolean) => void;
 
   // feedback & overlays
   toast: Toast | null;
@@ -187,6 +196,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   });
   const [alertsOn, setAlertsOn] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -258,8 +269,21 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       event.preventDefault();
       setInstallPrompt(event as InstallPromptEvent);
     };
+    const onInstalled = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+    };
+    const media = window.matchMedia("(display-mode: standalone)");
+    const syncInstalled = () => setInstalled(isStandalone());
+    syncInstalled();
     window.addEventListener("beforeinstallprompt", onInstallPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    media.addEventListener("change", syncInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+      media.removeEventListener("change", syncInstalled);
+    };
   }, []);
 
   useEffect(() => {
@@ -386,11 +410,18 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [alertsOn, say]);
 
   const triggerInstall = useCallback(async () => {
-    if (!installPrompt) return;
+    if (installed) return say("Aplikasi sudah terpasang di perangkat ini.");
+    if (!installPrompt) {
+      setInstallHelpOpen(true);
+      return;
+    }
     await installPrompt.prompt();
     const res = await installPrompt.userChoice.catch(() => ({ outcome: "dismissed" }));
-    if (res.outcome === "accepted") setInstallPrompt(null);
-  }, [installPrompt]);
+    if (res.outcome === "accepted") {
+      setInstallPrompt(null);
+      setInstalled(true);
+    }
+  }, [installPrompt, installed, say]);
 
   const ingest = useCallback((raw: string, areaOverride?: string): boolean => {
     const ts = Date.now();
@@ -702,7 +733,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     pull, flushQueue, discardQueue, call,
     now, filter, setFilter, period, setPeriod, sort, setSort, query, setQuery,
     viewMode, switchView, theme, setTheme, alertsOn, toggleAlerts,
-    installPrompt, triggerInstall,
+    installPrompt, installed, triggerInstall, installHelpOpen, setInstallHelpOpen,
     toast, say, dismissToast,
     addOpen, setAddOpen, detailId, setDetailId,
     holdTarget, setHoldTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
