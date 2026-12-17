@@ -41,27 +41,30 @@ export function TeamsPage() {
 
   const managed = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
-    const byCode = new Map<string, Team>();
+    // Duplikat yang bermasalah = kode sama dalam area yang sama. Kode sama di area berbeda diizinkan (vendor all-area).
+    const byCodeArea = new Map<string, Team>();
     for (const t of d.teams) {
-      const key = t.code.trim().toLowerCase();
-      if (!key) continue;
-      const prev = byCode.get(key);
-      if (!prev || t.updatedAt > prev.updatedAt) byCode.set(key, t);
+      const code = t.code.trim().toLowerCase();
+      if (!code) continue;
+      const key = `${code}::${(t.areaId || t.area || "").trim().toLowerCase()}`;
+      const prev = byCodeArea.get(key);
+      if (!prev || t.updatedAt > prev.updatedAt) byCodeArea.set(key, t);
     }
-    const latest = new Set([...byCode.values()].map((t) => t.id));
+    const latest = new Set([...byCodeArea.values()].map((t) => t.id));
     return d.teams
       .filter((t) => showInactive || t.isActive !== false)
       .filter((t) => !areaFilter || (t.areaId || "") === areaFilter || (t.area || "").toUpperCase() === d.areas.find((a) => a.id === areaFilter)?.code)
       .filter((t) => !q || [t.code, t.name, t.members ?? "", teamLabel(t)].some((v) => v.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b.isActive !== false) - Number(a.isActive !== false) || teamLabel(a).localeCompare(teamLabel(b)))
+      .sort((a, b) => Number(b.isActive !== false) - Number(a.isActive !== false) || teamLabel(a).localeCompare(teamLabel(b)) || (a.areaId || "").localeCompare(b.areaId || ""))
       .map((t) => ({ team: t, duplicate: !latest.has(t.id) }));
   }, [d.teams, showInactive, teamQuery, areaFilter, d.areas]);
 
   const duplicates = useMemo(() => {
     const groups = new Map<string, Team[]>();
     for (const t of d.teams) {
-      const key = t.code.trim().toLowerCase();
-      if (!key) continue;
+      const code = t.code.trim().toLowerCase();
+      if (!code) continue;
+      const key = `${code}::${(t.areaId || t.area || "").trim().toLowerCase()}`;
       const g = groups.get(key) ?? [];
       g.push(t);
       groups.set(key, g);
@@ -185,16 +188,16 @@ export function TeamsPage() {
           {duplicates.length > 0 && d.canTeam && (
             <div className="cleanup-banner">
               <div>
-                <b>{duplicates.length} team codes have duplicates</b>
+                <b>{duplicates.length} kode tim duplikat di area yang sama</b>
                 <p>
-                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Duplicate records remain stored but are deactivated; tickets are unchanged.
+                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Record duplikat akan dinonaktifkan; tiket tidak berubah. (Kode sama di area berbeda diizinkan untuk vendor all-area.)
                 </p>
               </div>
               <button
                 className="btn sm"
                 onClick={() => d.deactivateTeams(duplicates.flatMap((g) => g.items.map((t) => t.id)))}
               >
-                Deactivate duplicates
+                Nonaktifkan duplikat
               </button>
             </div>
           )}
