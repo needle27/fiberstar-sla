@@ -7,19 +7,21 @@ export const dynamic = "force-dynamic";
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
 const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
-const canAccess = (role: string, areaId: string | undefined, areaIds: string[]) => role === "SUPER_ADMIN" || (!!areaId && areaIds.includes(areaId));
+const isAllArea = (areaId: string | undefined) => (areaId || "").toLowerCase() === "all";
+const canAccess = (role: string, areaId: string | undefined, areaIds: string[]) => role === "SUPER_ADMIN" || isAllArea(areaId) || (!!areaId && areaIds.includes(areaId));
 
 export async function GET() {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
-    const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
-    const [teams, areas] = await Promise.all([listTeams(areaScope), listAreas(session.role === "SUPER_ADMIN" ? null : session.areaIds)]);
+    const isScoped = session.role !== "SUPER_ADMIN";
+    const [teams, areas] = await Promise.all([listTeams(null), listAreas(isScoped ? session.areaIds : null)]);
     const mapped = teams.map((t) => ({
       ...t,
-      areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
+      areaId: t.areaId || (areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id),
     }));
-    return NextResponse.json({ teams: mapped.filter((t) => canAccess(session.role, t.areaId, session.areaIds)) });
+    const visible = mapped.filter((t) => canAccess(session.role, t.areaId, session.areaIds));
+    return NextResponse.json({ teams: visible });
   } catch (e) { return fail(e); }
 }
 
@@ -41,9 +43,11 @@ export async function POST(req: Request) {
       let areaId = previous?.areaId;
       if (!previous) areaId = session.role === "PIC_AREA" ? session.areaIds[0] : t.areaId;
       if (!areaId) areaId = areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id;
-      if (!areaId || !areaIds.has(areaId) || !canAccess(session.role, areaId, session.areaIds)) return forbidden();
+      const knownArea = !!areaId && (areaId === "all" || areaIds.has(areaId));
+      if (!areaId || !knownArea || !canAccess(session.role, areaId, session.areaIds)) return forbidden();
       if (previous && previous.areaId && previous.areaId !== areaId) return forbidden();
-      valid.push({ ...t, areaId, area: areas.find((a) => a.id === areaId)?.code ?? "", code: t.code.trim(), name: (t.name ?? "").trim() });
+      const areaCode = areaId === "all" ? "ALL" : (areas.find((a) => a.id === areaId)?.code ?? "");
+      valid.push({ ...t, areaId, area: areaCode, code: t.code.trim(), name: (t.name ?? "").trim() });
     }
     if (!valid.length) return NextResponse.json({ error: "No valid team data or area not specified." }, { status: 400 });
     const replacing = new Set(valid.map((team) => team.id));
@@ -54,12 +58,26 @@ export async function POST(req: Request) {
       const code = team.code.trim().toLowerCase();
       const areaId = team.areaId || areas.find((area) => area.code.toLowerCase() === (team.area || "").trim().toLowerCase())?.id;
       if (!code || !areaId) continue;
+      // areaId "all" = 1 baris tim untuk semua area (tidak duplikat per area).
       const key = `${code}::${areaId}`;
       const priorId = codeAreaOwner.get(key);
       if (priorId && priorId !== team.id) {
         return NextResponse.json({ error: `Kode tim ${team.code} sudah dipakai di area yang sama.` }, { status: 409 });
       }
       codeAreaOwner.set(key, team.id);
+      // Cegah bentrok: jika sudah ada versi ALL, jangan ada JAK1/JAK2 untuk kode sama (dan sebaliknya).
+      if (areaId === "all") {
+        for (const [k, owner] of codeAreaOwner.entries()) {
+          if (owner !== team.id && k.startsWith(`${code}::`) && k !== key) {
+            return NextResponse.json({ error: `Kode tim ${team.code} bentrok: sudah ada sebagai ALL AREA / area lain.` }, { status: 409 });
+          }
+        }
+      } else {
+        const allOwner = codeAreaOwner.get(`${code}::all`);
+        if (allOwner && allOwner !== team.id) {
+          return NextResponse.json({ error: `Kode tim ${team.code} sudah dipakai sebagai ALL AREA.` }, { status: 409 });
+        }
+      }
     }
     await upsertTeams(valid);
     return NextResponse.json({ ok: true });

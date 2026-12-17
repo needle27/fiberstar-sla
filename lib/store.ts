@@ -510,11 +510,12 @@ export async function listTeams(areaIds?: string[] | null): Promise<Team[]> {
     const all = await kvListTeams();
     if (areaIds === null || areaIds === undefined) return all;
     const set = new Set(areaIds);
-    return all.filter((t) => t.areaId && set.has(t.areaId));
+    return all.filter((t) => t.areaId && (t.areaId === "all" || set.has(t.areaId)));
   }
   if (areaIds === null || areaIds === undefined) return pgListTeams();
   if (areaIds.length === 0) return [];
-  const res = await query<any>(`select * from teams where namespace = $1 and area_id = any($2::text[]) order by code asc`, [NS, areaIds]);
+  const scope = [...new Set([...areaIds, "all"])];
+  const res = await query<any>(`select * from teams where namespace = $1 and area_id = any($2::text[]) order by code asc`, [NS, scope]);
   return res.rows.map(rowToTeam);
 }
 export async function listAreas(areaIds?: string[] | null): Promise<Area[]> {

@@ -27,6 +27,11 @@ export function normalizeTeam(input: Team): Team {
     const areaCode = t.area.trim().toUpperCase();
     if (areaCode === "JAK1") t.areaId = "jak1";
     if (areaCode === "JAK2") t.areaId = "jak2";
+    if (areaCode === "ALL" || areaCode === "ALL AREA" || areaCode === "SEMUA AREA") t.areaId = "all";
+  }
+  if ((t.areaId || "").toLowerCase() === "all") {
+    t.areaId = "all";
+    if (!t.area) t.area = "ALL";
   }
   t.isActive = t.isActive !== false;
   if (!Number.isFinite(t.createdAt)) t.createdAt = Date.now();

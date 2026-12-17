@@ -302,6 +302,7 @@ function TeamEditor({
           <label className="form-label">Area
             <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
               <option value="">—</option>
+              <option value="all">ALL AREA (semua area)</option>
               {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
             </select>
           </label>
