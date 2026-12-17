@@ -30,7 +30,8 @@ export async function POST(req: Request) {
   const username = sanitizeUsername(body.username);
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const role: Role = isRole(body.role) ? body.role : "PIC_AREA";
-  const password = typeof body.password === "string" ? body.password : "";
+  const providedPassword = typeof body.password === "string" ? body.password : "";
+  const password = providedPassword || "fiberstar2026";
   const areaIds = Array.isArray(body.areaIds) ? body.areaIds.filter((id): id is string => typeof id === "string") : [];
   if (!username || username.length < 3) return bad("Username minimal 3 karakter");
   if (!name) return bad("Nama wajib diisi");
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
     role,
     areaIds: role === "SUPER_ADMIN" ? [] : areaIds,
     active: true,
-    mustSetPassword: false,
+    mustSetPassword: role !== "SUPER_ADMIN",
     passwordHash: hashPassword(password),
     createdAt: now,
     updatedAt: now,
@@ -69,7 +70,7 @@ export async function PATCH(req: Request) {
   if (session.role !== "SUPER_ADMIN") return forbidden();
   const body = (await req.json().catch(() => ({}))) as { id?: string; password?: string; active?: boolean };
   if (!body.id) return bad("User id wajib diisi.");
-  const password = typeof body.password === "string" ? body.password : "";
+  const password = typeof body.password === "string" && body.password ? body.password : "fiberstar2026";
   if (password.length < 8) return bad("Password minimal 8 karakter.");
   const users = await listUsers();
   const target = users.find((user) => user.id === body.id);
@@ -83,7 +84,7 @@ export async function PATCH(req: Request) {
     ...target,
     passwordHash: hashPassword(password),
     active: body.active ?? true,
-    mustSetPassword: false,
+    mustSetPassword: target.role !== "SUPER_ADMIN",
     sessionVersion: (target.sessionVersion ?? 0) + 1,
     updatedAt: Date.now(),
   });

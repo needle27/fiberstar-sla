@@ -61,7 +61,7 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
   }
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+export async function getSession(opts?: { allowMustSetPassword?: boolean }): Promise<SessionUser | null> {
   try {
     const v = (await cookies()).get(COOKIE)?.value;
     const tokenUser = verifySessionToken(v);
@@ -70,6 +70,8 @@ export async function getSession(): Promise<SessionUser | null> {
     // cannot keep using stale permissions embedded in an old cookie.
     const current = await getUserById(tokenUser.id);
     if (!current || !current.active || (tokenUser.sessionVersion ?? 0) !== (current.sessionVersion ?? 0)) return null;
+    const mustSetPassword = current.mustSetPassword === true && current.role !== "SUPER_ADMIN";
+    if (mustSetPassword && !opts?.allowMustSetPassword) return null;
     return {
       id: current.id,
       username: current.username,
@@ -77,6 +79,7 @@ export async function getSession(): Promise<SessionUser | null> {
       role: current.role,
       areaIds: current.areaIds,
       sessionVersion: current.sessionVersion,
+      mustSetPassword,
     };
   } catch {
     return null;

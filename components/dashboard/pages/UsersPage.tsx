@@ -172,7 +172,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
   const d = useDashboard();
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState("fiberstar2026");
   const [role, setRole] = useState<Role>("PIC_AREA");
   const [areaId, setAreaId] = useState(d.me?.areaIds[0] || areas[0]?.id || "");
   const [busy, setBusy] = useState(false);
@@ -206,7 +206,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
         <header className="modal-head">
           <div>
             <h3>Tambah akun</h3>
-            <p className="modal-sub">Akun baru berstatus pending sampai password diatur.</p>
+            <p className="modal-sub">Password default: <b>fiberstar2026</b>. Pengguna wajib ganti password saat login pertama (kecuali superadmin).</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
         </header>
@@ -217,8 +217,8 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           <label className="form-label">Username
             <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="nama.belakang" autoCapitalize="none" autoComplete="off" required />
           </label>
-          <label className="form-label">Password awal
-            <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 8 karakter" autoComplete="new-password" minLength={8} required />
+          <label className="form-label">Password awal (default)
+            <input className="field" type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="fiberstar2026" autoComplete="off" minLength={8} required />
           </label>
           <label className="form-label">Role
             <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>

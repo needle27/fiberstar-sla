@@ -540,7 +540,7 @@ export async function ensureBootstrapUsers() {
     ...u,
     active: false,
     mustSetPassword: true,
-    passwordHash: "",
+    passwordHash: hashPassword("fiberstar2026"),
     createdAt: now,
     updatedAt: now,
   }));

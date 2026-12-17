@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -9,38 +9,76 @@ export default function Login() {
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mustChange, setMustChange] = useState(false);
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
   const router = useRouter();
+  const search = useSearchParams();
 
   useEffect(() => {
     // Set by the self-service password change flow after the session is invalidated.
     if (sessionStorage.getItem("fs_pw_changed") === "1") {
       sessionStorage.removeItem("fs_pw_changed");
       setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
+    } else if (search.get("force") === "1") {
+      setNotice("Akun Anda wajib ganti password sebelum melanjutkan. Masuk dengan password saat ini, lalu buat password baru.");
     }
-  }, []);
+  }, [search]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setErr("");
+    setNotice("");
     const r = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: username.trim(), password: pw }),
     });
+    const j = (await r.json().catch(() => ({}))) as { error?: string; mustSetPassword?: boolean };
     setBusy(false);
-    if (r.ok) {
-      router.replace("/");
-      router.refresh();
-    } else {
-      const j = (await r.json().catch(() => ({}))) as { error?: string };
+    if (!r.ok) {
       setErr(j.error ?? "Login gagal.");
+      return;
     }
+    if (j.mustSetPassword) {
+      setMustChange(true);
+      setNotice("Ini login pertama Anda. Ganti password sebelum melanjutkan.");
+      return;
+    }
+    router.replace("/");
+    router.refresh();
+  }
+
+  async function submitChange(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    if (newPw.length < 8) { setErr("Password baru minimal 8 karakter."); return; }
+    if (newPw !== confirmPw) { setErr("Konfirmasi password baru tidak cocok."); return; }
+    if (newPw === pw) { setErr("Password baru harus berbeda dari password lama."); return; }
+    setBusy(true);
+    const r = await fetch("/api/me/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentPassword: pw, newPassword: newPw }),
+    });
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!r.ok) {
+      setErr(j.error ?? "Gagal mengubah password.");
+      return;
+    }
+    // Password changed and session invalidated by API; ask user to sign in with new password.
+    setMustChange(false);
+    setPw("");
+    setNewPw("");
+    setConfirmPw("");
+    setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
   }
 
   return (
     <main className="login-page">
-      <form className="login" onSubmit={submit}>
+      <form className="login" onSubmit={mustChange ? submitChange : submit}>
         <div className="logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v18" />
@@ -50,12 +88,31 @@ export default function Login() {
         </div>
         <h1>TRIDENT JKT</h1>
         <p className="login-sub">West, north, center — do better</p>
-        <p>Masuk untuk melihat dashboard SLA.</p>
-        <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" autoComplete="username" />
-        <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+        <p>{mustChange ? "Buat password baru untuk akun Anda." : "Masuk untuk melihat dashboard SLA."}</p>
+
+        {!mustChange ? (
+          <>
+            <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" autoComplete="username" />
+            <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+          </>
+        ) : (
+          <>
+            <label className="login-field">
+              <span>Password baru</span>
+              <input type="password" placeholder="Minimal 8 karakter" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus autoComplete="new-password" minLength={8} required />
+            </label>
+            <label className="login-field">
+              <span>Ulangi password baru</span>
+              <input type="password" placeholder="Ulangi password baru" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
+            </label>
+          </>
+        )}
+
         {notice && <div className="notice">{notice}</div>}
         {err && <div className="err">{err}</div>}
-        <button className="btn primary" disabled={busy || !pw || !username.trim()}>{busy ? "Checking…" : "Sign in"}</button>
+        <button className="btn primary" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
+          {busy ? "Memproses…" : mustChange ? "Simpan password baru" : "Sign in"}
+        </button>
       </form>
     </main>
   );

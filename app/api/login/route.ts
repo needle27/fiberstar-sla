@@ -54,11 +54,13 @@ export async function POST(req: Request) {
   }
 
   try { await clearFailures(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
+  const mustSetPassword = user.mustSetPassword === true && user.role !== "SUPER_ADMIN";
   const sessionUser = {
     id: user.id, username: user.username, name: user.name, role: user.role,
     areaIds: user.areaIds, sessionVersion: user.sessionVersion ?? 0,
+    mustSetPassword,
   };
-  const res = NextResponse.json({ ok: true, user: toPublicUser(user) });
+  const res = NextResponse.json({ ok: true, user: toPublicUser(user), mustSetPassword });
   res.cookies.set(COOKIE, createSessionToken(sessionUser), sessionCookieOptions());
   return res;
 }

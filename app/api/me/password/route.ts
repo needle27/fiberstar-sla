@@ -10,9 +10,10 @@ const ipOf = (req: Request) =>
   req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
 
 /** Self-service password change: any active user can change their own password
- *  after proving the current one. No email/SMTP or Supabase Auth involved. */
+ *  after proving the current one. No email/SMTP or Supabase Auth involved.
+ *  Also used for mandatory first-login password change (except superadmin). */
 export async function POST(req: Request) {
-  const session = await getSession();
+  const session = await getSession({ allowMustSetPassword: true });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // Separate bucket from login so password attempts cannot lock out login (and vice versa).

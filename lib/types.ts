@@ -121,4 +121,5 @@ export interface SessionUser {
   role: Role;
   areaIds: string[];
   sessionVersion?: number;
+  mustSetPassword?: boolean;
 }

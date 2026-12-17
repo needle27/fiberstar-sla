@@ -6,7 +6,7 @@ import { toPublicUser } from "@/lib/users";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const session = await getSession();
+  const session = await getSession({ allowMustSetPassword: true });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await ensureBootstrapUsers().catch(() => {});
   const user = await getUserById(session.id);
