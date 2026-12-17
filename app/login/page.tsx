@@ -87,7 +87,7 @@ function LoginForm() {
           </svg>
         </div>
         <h1>TRIDENT JKT</h1>
-        <p className="login-sub">West, north, center — do better</p>
+        <p className="login-sub">Jakarta Raya — Do Better</p>
         <p>{mustChange ? "Buat password baru untuk akun Anda." : "Masuk untuk melihat dashboard SLA."}</p>
 
         {!mustChange ? (
