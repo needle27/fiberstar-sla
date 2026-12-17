@@ -35,6 +35,33 @@ export function AddTicketModal() {
     }));
   }, [text, areaId]);
 
+  const teamInfo = (code: string) => {
+    const c = (code ?? "").trim();
+    if (!c || c === "-") return { text: "-", missing: false, code: c };
+    const key = c.toLowerCase();
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key && (!areaId || t.areaId === areaId))
+      ?? d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    const name = (match?.name ?? "").trim();
+    return {
+      text: name && name.toLowerCase() !== key ? `${name} (${c})` : c,
+      missing: !match,
+      code: c,
+    };
+  };
+  const teamDisplay = (code: string) => teamInfo(code).text;
+  const missingTeams = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of preview) {
+      const info = teamInfo(p.tim);
+      const key = info.code.trim().toLowerCase();
+      if (!info.missing || !key || key === "-" || seen.has(key)) continue;
+      seen.add(key);
+      out.push(info.code.trim());
+    }
+    return out;
+  }, [preview, d.teams, areaId]);
+
   async function fromClipboard() {
     try {
       const value = await navigator.clipboard.readText();
@@ -89,6 +116,11 @@ export function AddTicketModal() {
             <span>Parsing preview</span>
             <span className="dim">{preview.length} tickets detected</span>
           </div>
+          {missingTeams.length > 0 && (
+            <div className="inline-warn">
+              Kode tim belum terdaftar di master Teams: <b>{missingTeams.join(", ")}</b>. Tiket tetap bisa disimpan, tapi nama tim belum bisa ditampilkan.
+            </div>
+          )}
           {text.trim() && preview.length === 0 ? (
             <div className="inline-warn">No tickets detected. Check the notification format.</div>
           ) : preview.length === 0 ? (
@@ -106,7 +138,7 @@ export function AddTicketModal() {
                     <span>Location: <b>{p.location}</b></span>
                     <span>Device: <b>{p.device}</b></span>
                     <span>PIC: <b>{p.pic}</b></span>
-                    {p.tim !== "-" && <span>Team: <b>{p.tim}</b></span>}
+                    {p.tim !== "-" && <span>Team: <b>{teamDisplay(p.tim)}</b></span>}
                   </div>
                 </div>
               ))}

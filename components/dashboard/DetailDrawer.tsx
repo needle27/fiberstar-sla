@@ -5,6 +5,7 @@ import { useLiveNow } from "./useLiveNow";
 import { useDashboard } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
 import { Icon } from "./ui";
+import { teamLabel } from "@/lib/teams";
 import {
   badge, countdown, elapsedLabel, fmtWIB, formatDurationShort, isLate,
   openTimeSourceLabel, signedRemaining, toMapsLink, toWaLink, totalPausedSec,
@@ -15,6 +16,16 @@ export function DetailDrawer() {
   const d = useDashboard();
   const now = useLiveNow();
   const i = d.items.find((x) => x.id === d.detailId) ?? null;
+  const teamDisplay = (code: string) => {
+    const c = (code ?? "").trim();
+    if (!c || c === "-") return "—";
+    const key = c.toLowerCase();
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key && (!i?.areaId || t.areaId === i.areaId))
+      ?? d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    if (!match) return c;
+    const name = teamLabel(match).trim();
+    return name && name.toLowerCase() !== key ? `${name} (${c})` : c;
+  };
 
   useEffect(() => {
     if (!i) return;
@@ -65,7 +76,7 @@ export function DetailDrawer() {
             <dl className="dd-grid">
               <div><dt>Area</dt><dd>{i.areaId?.toUpperCase() ?? "—"}</dd></div>
               <div><dt>Type</dt><dd>{i.kind}</dd></div>
-              <div><dt>Team</dt><dd>{i.tim !== "-" ? i.tim : "—"}</dd></div>
+              <div><dt>Team</dt><dd>{teamDisplay(i.tim)}</dd></div>
               <div><dt>PIC</dt><dd>{i.pic !== "-" ? i.pic : "—"}</dd></div>
               <div><dt>Location</dt><dd>{i.location}</dd></div>
               <div><dt>Impact</dt><dd>{i.impact} users</dd></div>
