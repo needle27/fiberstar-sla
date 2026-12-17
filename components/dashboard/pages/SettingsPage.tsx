@@ -2,6 +2,7 @@
 
 import type { ThemeMode } from "../types";
 import { roleLabel } from "@/lib/permissions";
+import { areaLabel } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { Icon } from "../ui";
 
@@ -14,9 +15,7 @@ const THEMES: { key: ThemeMode; label: string; icon: "sun" | "moon" | "settings"
 export function SettingsPage() {
   const d = useDashboard();
   const me = d.me;
-  const areaLabel = me?.areaIds.length
-    ? me.areaIds.map((id) => d.areas.find((a) => a.id === id)?.code ?? id).join(", ")
-    : "Semua area";
+  const scopeLabel = areaLabel(me?.areaIds ?? [], d.areas);
 
   return (
     <div className="page settings-page">
@@ -24,7 +23,7 @@ export function SettingsPage() {
         <div className="profile-avatar">{(me?.name ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="profile-main">
           <h2>{me?.name ?? "—"}</h2>
-          <p>@{me?.username ?? "—"} · {me ? roleLabel(me.role) : "—"} · {areaLabel}</p>
+          <p>@{me?.username ?? "—"} · {me ? roleLabel(me.role) : "—"} · {scopeLabel}</p>
         </div>
         <span className="pill teal">Sesi aktif</span>
       </section>

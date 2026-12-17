@@ -11,6 +11,7 @@ import { ChangePasswordModal } from "./modals/ChangePasswordModal";
 import { ConfirmArchiveModal, EditModal, HoldModal } from "./modals/IncidentModals";
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { roleLabel } from "@/lib/permissions";
+import { areaLabel } from "@/lib/areas";
 
 const NAV: { href: string; label: string; icon: IconName; title: string; sub: string }[] = [
   { href: "/", label: "Tiket", icon: "ticket", title: "Tiket", sub: "Operasional SLA harian" },
@@ -99,9 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [d]);
 
-  const areaLabel = d.me?.areaIds.length
-    ? d.me.areaIds.map((id) => d.areas.find((a) => a.id === id)?.code ?? id).join(", ")
-    : "Semua area";
+  const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
 
   const logo = (
     <span className="brand-mark" aria-hidden="true">
@@ -141,7 +140,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="side-avatar">{(d.me?.name ?? "?").slice(0, 1).toUpperCase()}</span>
             <span className="side-user-meta">
               <b>{d.me?.name ?? "—"}</b>
-              <small>{d.me ? roleLabel(d.me.role) : "—"} · {areaLabel}</small>
+              <small>{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</small>
             </span>
           </div>
           <button className="side-item subtle" onClick={() => d.setSignOutOpen(true)}>
@@ -173,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p>{current.sub}</p>
           </div>
           <div className="tb-right">
-            <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {areaLabel}</span>
+            <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
             <button className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
               <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
             </button>

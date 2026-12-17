@@ -28,7 +28,10 @@ const dmyLogLine = /^(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\s+(\d{1,2})[:.](\d{2}
 const isoStamp = /^20\d{2}[/\-]\d{1,2}[/\-]\d{1,2}[T\s]+\d{1,2}:\d{2}(?::\d{2})?$/;
 const closedMarker = /^[=\-*_~`(\s]*(?:CLOSED?|TT\s*CLOSED?|DONE|CLEAR|RESOLVED|SOLVED)[=\-*_~`)\s]*$/i;
 const rfoHeading = /^[*_\s]*RFO[*_\s:]*$/i;
-const closeLogText = /\b(?:tt\s*closed?|tiket\s*closed?|closed|clear|resolved|solved|done)\b/i;
+const closeLogText = /\b(?:tt\s*closed?|tiket\s*closed?|closed|clear|resolved|solved)\b/i;
+// "done"/"selesai" hanya menandai penutupan bila berdiri sendiri ("Team done"),
+// bukan frasa seperti "Team done kordinasi dengan user" yang hanya progres.
+const doneOnlyText = /^(?:team|tiket|tt)?\s*(?:done|finish(?:ed)?|selesai|complete[d]?)\s*[.!]*$/i;
 const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 // "TT release" = tiket mulai (SLA dimulai). "link up" = link sudah up (SLA berhenti, tunggu RFO).
 const ttReleaseRe = /\btt\s*release\b/i;
@@ -274,7 +277,7 @@ function parseBlock(block: string, now: number): Incident | null {
     if (latest === null || ts > latest) latest = ts;
     if (ttReleaseRe.test(msg) && (ttReleaseAt === null || ts < ttReleaseAt)) ttReleaseAt = ts;
     if (linkUpRe.test(msg) && (linkUpAt === null || ts > linkUpAt)) linkUpAt = ts;
-    if (closeLogText.test(msg) && !closeJbText.test(msg)) {
+    if ((closeLogText.test(msg) || doneOnlyText.test(msg)) && !closeJbText.test(msg)) {
       if (explicitCloseLog === null || ts > explicitCloseLog) explicitCloseLog = ts;
     }
   };

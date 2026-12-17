@@ -19,11 +19,21 @@ export function normalizeUser(u: Partial<User> & { area?: string }): User {
   const now = Date.now();
   const o = u as Partial<User> & Record<string, unknown>;
   const username = sanitizeUsername(o.username);
-  const areaIds = Array.isArray(o.areaIds)
+  const rawAreaIds = Array.isArray(o.areaIds)
     ? o.areaIds.filter((id): id is string => typeof id === "string")
     : typeof o.area === "string" && o.area.trim()
       ? [o.area.trim().toLowerCase()]
       : [];
+  // Data lama kadang menyimpan area yang sama dua kali; simpan sekali saja agar label tidak dobel.
+  const seenAreas = new Set<string>();
+  const areaIds = rawAreaIds
+    .map((id) => id.trim())
+    .filter((id) => {
+      const key = id.toLowerCase();
+      if (!key || seenAreas.has(key)) return false;
+      seenAreas.add(key);
+      return true;
+    });
   return {
     id: typeof o.id === "string" && u.id ? o.id : `usr_${randomUUID().slice(0, 8)}`,
     username,

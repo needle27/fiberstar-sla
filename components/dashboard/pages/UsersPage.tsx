@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Role, UserPublic } from "@/lib/types";
 import { roleLabel } from "@/lib/permissions";
+import { areaLabel } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
 
@@ -18,9 +19,7 @@ export function UsersPage() {
 
   const me = d.me;
   const canAll = me?.role === "SUPER_ADMIN";
-  const areaLabel = (u: UserPublic) => u.areaIds.length
-    ? u.areaIds.map((id) => d.areas.find((a) => a.id === id)?.code ?? id).join(", ")
-    : "Semua area";
+  const userAreas = (u: UserPublic) => areaLabel(u.areaIds, d.areas);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -29,7 +28,7 @@ export function UsersPage() {
       if (status === "pending" && u.active) return false;
       if (areaFilter && !u.areaIds.includes(areaFilter) && !(areaFilter === "__all" && u.areaIds.length === 0)) return false;
       if (!q) return true;
-      return [u.name, u.username, roleLabel(u.role), areaLabel(u)].some((v) => v.toLowerCase().includes(q));
+      return [u.name, u.username, roleLabel(u.role), userAreas(u)].some((v) => v.toLowerCase().includes(q));
     });
   }, [d.users, d.areas, status, areaFilter, query]);
 
@@ -116,7 +115,7 @@ export function UsersPage() {
                   <div className="user-main">
                     <b>{u.name}</b>
                     <span className="dim">@{u.username}</span>
-                    <small>{roleLabel(u.role)} · {areaLabel(u)}</small>
+                    <small>{roleLabel(u.role)} · {userAreas(u)}</small>
                   </div>
                   <span className={`pill ${u.active ? "teal" : "warn"}`}>{u.active ? "Aktif" : "Pending"}</span>
                   {canAll && u.id !== me.id && (

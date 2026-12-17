@@ -69,7 +69,7 @@ export function AddTicketModal() {
         <div className="modal-body">
           <label className="form-label">Area tiket
             <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              {d.areas.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+              {d.areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
               {!d.areas.length && <option value="">Memuat area…</option>}
             </select>
           </label>
