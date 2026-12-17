@@ -34,9 +34,9 @@ export function UsersPage() {
   }, [d.users, d.areas, status, areaFilter, query]);
 
   const groups = [
-    { title: "PIC · JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
-    { title: "PIC · JAK2", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
-    { title: "PIC · area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
+    { title: "PIC JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
+    { title: "PIC JAK2", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
+    { title: "PIC area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
     { title: "Pengelola", items: filtered.filter((u) => u.role !== "PIC_AREA") },
   ].map((g) => ({
     ...g,
@@ -230,7 +230,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           {role === "PIC_AREA" && (
             <label className="form-label">Area
               <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                {areas.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+                {areas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
               </select>
             </label>
           )}
