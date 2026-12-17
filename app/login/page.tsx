@@ -3,6 +3,28 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
+function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="pw-wrap">
+      <input {...props} type={show ? "text" : "password"} />
+      <button
+        type="button"
+        className="pw-toggle"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "Sembunyikan" : "Lihat"}
+        aria-pressed={show}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {show && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
+    </span>
+  );
+}
+
 function LoginForm() {
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
@@ -93,17 +115,17 @@ function LoginForm() {
         {!mustChange ? (
           <>
             <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoCapitalize="none" autoComplete="username" />
-            <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+            <PasswordInput placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
           </>
         ) : (
           <>
             <label className="login-field">
               <span>Password baru</span>
-              <input type="password" placeholder="Minimal 8 karakter" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus autoComplete="new-password" minLength={8} required />
+              <PasswordInput placeholder="Minimal 8 karakter" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoFocus autoComplete="new-password" minLength={8} required />
             </label>
             <label className="login-field">
               <span>Ulangi password baru</span>
-              <input type="password" placeholder="Ulangi password baru" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
+              <PasswordInput placeholder="Ulangi password baru" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
             </label>
           </>
         )}
