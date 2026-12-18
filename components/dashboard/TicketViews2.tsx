@@ -10,6 +10,7 @@ import { useLiveNow } from "./useLiveNow";
 import { Icon } from "./ui";
 import { useDashboard } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
+import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 
 /** Status untuk WARN warna: merah HANYA untuk tiket aktif yang breach. */
 export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" | "warn" | "ok" {
@@ -80,13 +81,9 @@ export function TicketRow({ i, onOpen }: Props) {
   const done = i.isResolved || i.isArchived;
   const wa = toWaLink(i.contact);
   const maps = toMapsLink(i.address, i.location);
-  const teamCode = (i.tim ?? "").trim();
-  const teamKey = teamCode.toLowerCase();
-  const teamMatch = teamCode && teamCode !== "-"
-    ? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey)
-    : undefined;
-  const teamName = (teamMatch?.name ?? "").trim();
-  const teamText = !teamCode || teamCode === "-" ? "No team" : (teamName || teamCode);
+  const teamCodes = splitTeamCodes(i.tim);
+  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "No team";
+  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
     <div className={`ticket-row t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
@@ -102,7 +99,7 @@ export function TicketRow({ i, onOpen }: Props) {
         <div className="tr-title">{i.title}</div>
         <div className="tr-sub">
           <span>{i.location}</span><span className="sep">·</span>
-          <span title={teamCode && teamCode !== "-" && teamName ? `${teamName} (${teamCode})` : undefined}>{teamText}</span><span className="sep">·</span>
+          <span title={teamTitle}>{teamText}</span><span className="sep">·</span>
           <span>{i.pic !== "-" ? i.pic : "No PIC"}</span><span className="sep">·</span>
           <span>{i.areaId?.toUpperCase() ?? "No area"}</span>
         </div>
@@ -156,13 +153,9 @@ export function TicketCard({ i, onOpen }: Props) {
   const t = ticketTone(i, now);
   const done = i.isResolved || i.isArchived;
   const late = i.isResolved && isLate(i, now);
-  const teamCode = (i.tim ?? "").trim();
-  const teamKey = teamCode.toLowerCase();
-  const teamMatch = teamCode && teamCode !== "-"
-    ? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey)
-    : undefined;
-  const teamName = (teamMatch?.name ?? "").trim();
-  const teamText = !teamCode || teamCode === "-" ? "—" : (teamName || teamCode);
+  const teamCodes = splitTeamCodes(i.tim);
+  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "—";
+  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
     <div className={`ticket-card t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
@@ -177,7 +170,7 @@ export function TicketCard({ i, onOpen }: Props) {
       <div className="tc-meta">
         <span>Location</span><b title={i.location}>{i.location}</b>
         <span>Device</span><b title={i.device}>{i.device}</b>
-        <span>Team / PIC</span><b title={teamCode && teamCode !== "-" && teamName ? `${teamName} (${teamCode})` : undefined}>{teamText} · {i.pic !== "-" ? i.pic : "—"}</b>
+        <span>Team / PIC</span><b title={teamTitle}>{teamText} · {i.pic !== "-" ? i.pic : "—"}</b>
         <span>Area</span><b>{i.areaId?.toUpperCase() ?? "—"}</b>
         <span>Opened</span><b>{fmtWIB(i.openedAt)}</b>
       </div>

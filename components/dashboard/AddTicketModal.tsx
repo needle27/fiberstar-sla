@@ -35,6 +35,7 @@ export function AddTicketModal() {
     }));
   }, [text, areaId]);
 
+  const splitCodes = (value: string) => String(value ?? "").split(/[,;/|\n]+/).map((s) => s.trim()).filter(Boolean);
   const teamInfo = (code: string) => {
     const c = (code ?? "").trim();
     if (!c || c === "-") return { text: "-", missing: false, code: c };
@@ -47,16 +48,22 @@ export function AddTicketModal() {
       code: c,
     };
   };
-  const teamDisplay = (code: string) => teamInfo(code).text;
+  const teamDisplay = (code: string) => {
+    const codes = splitCodes(code);
+    if (!codes.length) return "-";
+    return codes.map((c) => teamInfo(c).text).join(", ");
+  };
   const missingTeams = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const p of preview) {
-      const info = teamInfo(p.tim);
-      const key = info.code.trim().toLowerCase();
-      if (!info.missing || !key || key === "-" || seen.has(key)) continue;
-      seen.add(key);
-      out.push(info.code.trim());
+      for (const code of splitCodes(p.tim)) {
+        const info = teamInfo(code);
+        const key = info.code.trim().toLowerCase();
+        if (!info.missing || !key || key === "-" || seen.has(key)) continue;
+        seen.add(key);
+        out.push(info.code.trim());
+      }
     }
     return out;
   }, [preview, d.teams, areaId]);

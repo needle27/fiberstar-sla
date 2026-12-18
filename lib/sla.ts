@@ -1,5 +1,6 @@
 import type { Filter, Incident, KpiPeriod, Sort, Team } from "./types";
 import { FILTER_KEYS } from "./filters";
+import { formatTeamDisplay, splitTeamCodes } from "./teams";
 
 export const DEFAULT_SLA_HOURS = 6;
 export const SLA_TARGET = 95;
@@ -498,9 +499,12 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
     if (!m.has(code)) m.set(code, emptyKpi());
   }
   for (const i of list) {
-    const code = i.tim && i.tim !== "-" ? i.tim.trim() : "Unassigned";
-    if (!m.has(code)) m.set(code, emptyKpi());
-    addKpi(m.get(code)!, i, now);
+    const codes = splitTeamCodes(i.tim);
+    const assigned = codes.length ? codes : ["Unassigned"];
+    for (const code of assigned) {
+      if (!m.has(code)) m.set(code, emptyKpi());
+      addKpi(m.get(code)!, i, now); // 1A: tiket dihitung ke semua tim yang terlibat
+    }
   }
   const sorted = [...m.entries()]
     .map(([code, acc]) => {
@@ -552,7 +556,8 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
     const s = String(v ?? "").trim();
     return !s || s === "-" ? "" : s;
   };
-  const teamCode = clean(i.tim);
+  const teamCodeRaw = clean(i.tim);
+  const teamCodes = splitTeamCodes(teamCodeRaw);
   const pic = clean(i.pic);
   const notes = clean(i.notes ?? "");
   const hasProgress = i.actionItems.length > 0;
@@ -561,11 +566,10 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   const critical = !i.isResolved && !i.isPaused && !waitingRfo && rem >= 0 && rem <= 3600;
   const activeRunning = !i.isResolved && !i.isPaused && !waitingRfo;
 
-  const registered = teams.find((t) => t.code.trim().toLowerCase() === teamCode.toLowerCase());
-  const teamName = (registered?.name ?? "").trim();
-  const teamDisplay = teamCode
-    ? `${teamName || teamCode}${teamName && teamName.toLowerCase() !== teamCode.toLowerCase() ? ` (${teamCode})` : ""}`
+  const teamDisplay = teamCodes.length
+    ? formatTeamDisplay(teamCodeRaw, teams)
     : "Belum ditentukan";
+  const teamCode = teamCodes[0] ?? "";
   const picDisplay = pic || "-";
   const timPic = `${teamDisplay} / ${picDisplay}`;
 

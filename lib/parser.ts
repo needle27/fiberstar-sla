@@ -4,8 +4,6 @@ import { DEFAULT_SLA_HOURS } from "./sla";
 // Parser teks tiket dari WhatsApp/dispatch.
 
 const whatsappPrefix = /^\[\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}[,\s]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\]\s*[^:\n]{1,40}:\s*/;
-// Kode tim pada baris TEAM, mis. "JK2-FO3" / "JK1-FO1".
-const teamCodeRe = /\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/;
 const blockStart = /^\[(?:INCIDENT\b|TSHOOT\b|TROUBLESHOOT\b|FISHBONE\b|GANGGUAN\b|TICKET\b)/i;
 const incTicket = /\bINC\d{6,}(?:-\d+)?\b/i;
 const tTicket = /\bT\d{4,}-\d{6}-\d{2}\b/i;
@@ -458,17 +456,37 @@ function parseBlock(block: string, now: number): Incident | null {
   const rawContact = fields["telp"] ?? "";
   const contact = /\d/.test(rawContact) ? rawContact : ""; // abaikan "On coord", dll.
   // Baris TEAM memuat nama manusia + kode tim; kode dipakai sebagai foreign key (Tim),
-  // nama manusia disimpan di PIC.
-  const teamCode = teamLine ? teamLine.match(teamCodeRe)?.[1] : undefined;
+  // nama manusia disimpan di PIC. Satu tiket bisa punya lebih dari 1 tim (dipisah koma).
+  const normalizeTeamCodes = (value: string | undefined) => {
+    const raw = String(value ?? "").trim();
+    if (!raw || raw === "-") return [] as string[];
+    const parts = raw.split(/[,;/|\n]+/).map((x) => x.trim()).filter(Boolean);
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of parts) {
+      const key = p.toLowerCase();
+      if (!p || p === "-" || seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+    }
+    return out;
+  };
+  const teamCodes = teamLine
+    ? [...teamLine.matchAll(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g)].map((m) => m[1]).filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i)
+    : [];
   const teamName = teamLine
     ? teamLine
-        .replace(teamCodeRe, "")
+        .replace(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g, " ")
         .replace(/\(.*$/, "")
+        .replace(/[;,/|]+/g, " ")
         .replace(/\s+/g, " ")
         .trim()
     : undefined;
   const pic = firstNonEmpty([fields["pic"], teamName, pickBestMention(mentions), contactName(contact)]) ?? "-";
-  const tim = firstNonEmpty([fields["tim"], teamCode, teamLine]) ?? "-";
+  const timCodes = normalizeTeamCodes(fields["tim"]);
+  const tim = (timCodes.length ? timCodes : teamCodes).length
+    ? (timCodes.length ? timCodes : teamCodes).join(", ")
+    : (teamLine ? teamLine.trim() : "-");
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";

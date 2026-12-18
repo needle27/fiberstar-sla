@@ -32,8 +32,41 @@ export function normalizeTeam(input: Team): Team {
   return t;
 }
 
+/** Kode tim bisa lebih dari satu, dipisah koma/koma-titik/slash. */
+export function splitTeamCodes(value: string | undefined | null): string[] {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw === "-") return [];
+  const parts = raw.split(/[,;/|\n]+/).map((s) => s.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of parts) {
+    const key = p.toLowerCase();
+    if (!p || p === "-" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out;
+}
+
+export function joinTeamCodes(codes: string[]): string {
+  const clean = splitTeamCodes(codes.join(","));
+  return clean.length ? clean.join(", ") : "-";
+}
+
 /** Nama tampilan tim: nama manusia bila ada, kalau tidak kodenya. */
 export const teamLabel = (t: Team) => (t.name.trim() || t.code.trim());
+
+export function formatTeamDisplay(value: string | undefined | null, teams: Team[]): string {
+  const codes = splitTeamCodes(value);
+  if (!codes.length) return "—";
+  return codes.map((code) => {
+    const key = code.toLowerCase();
+    const match = teams.find((t) => t.code.trim().toLowerCase() === key);
+    if (!match) return code;
+    const name = teamLabel(match).trim();
+    return name && name.toLowerCase() !== key ? `${name} (${code})` : code;
+  }).join(", ");
+}
 
 /** Tim aktif, tanpa duplikat kode (tidak peka huruf besar/kecil). */
 export function activeTeams(teams: Team[]): Team[] {
@@ -58,21 +91,22 @@ export function teamsFromTickets(incidents: Incident[], teams: Team[]): Team[] {
   const out = [...teams];
   const now = Date.now();
   for (const i of incidents) {
-    const code = (i.tim ?? "").trim();
-    if (!code || code === "-") continue;
-    const key = code.toLowerCase();
-    if (known.has(key)) continue;
-    known.add(key);
-    out.push({
-      id: newTeamId(),
-      code,
-      name: "",
-      members: "",
-      area: "",
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
-    });
+    const codes = splitTeamCodes(i.tim);
+    for (const code of codes) {
+      const key = code.toLowerCase();
+      if (!code || key === "-" || known.has(key)) continue;
+      known.add(key);
+      out.push({
+        id: newTeamId(),
+        code,
+        name: "",
+        members: "",
+        area: "",
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
   return out;
 }
