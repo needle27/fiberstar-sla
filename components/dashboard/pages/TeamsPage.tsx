@@ -9,7 +9,7 @@ import { EmptyState, Icon, Skeleton } from "../ui";
 
 type Tab = "ranking" | "kelola";
 
-function newTeam(areaId: string): Team {
+function newTeam(): Team {
   const ts = Date.now();
   return {
     id: `t-new-${ts.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -17,7 +17,6 @@ function newTeam(areaId: string): Team {
     name: "",
     members: "",
     area: "",
-    areaId,
     isActive: true,
     createdAt: ts,
     updatedAt: ts,
@@ -40,16 +39,15 @@ export function TeamsPage() {
 
   const managed = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
-    // Duplikat yang bermasalah = kode sama dalam area yang sama. Kode sama di area berbeda diizinkan (vendor all-area).
-    const byCodeArea = new Map<string, Team>();
+    // Duplikat yang bermasalah = kode sama (tim global, tidak terkait area).
+    const byCode = new Map<string, Team>();
     for (const t of d.teams) {
       const code = t.code.trim().toLowerCase();
       if (!code) continue;
-      const key = `${code}::${(t.areaId || t.area || "").trim().toLowerCase()}`;
-      const prev = byCodeArea.get(key);
-      if (!prev || t.updatedAt > prev.updatedAt) byCodeArea.set(key, t);
+      const prev = byCode.get(code);
+      if (!prev || t.updatedAt > prev.updatedAt) byCode.set(code, t);
     }
-    const latest = new Set([...byCodeArea.values()].map((t) => t.id));
+    const latest = new Set([...byCode.values()].map((t) => t.id));
     return d.teams
       .filter((t) => showInactive || t.isActive !== false)
       .filter((t) => !q || [t.code, t.name, t.members ?? "", teamLabel(t)].some((v) => v.toLowerCase().includes(q)))
@@ -62,10 +60,9 @@ export function TeamsPage() {
     for (const t of d.teams) {
       const code = t.code.trim().toLowerCase();
       if (!code) continue;
-      const key = `${code}::${(t.areaId || t.area || "").trim().toLowerCase()}`;
-      const g = groups.get(key) ?? [];
+      const g = groups.get(code) ?? [];
       g.push(t);
-      groups.set(key, g);
+      groups.set(code, g);
     }
     const out: { code: string; items: Team[] }[] = [];
     for (const items of groups.values()) {
@@ -170,7 +167,7 @@ export function TeamsPage() {
                 Show inactive
               </label>
               {d.canTeam && (
-                <button className="btn primary sm" onClick={() => setEditing(newTeam(d.selectedAreaId))}>
+                <button className="btn primary sm" onClick={() => setEditing(newTeam())}>
                   <Icon name="plus" size={15} /> New team
                 </button>
               )}
@@ -180,7 +177,7 @@ export function TeamsPage() {
           {duplicates.length > 0 && d.canTeam && (
             <div className="cleanup-banner">
               <div>
-                <b>{duplicates.length} kode tim duplikat di area yang sama</b>
+                <b>{duplicates.length} kode tim duplikat</b>
                 <p>
                   {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Record duplikat akan dinonaktifkan; tiket tidak berubah.
                 </p>

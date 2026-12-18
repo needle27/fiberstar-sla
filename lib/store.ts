@@ -429,13 +429,9 @@ async function pgListIncidentsDigest(areaIds?: string[] | null): Promise<string>
   return `${r.c}:${r.u}:${r.v}:${r.a}`;
 }
 
-async function pgListTeamsDigest(areaIds?: string[] | null): Promise<string> {
-  const base = `select count(*)::int as c, coalesce(max(updated_at),0)::bigint as u from teams where namespace = $1`;
-  const res = (areaIds === null || areaIds === undefined)
-    ? await query<any>(base, [NS])
-    : areaIds.length === 0
-      ? { rows: [{ c: 0, u: 0 }] } as any
-      : await query<any>(base + ` and area_id = any($2::text[])`, [NS, areaIds]);
+async function pgListTeamsDigest(_areaIds?: string[] | null): Promise<string> {
+  // Tim global (tidak terkait area) — digest harus global agar update nama tim tetap invalidate cache/ETag.
+  const res = await query<any>(`select count(*)::int as c, coalesce(max(updated_at),0)::bigint as u from teams where namespace = $1`, [NS]);
   const r = res.rows[0] ?? { c: 0, u: 0 };
   return `${r.c}:${r.u}`;
 }
@@ -465,7 +461,8 @@ export async function listIncidentsDigest(areaIds?: string[] | null): Promise<st
     const v = scoped.reduce((m, i) => Math.max(m, Number(i.version ?? 0)), 0);
     const a = scoped.filter((i) => i.isArchived).length;
     const teams = await kvListTeams();
-    const scopedTeams = (areaIds === null || areaIds === undefined) ? teams : (() => { const set = new Set(areaIds); return teams.filter((t) => t.areaId && set.has(t.areaId)); })();
+    // Tim global (tidak terkait area).
+    const scopedTeams = teams;
     const tu = scopedTeams.reduce((m, t) => Math.max(m, Number(t.updatedAt ?? 0)), 0);
     const areas = await kvListAreas();
     const scopedAreas = (areaIds === null || areaIds === undefined) ? areas : (() => { const set = new Set(areaIds); return areas.filter((a) => set.has(a.id)); })();
