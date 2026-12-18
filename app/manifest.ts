@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "West, north, center — do better. Track 95% SLA and field team KPI.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f2f4f3",
-    theme_color: "#12603b",
+    background_color: "#f7f7f5",
+    theme_color: "#FDFDFD",
     orientation: "portrait-primary",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
