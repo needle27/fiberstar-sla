@@ -318,9 +318,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setMe(user);
         const areaResponse = await fetch("/api/areas", { cache: "no-store" });
         const areaPayload = await areaResponse.json().catch(() => ({}));
-        const availableAreas = Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [];
+        const availableAreas = (Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [])
+          .filter((a) => a.id !== "all" && a.code.toUpperCase() !== "ALL");
         setAreas(availableAreas);
-        setSelectedAreaId(user.areaIds?.[0] || availableAreas[0]?.id || "");
+        setSelectedAreaId(user.areaIds?.find((id) => id !== "all") || availableAreas[0]?.id || "");
       } catch {
         // Sesi/data area akan dicoba ulang pada pemuatan berikutnya.
       }
@@ -646,8 +647,21 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     setTeams(list);
     writeTeamCache(list);
     if (before && before.code !== item.code) {
-      const ids = itemsRef.current.filter((i) => (i.tim ?? "").trim() === before.code).map((i) => i.id);
-      if (ids.length) mutateMany(ids, (i) => ({ ...i, tim: item.code }), `${ids.length} tickets moved to ${item.code}.`);
+      const from = before.code.trim().toLowerCase();
+      const to = item.code.trim();
+      const ids = itemsRef.current.filter((i) => String(i.tim ?? "").split(/[,;/|\n]+/).some((p) => p.trim().toLowerCase() === from)).map((i) => i.id);
+      if (ids.length) mutateMany(ids, (i) => {
+        const parts = String(i.tim ?? "").split(/[,;/|\n]+/).map((p) => p.trim()).filter(Boolean);
+        const seen = new Set<string>();
+        const out: string[] = [];
+        for (const p of parts) {
+          const next = p.trim().toLowerCase() === from ? to : p;
+          const k = next.trim().toLowerCase();
+          if (!next.trim() || seen.has(k)) continue;
+          seen.add(k); out.push(next.trim());
+        }
+        return { ...i, tim: out.length ? out.join(", ") : "-" };
+      }, `${ids.length} tickets moved to ${item.code}.`);
     }
     void fetch("/api/teams", {
       method: "POST",

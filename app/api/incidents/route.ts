@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { deleteIncidents, listAreas, listIncidents, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
-import type { Incident, SessionUser, Team } from "@/lib/types";
+import { deleteIncidents, listAreas, listIncidents, listIncidentsDigest, listIncidentsForServer, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
+import type { Incident, SessionUser } from "@/lib/types";
 import { canDeleteTickets } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
@@ -29,38 +29,31 @@ function isValidIncident(i: unknown): i is Incident {
     Array.isArray(o.complaints) && Array.isArray(o.actionItems) && typeof o.tim === "string" && typeof o.pic === "string";
 }
 
-function teamArea(teamCode: string, teams: Team[]): string | undefined {
-  const code = teamCode.trim().toLowerCase();
-  if (!code) return undefined;
-  const matches = teams.filter((t) => t.code.trim().toLowerCase() === code);
-  const ids = [...new Set(matches.map((t) => t.areaId || t.area?.trim().toLowerCase()).filter((x): x is string => !!x))];
-  return ids.length === 1 ? ids[0] : undefined;
-}
 
 function canAccessArea(session: SessionUser, areaId: string | undefined) {
   if (session.role === "SUPER_ADMIN") return true;
   return !!areaId && session.areaIds.includes(areaId);
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSession();
   if (!session) return unauthorized();
   try {
     const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
-    const [incidents, teams, areas] = await Promise.all([
+    // Cheap digest first: avoid transferring full incident/team rows when nothing changed.
+    const digest = await listIncidentsDigest(areaScope);
+    const ifNoneMatch = req.headers.get("if-none-match");
+    if (ifNoneMatch && ifNoneMatch === digest) {
+      return new NextResponse(null, { status: 304, headers: { ETag: digest, "Cache-Control": "private, no-cache" } });
+    }
+
+    const [incidents, teams] = await Promise.all([
       listIncidents(areaScope),
-      listTeams(areaScope),
-      listAreas(areaScope),
+      listTeams(null),
     ]);
-    const migratedTeams = teams.map((t) => ({
-      ...t,
-      areaId: t.areaId || areas.find((a) => a.code.toLowerCase() === (t.area || "").trim().toLowerCase())?.id,
-    }));
-    const scopedIncidents = incidents
-      .map((i) => ({ ...i, areaId: i.areaId || teamArea(i.tim, migratedTeams) }))
-      .filter((i) => canAccessArea(session, i.areaId));
+    const scopedIncidents = incidents.filter((i) => canAccessArea(session, i.areaId));
     // API contract: list response contains incidents + teams. rawText is stripped by store for bandwidth.
-    return NextResponse.json({ incidents: scopedIncidents, teams: migratedTeams });
+    return NextResponse.json({ incidents: scopedIncidents, teams }, { headers: { ETag: digest, "Cache-Control": "private, no-cache" } });
   } catch (e) {
     return fail(e);
   }
@@ -75,32 +68,52 @@ export async function POST(req: Request) {
     const valid = body.incidents.filter(isValidIncident);
     if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-    const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
+    const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));
+
+    const normTicket = (v: unknown) => String(v ?? "").trim().toUpperCase();
 
     // Prepare request-side area assignment; authoritative stored-row checks happen in upsertIncidentsChecked.
     const prepared: Incident[] = [];
     for (const incoming of valid) {
       let areaId = incoming.areaId || body.targetAreaId;
-      if (!areaId) {
-        const inferred = teamArea(incoming.tim, teams);
-        // Only infer from team code when mapping is unambiguous.
-        if (inferred) areaId = inferred;
-      }
       if (session.role === "PIC_AREA") areaId = session.areaIds[0] || areaId;
       // area may be resolved later against stored row in validator for updates; for creates require it.
       prepared.push({ ...incoming, ...(areaId ? { areaId } : {}) });
     }
 
+    // Guard server-side: nomor tiket/INC harus unik global (mencegah duplikat lintas area / data legacy tanpa areaId).
+    // PIC hanya melihat area sendiri, jadi cek dilakukan terhadap seluruh namespace.
+    const allExisting = await listIncidentsForServer(null);
+    const byTicket = new Map<string, Incident>();
+    for (const it of allExisting) {
+      const k = normTicket(it.ticket);
+      if (k && k !== "-" && !byTicket.has(k)) byTicket.set(k, it);
+    }
+    for (const x of prepared) {
+      const k = normTicket(x.ticket);
+      const existing = byTicket.get(k);
+      if (existing && existing.id !== x.id) {
+        const existingArea = existing.areaId;
+        const sameArea = !!(existingArea && x.areaId && existingArea === x.areaId);
+        const knownToUser = !!(existingArea && canAccessArea(session, existingArea));
+        if (sameArea || knownToUser) {
+          return NextResponse.json({ error: "Conflict: nomor tiket sudah ada", conflicts: [existing] }, { status: 409 });
+        }
+        return NextResponse.json({ error: "Nomor tiket/INC sudah terdaftar (mungkin di area lain). Gunakan nomor yang berbeda atau minta admin cek.", code: "DUPLICATE_TICKET" }, { status: 409 });
+      }
+      if (k && k !== "-") byTicket.set(k, x);
+    }
+
     const { conflicts } = await upsertIncidentsChecked(prepared, session, (previous, incoming) => {
-      const existingArea = previous?.areaId || (previous ? teamArea(previous.tim, teams) : undefined);
+      const existingArea = previous?.areaId;
       let areaId = existingArea;
       if (!previous) {
-        areaId = session.role === "PIC_AREA" ? session.areaIds[0] : (incoming.areaId || body.targetAreaId || teamArea(incoming.tim, teams));
+        areaId = session.role === "PIC_AREA" ? session.areaIds[0] : (incoming.areaId || body.targetAreaId);
       } else if (session.role === "SUPER_ADMIN" && incoming.areaId) {
         areaId = incoming.areaId;
       } else if (!areaId) {
-        areaId = incoming.areaId || body.targetAreaId || teamArea(incoming.tim, teams);
+        areaId = incoming.areaId || body.targetAreaId;
       }
 
       if (!areaId || !allAreaIds.has(areaId)) {
@@ -108,10 +121,6 @@ export async function POST(req: Request) {
       }
       if (!canAccessArea(session, areaId)) return "Forbidden";
 
-      const assignedTeamArea = teamArea(incoming.tim, teams);
-      if (assignedTeamArea && assignedTeamArea !== areaId) {
-        return "Ticket area must match the selected team area.";
-      }
       // PIC Area cannot move records across areas, including by forging the request payload.
       if (session.role === "PIC_AREA" && previous && existingArea && existingArea !== session.areaIds[0]) return "Forbidden";
       if (previous && existingArea && incoming.areaId && incoming.areaId !== existingArea && session.role !== "SUPER_ADMIN") return "Forbidden";
@@ -134,7 +143,7 @@ export async function DELETE(req: Request) {
     const body = (await req.json()) as { ids?: unknown; permanent?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
-    const [teams, areas] = await Promise.all([listTeams(null), listAreas(null)]);
+    const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));
     const ids = [...new Set(body.ids.map(String).filter(Boolean))];
     // Build archive updates; only for existing rows. Missing IDs are ignored to keep idempotent behavior.
@@ -147,7 +156,7 @@ export async function DELETE(req: Request) {
       for (const id of ids) {
         const item = byId.get(id);
         if (!item) continue;
-        const areaId = item.areaId || teamArea(item.tim, teams);
+        const areaId = item.areaId;
         if (!areaId || !allAreaIds.has(areaId)) {
           if (session.role !== "SUPER_ADMIN") return forbidden();
         } else if (!canAccessArea(session, areaId)) {
@@ -162,7 +171,7 @@ export async function DELETE(req: Request) {
     for (const id of ids) {
       const item = byId.get(id);
       if (!item) continue;
-      const areaId = item.areaId || teamArea(item.tim, teams);
+      const areaId = item.areaId;
       if (!areaId || !allAreaIds.has(areaId)) {
         // legacy ambiguous row: do not archive via blind area expansion
         if (session.role !== "SUPER_ADMIN") return forbidden();
@@ -173,7 +182,7 @@ export async function DELETE(req: Request) {
     if (updates.length) {
       await upsertIncidentsChecked(updates, session, (previous, incoming) => {
         if (!previous) return "Ticket not found.";
-        const areaId = previous.areaId || teamArea(previous.tim, teams) || incoming.areaId;
+        const areaId = previous.areaId || incoming.areaId;
         if (!areaId || !canAccessArea(session, areaId)) return "Forbidden";
         // Force archive-only mutation target area to stored area.
         incoming.areaId = areaId;

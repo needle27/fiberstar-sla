@@ -10,6 +10,7 @@ import { useLiveNow } from "./useLiveNow";
 import { Icon } from "./ui";
 import { useDashboard } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
+import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 
 /** Status untuk WARN warna: merah HANYA untuk tiket aktif yang breach. */
 export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" | "warn" | "ok" {
@@ -22,7 +23,7 @@ export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" |
 
 function statusLabel(i: Incident, now: number) {
   if (i.isArchived) return "ARCHIVED";
-  if (i.isResolved) return isLate(i, now) ? "DONE · OVER SLA" : "DONE";
+  if (i.isResolved) return "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD · OVER SLA" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
   if (isCritical(i, now)) return "≤1 HOUR";
@@ -80,6 +81,9 @@ export function TicketRow({ i, onOpen }: Props) {
   const done = i.isResolved || i.isArchived;
   const wa = toWaLink(i.contact);
   const maps = toMapsLink(i.address, i.location);
+  const teamCodes = splitTeamCodes(i.tim);
+  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "No team";
+  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
     <div className={`ticket-row t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
@@ -89,13 +93,13 @@ export function TicketRow({ i, onOpen }: Props) {
         <div className="tr-line1">
           <span className="tr-ticket mono">{i.ticket}</span>
           <span className={`status-badge b-${t}`}>{statusLabel(i, now)}</span>
-          {late && <span className="late-note">over SLA</span>}
+          {late && <span className="late-note">OVER SLA</span>}
           {i.isPaused && i.holdReason && <span className="tr-hold" title={i.holdReason}>{i.holdReason}</span>}
         </div>
         <div className="tr-title">{i.title}</div>
         <div className="tr-sub">
           <span>{i.location}</span><span className="sep">·</span>
-          <span>{i.tim !== "-" ? i.tim : "No team"}</span><span className="sep">·</span>
+          <span title={teamTitle}>{teamText}</span><span className="sep">·</span>
           <span>{i.pic !== "-" ? i.pic : "No PIC"}</span><span className="sep">·</span>
           <span>{i.areaId?.toUpperCase() ?? "No area"}</span>
         </div>
@@ -149,6 +153,9 @@ export function TicketCard({ i, onOpen }: Props) {
   const t = ticketTone(i, now);
   const done = i.isResolved || i.isArchived;
   const late = i.isResolved && isLate(i, now);
+  const teamCodes = splitTeamCodes(i.tim);
+  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "—";
+  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
     <div className={`ticket-card t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
@@ -163,11 +170,11 @@ export function TicketCard({ i, onOpen }: Props) {
       <div className="tc-meta">
         <span>Location</span><b title={i.location}>{i.location}</b>
         <span>Device</span><b title={i.device}>{i.device}</b>
-        <span>Team / PIC</span><b>{i.tim !== "-" ? i.tim : "—"} · {i.pic !== "-" ? i.pic : "—"}</b>
+        <span>Team / PIC</span><b title={teamTitle}>{teamText} · {i.pic !== "-" ? i.pic : "—"}</b>
         <span>Area</span><b>{i.areaId?.toUpperCase() ?? "—"}</b>
         <span>Opened</span><b>{fmtWIB(i.openedAt)}</b>
       </div>
-      {late && <div className="late-note block">Done over SLA — counted in KPI.</div>}
+      {late && <div className="late-note block">Done over SLA (counted in KPI)</div>}
       {i.isPaused && i.holdReason && <div className="tr-hold block" title={i.holdReason}>On hold: {i.holdReason}</div>}
       <div className="tc-actions" onClick={(e) => e.stopPropagation()}>
         <button className="btn sm primary" onClick={() => d.copyFollowUp(i)}>

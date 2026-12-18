@@ -19,7 +19,7 @@ Next.js 15 (App Router) + TypeScript, deploy ke Vercel. Penyimpanan produksi **S
 ## Prasyarat
 
 - Node.js 22 atau lebih baru.
-- Akun [Supabase](https://supabase.com) (paket gratis cukup untuk mulai) dan akun [Vercel](https://vercel.com) untuk deploy.
+- Akun [Supabase](https://supabase.com) dan akun [Vercel](https://vercel.com) untuk deploy.
 
 ## 1. Siapkan database Supabase
 

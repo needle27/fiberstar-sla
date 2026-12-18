@@ -188,10 +188,13 @@ where namespace=$1 and id=$2 and version < $57`;
 
 function rowToTeam(r: any): Team { return normalizeTeam({ id: r.id, code: r.code, name: r.name ?? "", members: r.members ?? "", area: r.area ?? "", areaId: r.area_id ?? undefined, isActive: r.is_active !== false, createdAt: Number(r.created_at ?? 0), updatedAt: Number(r.updated_at ?? 0) }); }
 function rowToArea(r: any): Area { return { id: r.id, code: r.code, name: r.name, active: !!r.active, createdAt: Number(r.created_at ?? 0), updatedAt: Number(r.updated_at ?? 0) }; }
-function rowToUser(r: any): User { return normalizeUser({ id: r.id, username: r.username, name: r.name, role: r.role, areaIds: Array.isArray(r.area_ids) ? r.area_ids : (r.area_ids ?? []), active: !!r.active, mustSetPassword: !!r.must_set_password, passwordHash: r.password_hash ?? "", sessionVersion: Number(r.session_version ?? 0), createdAt: Number(r.created_at ?? 0), updatedAt: Number(r.updated_at ?? 0) }); }
+function rowToUser(r: any): User { return normalizeUser({ id: r.id, username: r.username, name: r.name, role: r.role, areaIds: Array.isArray(r.area_ids) ? r.area_ids : (r.area_ids ?? []), active: !!r.active, mustSetPassword: !!r.must_set_password, passwordHash: r.password_hash ?? "", sessionVersion: Number(r.session_version ?? 0), lastSeenAt: r.last_seen_at == null ? null : Number(r.last_seen_at), createdAt: Number(r.created_at ?? 0), updatedAt: Number(r.updated_at ?? 0) }); }
+
+const INCIDENT_LIST_SELECT = `id,area_id,created_by_id,created_by_name,updated_by_id,updated_by_name,kind,title,ticket,secondary_ticket,crt,location,address,device,port_pon,impact,pic,tim,contact,opened_at,target_at,resolved_at,sla_hours,''::text as raw_text,source,is_resolved,is_archived,archived_at,restored_at,is_paused,pause_started_at,paused_seconds,total_paused_seconds,hold_reason,hold_count,hold_history,complaints,action_items,notes,status,fiber_node,distribution_point,olts,problem_detail,coordinate,capacity,open_time_source,identitas,area,daerah,kategori,incident_ticket,ttr_customer,reopened_count,reopened_at,version,updated_at,ingested_at,activity`;
 
 async function pgListIncidents(): Promise<Incident[]> {
-  const res = await query<any>(`select * from incidents where namespace = $1 order by opened_at desc`, [NS]);
+  // Exclude raw_text from DB->server transfer (biggest egress driver). UI list doesn't use it.
+  const res = await query<any>(`select ${INCIDENT_LIST_SELECT} from incidents where namespace = $1 order by opened_at desc`, [NS]);
   return res.rows.map(rowToIncident).map(stripRaw);
 }
 async function pgListIncidentsRaw(): Promise<Incident[]> {
@@ -414,6 +417,62 @@ async function kvListAreas(): Promise<Area[]> { if (!hasRedis()) return readFile
 async function kvUpsertAreas(items: Area[]) { if (!items.length) return; if (!hasRedis()) { const map = new Map((await readFile<Area>(areaFile)).map((a) => [a.id, a])); items.forEach((a) => map.set(a.id, a)); return writeFile(areaFile, [...map.values()]); } const record: Record<string, Area> = {}; items.forEach((a) => { record[a.id] = a; }); await getRedis().hset(AREA_KEY, record); }
 
 /* ===================== Public API ===================== */
+async function pgListIncidentsDigest(areaIds?: string[] | null): Promise<string> {
+  // Lightweight signature to avoid transferring full rows when nothing changed.
+  const base = `select count(*)::int as c, coalesce(max(updated_at),0)::bigint as u, coalesce(max(version),0)::int as v, coalesce(sum(case when is_archived then 1 else 0 end),0)::int as a from incidents where namespace = $1`;
+  const res = (areaIds === null || areaIds === undefined)
+    ? await query<any>(base, [NS])
+    : areaIds.length === 0
+      ? { rows: [{ c: 0, u: 0, v: 0, a: 0 }] } as any
+      : await query<any>(base + ` and area_id = any($2::text[])`, [NS, areaIds]);
+  const r = res.rows[0] ?? { c: 0, u: 0, v: 0, a: 0 };
+  return `${r.c}:${r.u}:${r.v}:${r.a}`;
+}
+
+async function pgListTeamsDigest(_areaIds?: string[] | null): Promise<string> {
+  // Tim global (tidak terkait area) — digest harus global agar update nama tim tetap invalidate cache/ETag.
+  const res = await query<any>(`select count(*)::int as c, coalesce(max(updated_at),0)::bigint as u from teams where namespace = $1`, [NS]);
+  const r = res.rows[0] ?? { c: 0, u: 0 };
+  return `${r.c}:${r.u}`;
+}
+
+async function pgListAreasDigest(areaIds?: string[] | null): Promise<string> {
+  const base = `select count(*)::int as c, coalesce(max(updated_at),0)::bigint as u from areas where namespace = $1`;
+  const res = (areaIds === null || areaIds === undefined)
+    ? await query<any>(base, [NS])
+    : areaIds.length === 0
+      ? { rows: [{ c: 0, u: 0 }] } as any
+      : await query<any>(base + ` and id = any($2::text[])`, [NS, areaIds]);
+  const r = res.rows[0] ?? { c: 0, u: 0 };
+  return `${r.c}:${r.u}`;
+}
+
+export async function listIncidentsDigest(areaIds?: string[] | null): Promise<string> {
+  // Backward-compatible name: digest covers incidents+teams+areas so 304 is safe.
+  if (!usePg) {
+    const all = await (async () => {
+      if (!hasRedis()) return (await readFile<Incident>(incFile)).map(normalizeIncident);
+      const map = await getRedis().hgetall<Record<string, unknown>>(INC_KEY);
+      if (!map) return [] as Incident[];
+      return Object.values(map).map(parseItem<Incident>).filter((i): i is Incident => i !== null).map(normalizeIncident);
+    })();
+    const scoped = (areaIds === null || areaIds === undefined) ? all : (() => { const set = new Set(areaIds); return all.filter((i) => i.areaId && set.has(i.areaId)); })();
+    const u = scoped.reduce((m, i) => Math.max(m, Number(i.updatedAt ?? 0)), 0);
+    const v = scoped.reduce((m, i) => Math.max(m, Number(i.version ?? 0)), 0);
+    const a = scoped.filter((i) => i.isArchived).length;
+    const teams = await kvListTeams();
+    // Tim global (tidak terkait area).
+    const scopedTeams = teams;
+    const tu = scopedTeams.reduce((m, t) => Math.max(m, Number(t.updatedAt ?? 0)), 0);
+    const areas = await kvListAreas();
+    const scopedAreas = (areaIds === null || areaIds === undefined) ? areas : (() => { const set = new Set(areaIds); return areas.filter((a) => set.has(a.id)); })();
+    const au = scopedAreas.reduce((m, a) => Math.max(m, Number(a.updatedAt ?? 0)), 0);
+    return `i=${scoped.length}:${u}:${v}:${a}|t=${scopedTeams.length}:${tu}|a=${scopedAreas.length}:${au}`;
+  }
+  const [i, t, a] = await Promise.all([pgListIncidentsDigest(areaIds), pgListTeamsDigest(areaIds), pgListAreasDigest(areaIds)]);
+  return `i=${i}|t=${t}|a=${a}`;
+}
+
 export async function listIncidents(areaIds?: string[] | null): Promise<Incident[]> {
   if (!usePg) {
     const all = await kvListIncidents();
@@ -443,17 +502,10 @@ export async function listIncidentsForServer(areaIds?: string[] | null): Promise
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident);
 }
-export async function listTeams(areaIds?: string[] | null): Promise<Team[]> {
-  if (!usePg) {
-    const all = await kvListTeams();
-    if (areaIds === null || areaIds === undefined) return all;
-    const set = new Set(areaIds);
-    return all.filter((t) => t.areaId && set.has(t.areaId));
-  }
-  if (areaIds === null || areaIds === undefined) return pgListTeams();
-  if (areaIds.length === 0) return [];
-  const res = await query<any>(`select * from teams where namespace = $1 and area_id = any($2::text[]) order by code asc`, [NS, areaIds]);
-  return res.rows.map(rowToTeam);
+export async function listTeams(_areaIds?: string[] | null): Promise<Team[]> {
+  // Tim bersifat global (tidak terkait area). Tiket yang tetap punya area.
+  if (!usePg) return kvListTeams();
+  return pgListTeams();
 }
 export async function listAreas(areaIds?: string[] | null): Promise<Area[]> {
   if (!usePg) {

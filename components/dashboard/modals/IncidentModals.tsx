@@ -105,7 +105,7 @@ export function EditModal({
       ...incident,
       areaId: canReassignArea ? areaId : incident.areaId,
       title: title.trim() || incident.title,
-      tim: tim.trim() || "-",
+      tim: (() => { const parts = tim.split(/[,;/|\n]+/).map((s)=>s.trim()).filter(Boolean); const seen=new Set<string>(); const out:string[]=[]; for(const p of parts){const k=p.toLowerCase(); if(!p||p==='-'||seen.has(k)) continue; seen.add(k); out.push(p);} return out.length ? out.join(', ') : '-'; })(),
       pic: pic.trim() || "-",
       location: location.trim() || "-",
       device: device.trim() || "-",
@@ -136,25 +136,37 @@ export function EditModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="form-grid">
-          <label>
-            <span>Ticket area</span>
-            {canReassignArea ? (
-              <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
-                <option value="">Select area</option>
-                {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
-              </select>
-            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Unmapped"} readOnly />}
-          </label>
+          {(() => {
+            const isAll = (area: { id?: string; code?: string; name?: string }) => {
+              const id = String(area.id ?? "").trim().toLowerCase();
+              const code = String(area.code ?? "").trim().toLowerCase();
+              const name = String(area.name ?? "").trim().toLowerCase();
+              return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
+            };
+            const visibleAreas = areas.filter((area) => !isAll(area));
+            if (visibleAreas.length <= 1 && !canReassignArea) return null;
+            return (
+              <label>
+                <span>Ticket area</span>
+                {canReassignArea && visibleAreas.length > 1 ? (
+                  <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+                    <option value="">Select area</option>
+                    {visibleAreas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+                  </select>
+                ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Unmapped"} readOnly />}
+              </label>
+            );
+          })()}
           <label className="full">
             <span>Title / location</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Team code</span>
+            <span>Team code(s)</span>
             <input
               className="field"
               list="team-options"
-              placeholder="Select or enter a team code"
+              placeholder="Pilih/ketik kode tim, pisahkan dengan koma"
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
@@ -163,6 +175,7 @@ export function EditModal({
                 <option key={t.id} value={t.code}>{teamLabel(t)}</option>
               ))}
             </datalist>
+            <small className="muted">Bisa lebih dari 1 tim. Contoh: <span className="mono">JK1-FO1, JK2-FO3</span></small>
           </label>
           <label>
             <span>PIC</span>

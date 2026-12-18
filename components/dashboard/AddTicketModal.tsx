@@ -35,6 +35,39 @@ export function AddTicketModal() {
     }));
   }, [text, areaId]);
 
+  const splitCodes = (value: string) => String(value ?? "").split(/[,;/|\n]+/).map((s) => s.trim()).filter(Boolean);
+  const teamInfo = (code: string) => {
+    const c = (code ?? "").trim();
+    if (!c || c === "-") return { text: "-", missing: false, code: c };
+    const key = c.toLowerCase();
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    const name = (match?.name ?? "").trim();
+    return {
+      text: name && name.toLowerCase() !== key ? `${name} (${c})` : c,
+      missing: !match,
+      code: c,
+    };
+  };
+  const teamDisplay = (code: string) => {
+    const codes = splitCodes(code);
+    if (!codes.length) return "-";
+    return codes.map((c) => teamInfo(c).text).join(", ");
+  };
+  const missingTeams = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of preview) {
+      for (const code of splitCodes(p.tim)) {
+        const info = teamInfo(code);
+        const key = info.code.trim().toLowerCase();
+        if (!info.missing || !key || key === "-" || seen.has(key)) continue;
+        seen.add(key);
+        out.push(info.code.trim());
+      }
+    }
+    return out;
+  }, [preview, d.teams, areaId]);
+
   async function fromClipboard() {
     try {
       const value = await navigator.clipboard.readText();
@@ -67,12 +100,23 @@ export function AddTicketModal() {
         </header>
 
         <div className="modal-body">
-          <label className="form-label">Ticket area
-            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              {d.areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
-              {!d.areas.length && <option value="">Loading areas…</option>}
-            </select>
-          </label>
+          {(() => {
+            const isAll = (a: { id?: string; code?: string; name?: string }) => {
+              const id = String(a.id ?? "").trim().toLowerCase();
+              const code = String(a.code ?? "").trim().toLowerCase();
+              const name = String(a.name ?? "").trim().toLowerCase();
+              return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
+            };
+            const areas = d.areas.filter((a) => !isAll(a));
+            if (areas.length <= 1) return null;
+            return (
+              <label className="form-label">Ticket area
+                <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                  {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
+                </select>
+              </label>
+            );
+          })()}
 
           <label className="form-label">Notification text
             <textarea
@@ -89,6 +133,11 @@ export function AddTicketModal() {
             <span>Parsing preview</span>
             <span className="dim">{preview.length} tickets detected</span>
           </div>
+          {missingTeams.length > 0 && (
+            <div className="inline-warn">
+              Kode tim belum terdaftar di master Teams: <b>{missingTeams.join(", ")}</b>. Tiket tetap bisa disimpan, tapi nama tim belum bisa ditampilkan.
+            </div>
+          )}
           {text.trim() && preview.length === 0 ? (
             <div className="inline-warn">No tickets detected. Check the notification format.</div>
           ) : preview.length === 0 ? (
@@ -103,10 +152,10 @@ export function AddTicketModal() {
                   </div>
                   <div className="preview-title">{p.title || "Untitled"}</div>
                   <div className="preview-meta">
-                    <span>Location: <b>{p.location}</b></span>
+                    <span>Lokasi: <b>{p.location}</b></span>
                     <span>Device: <b>{p.device}</b></span>
                     <span>PIC: <b>{p.pic}</b></span>
-                    {p.tim !== "-" && <span>Team: <b>{p.tim}</b></span>}
+                    {p.tim !== "-" && <span>Tim: <b>{teamDisplay(p.tim)}</b></span>}
                   </div>
                 </div>
               ))}
