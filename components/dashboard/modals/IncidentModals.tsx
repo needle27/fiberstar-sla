@@ -137,7 +137,13 @@ export function EditModal({
         </div>
         <div className="form-grid">
           {(() => {
-            const visibleAreas = areas.filter((area) => area.id !== 'all' && area.code.toUpperCase() !== 'ALL');
+            const isAll = (area: { id?: string; code?: string; name?: string }) => {
+              const id = String(area.id ?? "").trim().toLowerCase();
+              const code = String(area.code ?? "").trim().toLowerCase();
+              const name = String(area.name ?? "").trim().toLowerCase();
+              return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
+            };
+            const visibleAreas = areas.filter((area) => !isAll(area));
             if (visibleAreas.length <= 1 && !canReassignArea) return null;
             return (
               <label>

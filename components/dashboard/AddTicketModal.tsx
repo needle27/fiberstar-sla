@@ -94,7 +94,13 @@ export function AddTicketModal() {
 
         <div className="modal-body">
           {(() => {
-            const areas = d.areas.filter((a) => a.id !== "all" && a.code.toUpperCase() !== "ALL");
+            const isAll = (a: { id?: string; code?: string; name?: string }) => {
+              const id = String(a.id ?? "").trim().toLowerCase();
+              const code = String(a.code ?? "").trim().toLowerCase();
+              const name = String(a.name ?? "").trim().toLowerCase();
+              return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
+            };
+            const areas = d.areas.filter((a) => !isAll(a));
             if (areas.length <= 1) return null;
             return (
               <label className="form-label">Ticket area
