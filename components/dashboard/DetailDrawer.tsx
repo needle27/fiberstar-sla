@@ -20,8 +20,7 @@ export function DetailDrawer() {
     const c = (code ?? "").trim();
     if (!c || c === "-") return "—";
     const key = c.toLowerCase();
-    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key && (!i?.areaId || t.areaId === i.areaId))
-      ?? d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key);
     if (!match) return c;
     const name = teamLabel(match).trim();
     return name && name.toLowerCase() !== key ? `${name} (${c})` : c;
