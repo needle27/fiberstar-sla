@@ -20,10 +20,8 @@ export const metadata: Metadata = {
   },
 };
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F7F5" },
-    { media: "(prefers-color-scheme: dark)", color: "#090A0C" },
-  ],
+  // Warna area status bar disetel mengikuti tema aplikasi (localStorage),
+  // bukan prefers-color-sistem — lihat skrip boot dan DashboardContext.
   viewportFit: "cover",
 };
 
@@ -32,10 +30,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <html lang="id" suppressHydrationWarning>
       <body>
         <script
-          // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap.
+          // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap,
+          // lalu samakan meta theme-color (warna strip status bar) dengan tema aplikasi.
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('trident_theme_v1');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}",
+              "try{var t=localStorage.getItem('trident_theme_v1');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';var c=d?'#090A0C':'#F7F7F5';var m=document.querySelector('meta[name=\"theme-color\"]');if(!m){m=document.createElement('meta');m.setAttribute('name','theme-color');document.head.appendChild(m);}m.setAttribute('content',c);m.removeAttribute('media');}catch(e){}",
           }}
         />
         {children}
