@@ -44,6 +44,7 @@ export function normalizeUser(u: Partial<User> & { area?: string }): User {
     mustSetPassword: o.mustSetPassword === true,
     sessionVersion: typeof o.sessionVersion === "number" ? o.sessionVersion : 0,
     passwordHash: typeof o.passwordHash === "string" ? o.passwordHash : "",
+    lastSeenAt: typeof o.lastSeenAt === "number" && Number.isFinite(o.lastSeenAt) ? o.lastSeenAt : (o.lastSeenAt == null ? null : null),
     createdAt: typeof o.createdAt === "number" ? o.createdAt : now,
     updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : now,
   };

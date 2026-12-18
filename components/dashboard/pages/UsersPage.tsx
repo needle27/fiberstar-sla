@@ -7,6 +7,20 @@ import { areaLabel } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
 
+function fmtLastSeen(ts: number | null | undefined): string {
+  if (ts == null || !Number.isFinite(ts) || ts <= 0) return "Belum pernah online";
+  const diff = Math.max(0, Date.now() - ts);
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return "Baru saja";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} menit lalu`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} jam lalu`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} hari lalu`;
+  return new Date(ts).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) + " WIB";
+}
+
 type StatusFilter = "all" | "active" | "pending" | "online";
 
 export function UsersPage() {
@@ -143,16 +157,21 @@ export function UsersPage() {
           {groups.map((g) => (
             <section key={g.title} className="user-group panel">
               <h3>{g.title} <span className="count-pill mono">{g.items.length}</span></h3>
-              {g.items.map((u) => (
+              {g.items.map((u) => {
+                const isOnline = onlineIdSet.has(u.id);
+                return (
                 <div key={u.id} className="user-row">
                   <div className="user-avatar">{(u.name || u.username).slice(0, 1).toUpperCase()}</div>
                   <div className="user-main">
                     <b>{u.name}</b>
                     <span className="dim">@{u.username}</span>
                     <small>{roleLabel(u.role)} · {userAreas(u)}</small>
+                    {canPresence && u.active && (
+                      <small className="dim">{isOnline ? "Online sekarang" : `Terakhir online: ${fmtLastSeen(u.lastSeenAt)}`}</small>
+                    )}
                   </div>
-                  <span className={`pill ${!u.active ? "warn" : canAll ? onlineIdSet.has(u.id) ? "teal" : "muted" : "teal"}`}>
-                    {!u.active ? "Pending" : canAll ? onlineIdSet.has(u.id) ? "Online" : "Offline" : "Active"}
+                  <span className={`pill ${!u.active ? "warn" : canPresence ? (isOnline ? "teal" : "muted") : "teal"}`}>
+                    {!u.active ? "Pending" : canPresence ? (isOnline ? "Online" : "Offline") : "Active"}
                   </span>
                   {canAll && u.id !== me.id && (
                     <div className="user-actions">
@@ -163,7 +182,8 @@ export function UsersPage() {
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </section>
           ))}
         </div>

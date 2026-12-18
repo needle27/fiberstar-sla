@@ -108,11 +108,12 @@ export interface User {
   mustSetPassword?: boolean;
   sessionVersion?: number;
   passwordHash: string;
+  lastSeenAt?: number | null;
   createdAt: number;
   updatedAt: number;
 }
 
-export type UserPublic = Omit<User, "passwordHash" | "sessionVersion">;
+export type UserPublic = Omit<User, "passwordHash" | "sessionVersion"> & { lastSeenAt?: number | null };
 
 export interface SessionUser {
   id: string;
