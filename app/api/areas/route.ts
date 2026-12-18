@@ -10,5 +10,5 @@ export async function GET() {
   await ensureBootstrapUsers();
   const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
   const areas = await listAreas(areaScope);
-  return NextResponse.json({ areas: areas.filter((area) => area.active) });
+  return NextResponse.json({ areas: areas.filter((area) => area.active && area.id !== "all" && area.code.toUpperCase() !== "ALL") });
 }
