@@ -31,7 +31,6 @@ export function TeamsPage() {
   const [editing, setEditing] = useState<Team | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
-  const [areaFilter, setAreaFilter] = useState("");
 
   const ranking = useMemo(
     () => d.kTeams.filter((t) => showEmpty || t.total > 0),
@@ -53,11 +52,10 @@ export function TeamsPage() {
     const latest = new Set([...byCodeArea.values()].map((t) => t.id));
     return d.teams
       .filter((t) => showInactive || t.isActive !== false)
-      .filter((t) => !areaFilter || (t.areaId || "") === areaFilter || (t.area || "").toUpperCase() === d.areas.find((a) => a.id === areaFilter)?.code)
       .filter((t) => !q || [t.code, t.name, t.members ?? "", teamLabel(t)].some((v) => v.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b.isActive !== false) - Number(a.isActive !== false) || teamLabel(a).localeCompare(teamLabel(b)) || (a.areaId || "").localeCompare(b.areaId || ""))
+      .sort((a, b) => Number(b.isActive !== false) - Number(a.isActive !== false) || teamLabel(a).localeCompare(teamLabel(b)))
       .map((t) => ({ team: t, duplicate: !latest.has(t.id) }));
-  }, [d.teams, showInactive, teamQuery, areaFilter, d.areas]);
+  }, [d.teams, showInactive, teamQuery]);
 
   const duplicates = useMemo(() => {
     const groups = new Map<string, Team[]>();
@@ -78,10 +76,7 @@ export function TeamsPage() {
     return out;
   }, [d.teams]);
 
-  const areaCode = (t: Team) =>
-    (t.areaId ? d.areas.find((a) => a.id === t.areaId)?.code : t.area) ||
-    t.areaId?.toUpperCase() ||
-    "—";
+
 
   return (
     <div className="page teams-page">
@@ -155,7 +150,7 @@ export function TeamsPage() {
           <div className="section-toolbar">
             <div>
               <h2>Manage field teams</h2>
-              <p>Teams with the same code are merged in the ranking. Deactivate duplicates to clean up the list.</p>
+              <p>Tim bersifat global (tidak terkait area). Kode tim dipakai sebagai acuan tiket.</p>
             </div>
             <div className="toolbar-actions">
               <label className="search-box compact">
@@ -169,16 +164,13 @@ export function TeamsPage() {
                   onChange={(e) => setTeamQuery(e.target.value)}
                 />
               </label>
-              <select className="compact-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} aria-label="Team area filter">
-                <option value="">All areas</option>
-                {d.areas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
-              </select>
+
               <label className="check-line">
                 <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
                 Show inactive
               </label>
               {d.canTeam && (
-                <button className="btn primary sm" onClick={() => setEditing(newTeam(d.selectedAreaId || areaFilter))}>
+                <button className="btn primary sm" onClick={() => setEditing(newTeam(d.selectedAreaId))}>
                   <Icon name="plus" size={15} /> New team
                 </button>
               )}
@@ -190,7 +182,7 @@ export function TeamsPage() {
               <div>
                 <b>{duplicates.length} kode tim duplikat di area yang sama</b>
                 <p>
-                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Record duplikat akan dinonaktifkan; tiket tidak berubah. (Kode sama di area berbeda diizinkan untuk vendor all-area.)
+                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Record duplikat akan dinonaktifkan; tiket tidak berubah.
                 </p>
               </div>
               <button
@@ -220,7 +212,7 @@ export function TeamsPage() {
                         {duplicate && <span className="pill warn">Duplicate</span>}
                       </div>
                       <div className="manage-sub">
-                        {areaCode(t)} · {t.members ? `${t.members} members` : "No members yet"}
+                        {t.members ? `${t.members} members` : "No members yet"}
                       </div>
                     </div>
                     {d.canTeam && (
@@ -247,7 +239,6 @@ export function TeamsPage() {
         <TeamEditor
           team={editing}
           isNew={editing.id.startsWith("t-new-")}
-          areas={d.areas}
           onClose={() => setEditing(null)}
           onSave={(next, msg) => { d.saveTeam(next, msg); setEditing(null); }}
         />
@@ -257,24 +248,22 @@ export function TeamsPage() {
 }
 
 function TeamEditor({
-  team, isNew, areas, onClose, onSave,
+  team, isNew, onClose, onSave,
 }: {
   team: Team;
   isNew: boolean;
-  areas: { id: string; code: string; name: string }[];
   onClose: () => void;
   onSave: (team: Team, msg: string) => void;
 }) {
   const [code, setCode] = useState(team.code);
   const [name, setName] = useState(team.name);
   const [members, setMembers] = useState(team.members ?? "");
-  const [areaId, setAreaId] = useState(team.areaId ?? "");
+
 
   function submit() {
     if (!code.trim()) return;
-    const area = areas.find((a) => a.id === areaId);
     onSave(
-      { ...team, code: code.trim().toUpperCase(), name: name.trim(), members, areaId, area: area?.code ?? "" },
+      { ...team, code: code.trim().toUpperCase(), name: name.trim(), members, areaId: undefined, area: "" },
       isNew ? `Team ${name || code} added.` : `Team ${name || code} updated.`,
     );
   }
@@ -299,13 +288,7 @@ function TeamEditor({
           <label className="form-label">Members
             <input className="field" value={members} onChange={(e) => setMembers(e.target.value)} placeholder="Member / PIC list" autoComplete="off" />
           </label>
-          <label className="form-label">Area
-            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              <option value="">—</option>
-              <option value="all">ALL AREA (semua area)</option>
-              {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
-            </select>
-          </label>
+
         </div>
         <footer className="modal-foot">
           <button className="btn sm" onClick={onClose}>Cancel</button>
