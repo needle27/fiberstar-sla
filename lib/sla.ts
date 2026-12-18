@@ -615,9 +615,15 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   } else if (missingResolvedTime) {
     statusLabel = "RESOLVED — Jam Belum Lengkap";
     cta = "Terima kasih sudah normal. Mohon konfirmasi jam pasti link up/selesai agar hitungan SLA akurat.";
+  } else if (waitingRfo && i.isPaused && overSla) {
+    statusLabel = "WAITING RFO + HOLD — OVER SLA";
+    cta = "Terima kasih link sudah up. Karena tiket sudah melewati SLA dan masih ada hold, mohon kirim RFO singkat, konfirmasi status hold, dan jadwal close/perapian.";
   } else if (waitingRfo && i.isPaused) {
     statusLabel = "WAITING RFO + HOLD";
     cta = "Terima kasih link sudah up. Terkait hold kelengkapan/perapian, mohon jadwal lanjutan & kapan RFO bisa masuk.";
+  } else if (waitingRfo && overSla) {
+    statusLabel = "WAITING RFO — OVER SLA";
+    cta = "Terima kasih link sudah up. Karena tiket sudah melewati SLA, mohon segera kirim RFO singkat & report close agar tiket bisa ditutup dan tercatat.";
   } else if (i.isResolved && overSla) {
     statusLabel = "DONE — Over SLA";
     cta = "Terima kasih layanan sudah tuntas. Mohon catatan singkat kendala utama (atau info jika ada hold yang belum tercatat).";
@@ -675,6 +681,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   lines.push(`• Tim / PIC: ${timPic} | Impact: ${i.impact > 0 ? i.impact : "-"} user`);
   lines.push(`• SLA: Open ${fmtWIB(i.openedAt)} (target ${i.slaHours} jam) | ${deadlineOrResult}`);
   if (holdLine) lines.push(`• Hold: ${holdLine}`);
+  if (overSla && (waitingRfo || activeRunning || i.isPaused)) lines.push(`• Catatan: Melewati SLA (${formatDurationShort(Math.abs(rem))}).`);
   lines.push(`• Update: ${hasProgress ? "" : "Belum ada"}`);
   if (hasProgress) {
     for (const item of i.actionItems.slice(-3)) lines.push(`  - ${item}`);
