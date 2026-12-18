@@ -297,8 +297,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.dataset.theme = dark ? "dark" : "light";
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
       // Ikutkan strip status bar (meta theme-color) dengan tema aplikasi.
+      // Warnanya = --glass terkomposit di atas --canvas, agar menyatu dengan header.
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", dark ? "#090A0C" : "#F7F7F5");
+      if (meta) meta.setAttribute("content", dark ? "#0F1014" : "#FDFDFD");
     };
     apply();
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* abaikan */ }
