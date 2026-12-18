@@ -315,9 +315,10 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         setMe(user);
         const areaResponse = await fetch("/api/areas", { cache: "no-store" });
         const areaPayload = await areaResponse.json().catch(() => ({}));
-        const availableAreas = Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [];
+        const availableAreas = (Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [])
+          .filter((a) => a.id !== "all" && a.code.toUpperCase() !== "ALL");
         setAreas(availableAreas);
-        setSelectedAreaId(user.areaIds?.[0] || availableAreas[0]?.id || "");
+        setSelectedAreaId(user.areaIds?.find((id) => id !== "all") || availableAreas[0]?.id || "");
       } catch {
         // Sesi/data area akan dicoba ulang pada pemuatan berikutnya.
       }

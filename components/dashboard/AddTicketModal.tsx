@@ -93,12 +93,17 @@ export function AddTicketModal() {
         </header>
 
         <div className="modal-body">
-          <label className="form-label">Ticket area
-            <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-              {d.areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
-              {!d.areas.length && <option value="">Loading areas…</option>}
-            </select>
-          </label>
+          {(() => {
+            const areas = d.areas.filter((a) => a.id !== "all" && a.code.toUpperCase() !== "ALL");
+            if (areas.length <= 1) return null;
+            return (
+              <label className="form-label">Ticket area
+                <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                  {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
+                </select>
+              </label>
+            );
+          })()}
 
           <label className="form-label">Notification text
             <textarea

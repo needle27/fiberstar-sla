@@ -128,7 +128,7 @@ export function UsersPage() {
         <select className="compact-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} aria-label="User area filter">
           <option value="">All areas</option>
           <option value="__all">No area (superuser)</option>
-          {d.areas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+          {d.areas.filter((a)=>a.id!=='all' && a.code.toUpperCase()!=='ALL').map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
         </select>
       </div>
 
@@ -264,7 +264,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           {role === "PIC_AREA" && (
             <label className="form-label">Area
               <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                {areas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+                {areas.filter((a)=>a.id!=='all' && a.code.toUpperCase()!=='ALL').map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
               </select>
             </label>
           )}

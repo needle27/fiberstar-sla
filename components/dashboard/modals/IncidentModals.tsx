@@ -136,15 +136,21 @@ export function EditModal({
           <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="form-grid">
-          <label>
-            <span>Ticket area</span>
-            {canReassignArea ? (
-              <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
-                <option value="">Select area</option>
-                {areas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
-              </select>
-            ) : <input className="field" value={areas.find((area) => area.id === incident.areaId)?.code ?? "Unmapped"} readOnly />}
-          </label>
+          {(() => {
+            const visibleAreas = areas.filter((area) => area.id !== 'all' && area.code.toUpperCase() !== 'ALL');
+            if (visibleAreas.length <= 1 && !canReassignArea) return null;
+            return (
+              <label>
+                <span>Ticket area</span>
+                {canReassignArea && visibleAreas.length > 1 ? (
+                  <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+                    <option value="">Select area</option>
+                    {visibleAreas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+                  </select>
+                ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Unmapped"} readOnly />}
+              </label>
+            );
+          })()}
           <label className="full">
             <span>Title / location</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
