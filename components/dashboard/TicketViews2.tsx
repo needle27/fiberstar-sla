@@ -22,7 +22,7 @@ export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" |
 
 function statusLabel(i: Incident, now: number) {
   if (i.isArchived) return "ARCHIVED";
-  if (i.isResolved) return isLate(i, now) ? "DONE · OVER SLA" : "DONE";
+  if (i.isResolved) return "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD · OVER SLA" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
   if (isCritical(i, now)) return "≤1 HOUR";
@@ -96,7 +96,7 @@ export function TicketRow({ i, onOpen }: Props) {
         <div className="tr-line1">
           <span className="tr-ticket mono">{i.ticket}</span>
           <span className={`status-badge b-${t}`}>{statusLabel(i, now)}</span>
-          {late && <span className="late-note">over SLA</span>}
+          {late && <span className="late-note">OVER SLA</span>}
           {i.isPaused && i.holdReason && <span className="tr-hold" title={i.holdReason}>{i.holdReason}</span>}
         </div>
         <div className="tr-title">{i.title}</div>
@@ -181,7 +181,7 @@ export function TicketCard({ i, onOpen }: Props) {
         <span>Area</span><b>{i.areaId?.toUpperCase() ?? "—"}</b>
         <span>Opened</span><b>{fmtWIB(i.openedAt)}</b>
       </div>
-      {late && <div className="late-note block">Done over SLA — counted in KPI.</div>}
+      {late && <div className="late-note block">Done over SLA (counted in KPI)</div>}
       {i.isPaused && i.holdReason && <div className="tr-hold block" title={i.holdReason}>On hold: {i.holdReason}</div>}
       <div className="tc-actions" onClick={(e) => e.stopPropagation()}>
         <button className="btn sm primary" onClick={() => d.copyFollowUp(i)}>

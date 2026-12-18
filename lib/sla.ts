@@ -114,8 +114,7 @@ export function elapsedLabel(i: Incident, now: number): string {
 }
 
 export function badge(i: Incident, now: number) {
-  if (i.isResolved)
-    return i.isArchived ? "ARCHIVED" : isLate(i, now) ? "DONE · OVER SLA" : "DONE";
+  if (i.isResolved) return i.isArchived ? "ARCHIVED" : "DONE";
   if (i.restoredAt != null) return "WAITING RFO";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD (OVER)" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
