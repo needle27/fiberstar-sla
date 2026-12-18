@@ -23,16 +23,9 @@ export function normalizeTeam(input: Team): Team {
   }
   t.members = t.members ?? "";
   t.area = t.area ?? "";
-  if (!t.areaId) {
-    const areaCode = t.area.trim().toUpperCase();
-    if (areaCode === "JAK1") t.areaId = "jak1";
-    if (areaCode === "JAK2") t.areaId = "jak2";
-    if (areaCode === "ALL" || areaCode === "ALL AREA" || areaCode === "SEMUA AREA") t.areaId = "all";
-  }
-  if ((t.areaId || "").toLowerCase() === "all") {
-    t.areaId = "all";
-    if (!t.area) t.area = "ALL";
-  }
+  // Tim bersifat global: tidak terkait area.
+  t.areaId = undefined;
+  t.area = "";
   t.isActive = t.isActive !== false;
   if (!Number.isFinite(t.createdAt)) t.createdAt = Date.now();
   if (!Number.isFinite(t.updatedAt)) t.updatedAt = t.createdAt;
@@ -76,7 +69,6 @@ export function teamsFromTickets(incidents: Incident[], teams: Team[]): Team[] {
       name: "",
       members: "",
       area: "",
-      areaId: i.areaId,
       isActive: true,
       createdAt: now,
       updatedAt: now,

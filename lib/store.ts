@@ -505,18 +505,10 @@ export async function listIncidentsForServer(areaIds?: string[] | null): Promise
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident);
 }
-export async function listTeams(areaIds?: string[] | null): Promise<Team[]> {
-  if (!usePg) {
-    const all = await kvListTeams();
-    if (areaIds === null || areaIds === undefined) return all;
-    const set = new Set(areaIds);
-    return all.filter((t) => t.areaId && (t.areaId === "all" || set.has(t.areaId)));
-  }
-  if (areaIds === null || areaIds === undefined) return pgListTeams();
-  if (areaIds.length === 0) return [];
-  const scope = [...new Set([...areaIds, "all"])];
-  const res = await query<any>(`select * from teams where namespace = $1 and area_id = any($2::text[]) order by code asc`, [NS, scope]);
-  return res.rows.map(rowToTeam);
+export async function listTeams(_areaIds?: string[] | null): Promise<Team[]> {
+  // Tim bersifat global (tidak terkait area). Tiket yang tetap punya area.
+  if (!usePg) return kvListTeams();
+  return pgListTeams();
 }
 export async function listAreas(areaIds?: string[] | null): Promise<Area[]> {
   if (!usePg) {
