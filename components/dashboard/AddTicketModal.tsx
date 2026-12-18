@@ -39,8 +39,7 @@ export function AddTicketModal() {
     const c = (code ?? "").trim();
     if (!c || c === "-") return { text: "-", missing: false, code: c };
     const key = c.toLowerCase();
-    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key && (!areaId || t.areaId === areaId))
-      ?? d.teams.find((t) => t.code.trim().toLowerCase() === key);
+    const match = d.teams.find((t) => t.code.trim().toLowerCase() === key);
     const name = (match?.name ?? "").trim();
     return {
       text: name && name.toLowerCase() !== key ? `${name} (${c})` : c,
@@ -135,10 +134,10 @@ export function AddTicketModal() {
                   </div>
                   <div className="preview-title">{p.title || "Untitled"}</div>
                   <div className="preview-meta">
-                    <span>Location: <b>{p.location}</b></span>
+                    <span>Lokasi: <b>{p.location}</b></span>
                     <span>Device: <b>{p.device}</b></span>
                     <span>PIC: <b>{p.pic}</b></span>
-                    {p.tim !== "-" && <span>Team: <b>{teamDisplay(p.tim)}</b></span>}
+                    {p.tim !== "-" && <span>Tim: <b>{teamDisplay(p.tim)}</b></span>}
                   </div>
                 </div>
               ))}

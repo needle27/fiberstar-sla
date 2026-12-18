@@ -83,8 +83,7 @@ export function TicketRow({ i, onOpen }: Props) {
   const teamCode = (i.tim ?? "").trim();
   const teamKey = teamCode.toLowerCase();
   const teamMatch = teamCode && teamCode !== "-"
-    ? (d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey && (!i.areaId || tt.areaId === i.areaId))
-      ?? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey))
+    ? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey)
     : undefined;
   const teamName = (teamMatch?.name ?? "").trim();
   const teamText = !teamCode || teamCode === "-" ? "No team" : (teamName || teamCode);
@@ -160,8 +159,7 @@ export function TicketCard({ i, onOpen }: Props) {
   const teamCode = (i.tim ?? "").trim();
   const teamKey = teamCode.toLowerCase();
   const teamMatch = teamCode && teamCode !== "-"
-    ? (d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey && (!i.areaId || tt.areaId === i.areaId))
-      ?? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey))
+    ? d.teams.find((tt) => tt.code.trim().toLowerCase() === teamKey)
     : undefined;
   const teamName = (teamMatch?.name ?? "").trim();
   const teamText = !teamCode || teamCode === "-" ? "—" : (teamName || teamCode);
