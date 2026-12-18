@@ -20,11 +20,12 @@ export function UsersPage() {
 
   const me = d.me;
   const canAll = me?.role === "SUPER_ADMIN";
+  const canPresence = d.canUsers;
   const userAreas = (u: UserPublic) => areaLabel(u.areaIds, d.areas);
   const onlineIdSet = useMemo(() => new Set(onlineIds), [onlineIds]);
 
   useEffect(() => {
-    if (!canAll) {
+    if (!canPresence) {
       setOnlineIds([]);
       return;
     }
@@ -48,7 +49,7 @@ export function UsersPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [canAll]);
+  }, [canPresence]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -79,7 +80,7 @@ export function UsersPage() {
     { key: "active", label: "Active", count: d.users.filter((u) => u.active).length },
     { key: "pending", label: "Pending", count: pending },
   ];
-  if (canAll) filters.push({ key: "online", label: "Online", count: onlineCount });
+  if (canPresence) filters.push({ key: "online", label: "Online", count: onlineCount });
 
   if (!me || !d.canUsers) {
     return <EmptyState title="Page unavailable" hint="This account does not have permission to manage users." />;
@@ -91,7 +92,7 @@ export function UsersPage() {
         <div>
           <h2>Users & access</h2>
           <p>
-            {d.users.length} registered users{pending ? ` · ${pending} pending activation` : ""}{canAll ? ` · ${onlineCount} online now` : ""}. Only a Superuser can activate, reset, or deactivate accounts.
+            {d.users.length} registered users{pending ? ` · ${pending} pending activation` : ""}{canPresence ? ` · ${onlineCount} online now` : ""}. Only a Superuser can activate, reset, or deactivate accounts.
           </p>
         </div>
         {canAll && (

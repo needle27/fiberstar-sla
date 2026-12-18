@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { canManageUsers } from "@/lib/permissions";
 import { listUserPresence, touchUserPresence } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function POST() {
 export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.role !== "SUPER_ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!canManageUsers(session.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const cutoff = Date.now() - ONLINE_WINDOW_MS;
   const onlineUsers = (await listUserPresence(cutoff)).sort((a, b) => b.lastSeenAt - a.lastSeenAt);
