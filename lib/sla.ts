@@ -583,11 +583,14 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
     ? `${holdReason || "Hold"} (${holdTotal}${i.pauseStartedAt != null ? `, mulai ${fmtWIB(i.pauseStartedAt)}` : ""})`
     : "";
 
+  const sisaLabel = rem >= 0
+    ? `sisa ${formatDurationShort(rem)}`
+    : `lewat SLA ${formatDurationShort(Math.abs(rem))}`;
   const deadlineOrResult = i.isResolved
-    ? `Selesai ${i.resolvedAt != null ? fmtWIB(i.resolvedAt) : "-"} | ${rem >= 0 ? `sesuai SLA (sisa ${formatDurationShort(rem)})` : `over SLA ${formatDurationShort(Math.abs(rem))}`}`
+    ? `Selesai ${i.resolvedAt != null ? fmtWIB(i.resolvedAt) : "-"} | ${rem >= 0 ? `sesuai SLA (${sisaLabel})` : sisaLabel}`
     : waitingRfo
-      ? `Link up ${i.restoredAt != null ? fmtWIB(i.restoredAt) : "-"} | sisa ${rem >= 0 ? formatDurationShort(rem) : `over SLA ${formatDurationShort(Math.abs(rem))}`}`
-      : `Deadline ${fmtWIB(deadline)} | sisa ${rem >= 0 ? formatDurationShort(rem) : `over SLA ${formatDurationShort(Math.abs(rem))}`}`;
+      ? `Link up ${i.restoredAt != null ? fmtWIB(i.restoredAt) : "-"} | ${sisaLabel}`
+      : `Deadline ${fmtWIB(deadline)} | ${sisaLabel}`;
 
   const complaintLines = i.complaints.length
     ? i.complaints.slice(-2).map((c) => `• ${c}`).join("\n")
@@ -681,7 +684,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   lines.push(`• Tim / PIC: ${timPic} | Impact: ${i.impact > 0 ? i.impact : "-"} user`);
   lines.push(`• SLA: Open ${fmtWIB(i.openedAt)} (target ${i.slaHours} jam) | ${deadlineOrResult}`);
   if (holdLine) lines.push(`• Hold: ${holdLine}`);
-  if (overSla && (waitingRfo || activeRunning || i.isPaused)) lines.push(`• Catatan: Melewati SLA (${formatDurationShort(Math.abs(rem))}).`);
+  if (overSla && (waitingRfo || activeRunning || i.isPaused)) lines.push(`• Catatan: Sudah lewat SLA ${formatDurationShort(Math.abs(rem))}.`);
   lines.push(`• Update: ${hasProgress ? "" : "Belum ada"}`);
   if (hasProgress) {
     for (const item of i.actionItems.slice(-3)) lines.push(`  - ${item}`);
