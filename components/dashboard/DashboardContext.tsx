@@ -189,7 +189,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [users, setUsers] = useState<UserPublic[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
-  const [period, setPeriod] = useState<KpiPeriod>("all");
+  const [period, setPeriod] = useState<KpiPeriod>("month");
   const [sort, setSort] = useState<Sort>("urgent");
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [theme, setTheme] = useState<ThemeMode>(() => {

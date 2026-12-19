@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="sidebar">
         <div className="side-brand">{logo}<span>TRIDENT <b>JKT</b></span></div>
         <nav className="side-nav" aria-label="Main navigation">
-          {navItems.map((n) => {
+          {navItems.filter((n) => n.href !== "/users").map((n) => {
             const active = pathname === n.href;
             return (
               <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
@@ -239,11 +239,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
             <Icon name="team" size={21} /><span>Teams</span>
           </Link>
-        ) : (
-          <Link href="/users" className={`bn-item${pathname === "/users" ? " on" : ""}`}>
-            <Icon name="users" size={21} /><span>Users</span>
-          </Link>
-        )}
+        ) : null}
         <Link href="/settings" className={`bn-item${pathname === "/settings" ? " on" : ""}`}>
           <Icon name="settings" size={21} /><span>Settings</span>
         </Link>

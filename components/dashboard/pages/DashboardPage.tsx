@@ -405,10 +405,7 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <div className="tj-title-row">
-            <h2 className="tj-title">Dashboard SLA</h2>
-            <span className="tj-live"><i />Live</span>
-          </div>
+          <h2 className="tj-title">Dashboard</h2>
           <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
@@ -417,7 +414,6 @@ export function DashboardPage() {
               <button key={p.key} role="tab" aria-selected={d.period === p.key} className={d.period === p.key ? "is-on" : ""} onClick={() => d.setPeriod(p.key)}>{p.label}</button>
             ))}
           </div>
-          <button className="tj-icon-btn" onClick={() => void d.copyKpiWA()} aria-label="Salin rekap WA" title="Salin rekap WA"><Icon name="chat" size={17} /></button>
           <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Muat ulang" title="Muat ulang"><Icon name="refresh" size={17} /></button>
         </div>
       </header>
@@ -450,12 +446,12 @@ export function DashboardPage() {
           )}
         </article>
 
-        <article className={`tj-card tj-ai tone-${ai.tone}`} aria-label="Analisis AI">
+        <article className={`tj-card tj-ai tone-${ai.tone}`} aria-label="Analisis">
           <div className="tj-ai-head">
             <span className="tj-ai-badge" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 22 22"><path d="M9 2Q10 10 18 11Q10 12 9 21Q8 12 0 11Q8 10 9 2M18 0Q18 4 22 4Q18 5 18 9Q17 5 14 4Q17 4 18 0" fill="white" /></svg>
             </span>
-            <span className="tj-ai-name">Analisis AI</span>
+            <span className="tj-ai-name">Analisis</span>
             <span className="tj-wave" aria-hidden="true">
               {WAVE.map((h, j) => <i key={j} style={{ height: h, opacity: 0.3 + 0.6 * Math.sin((j * Math.PI) / 23), animationDelay: `${j * 60}ms` }} />)}
             </span>

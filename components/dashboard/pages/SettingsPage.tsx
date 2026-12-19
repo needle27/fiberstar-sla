@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ThemeMode } from "../types";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
@@ -85,6 +86,15 @@ export function SettingsPage() {
 
       <section className="panel settings-group">
         <h3>Access & account</h3>
+        {d.canUsers && (
+          <div className="setting-row">
+            <div className="setting-main">
+              <b>Manage users</b>
+              <small>Create accounts, assign roles, and control area access.</small>
+            </div>
+            <Link href="/users" className="btn sm"><Icon name="users" size={14} /> Open Users</Link>
+          </div>
+        )}
         <div className="setting-row">
           <div className="setting-main">
             <b>Change my password</b>
