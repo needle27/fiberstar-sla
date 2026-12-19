@@ -30,19 +30,20 @@ export function DashboardPage() {
 
   const gap = useMemo(() => neededForSlaTarget(d.kAll.met, d.kAll.breached), [d.kAll.met, d.kAll.breached]);
   const totalFinal = d.kAll.met + d.kAll.breached;
+
   const health = useMemo(() => {
-    if (d.kAll.pct == null) return { label: "BELUM ADA DATA", tone: "na" as const, desc: "Belum ada tiket final pada periode ini." };
-    if (d.c.overdue > 0 || d.kAll.pct < 90) return { label: "KRITIS", tone: "bad" as const, desc: "Ada tiket over SLA / performa jauh di bawah target. Perlu tindakan segera." };
-    if (d.c.critical > 0 || d.kAll.pct < SLA_TARGET || gap > 0) return { label: "WASPADA", tone: "warn" as const, desc: "SLA belum aman. Fokus cegah tiket baru telat dan kejar gap target." };
-    return { label: "AMAN", tone: "good" as const, desc: "SLA memenuhi target dan tidak ada risiko kritis saat ini." };
+    if (d.kAll.pct == null) return { label: "Belum Ada Data", tone: "na" as const, desc: "Belum ada tiket selesai pada periode ini." };
+    if (d.c.overdue > 0 || d.kAll.pct < 90) return { label: "Kritis", tone: "bad" as const, desc: "Ada tiket lewat SLA atau capaian jauh di bawah target. Perlu tindakan segera." };
+    if (d.c.critical > 0 || d.kAll.pct < SLA_TARGET || gap > 0) return { label: "Perlu Perhatian", tone: "warn" as const, desc: "Capaian SLA belum aman. Cegah tiket baru terlambat dan kejar selisih target." };
+    return { label: "Aman", tone: "good" as const, desc: "SLA memenuhi target dan tidak ada risiko kritis saat ini." };
   }, [d.kAll.pct, d.c.overdue, d.c.critical, gap]);
 
   const focusAction = useMemo(() => {
-    if (d.c.overdue > 0) return "Prioritaskan pemulihan tiket Over SLA: minta update kendala, ETA, dan bantuan koordinator bila perlu.";
+    if (d.c.overdue > 0) return "Pulihkan tiket lewat SLA: minta progres terbaru, kendala, dan ETA yang jelas.";
     if (d.c.critical > 0) return "Pantau tiket kritis (≤1 jam): pastikan tim on-site, ada progres terbaru, dan ETA jelas.";
-    if (d.kAll.pct != null && gap > 0) return `Kejar gap: butuh +${gap} tiket selesai tepat waktu (tanpa breach baru) untuk tembus 95%.`;
-    if (d.kAll.pct == null) return "Pastikan tiket berjalan diupdate dan ditutup dengan bukti/RFO agar KPI terbaca.";
-    return "Pertahankan ritme: respon cepat, update rutin, dan tutup tiket dengan RFO rapi.";
+    if (d.kAll.pct != null && gap > 0) return `Tutup selisih target: perlu +${gap} tiket selesai tepat waktu (tanpa breach baru) untuk mencapai 95%.`;
+    if (d.kAll.pct == null) return "Pastikan tiket berjalan diperbarui dan ditutup dengan RFO/bukti yang lengkap.";
+    return "Pertahankan ritme: respons cepat, pembaruan rutin, dan penutupan tiket dengan RFO lengkap.";
   }, [d.c.overdue, d.c.critical, d.kAll.pct, gap]);
 
   const riskTeams = useMemo(() => d.kTeams.filter((t) => t.pct != null && t.pct < SLA_TARGET).slice(0, 3), [d.kTeams]);
@@ -51,18 +52,6 @@ export function DashboardPage() {
     () => d.items.filter((i) => !i.isArchived && !i.isResolved && i.restoredAt != null).length,
     [d.items],
   );
-
-  const kpiCards = [
-    { label: "SLA", value: pctText(d.kAll.pct), tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn", sub: d.kAll.pct == null ? "Belum ada tiket final" : d.kAll.pct >= SLA_TARGET ? `Target ${SLA_TARGET}% tercapai` : `Di bawah target ${SLA_TARGET}%` },
-    { label: "Gap ke 95%", value: d.kAll.pct == null ? "–" : gap > 0 ? `+${gap}` : "0", tone: d.kAll.pct == null ? "na" : gap > 0 ? "warn" : "good", sub: gap > 0 ? "tiket on-time dibutuhkan" : "Tidak ada gap" },
-    { label: "Total", value: String(d.kAll.total), tone: "na" as const, sub: `tiket (${d.periodLabel.toLowerCase()})` },
-    { label: "Active", value: String(d.c.active), tone: d.c.active > 0 ? "warn" : "good", sub: "sedang berjalan" },
-    { label: "≤1 Jam", value: String(d.c.critical), tone: d.c.critical > 0 ? "bad" : "good", sub: "kritis, perlu aksi" },
-    { label: "Over SLA", value: String(d.c.overdue), tone: d.c.overdue > 0 ? "bad" : "good", sub: "aktif lewat deadline" },
-    { label: "Waiting RFO", value: String(waitingCount), tone: waitingCount > 0 ? "warn" : "na", sub: "link up, menunggu RFO" },
-    { label: "Hold", value: String(d.c.paused), tone: d.c.paused > 0 ? "warn" : "na", sub: "ditahan" },
-    { label: "MTTR", value: formatDurationShort(d.kAll.mttrSeconds), tone: "na" as const, sub: "rata-rata perbaikan" },
-  ] as const;
 
   const breakdown = useMemo(() => {
     const now = d.now;
@@ -76,17 +65,16 @@ export function DashboardPage() {
       running++;
     }
     return [
-      { label: "Running (aman)", value: running, tone: "brand" },
-      { label: "≤1 Jam", value: d.c.critical, tone: "crit" },
-      { label: "Over SLA", value: d.c.overdue, tone: "crit" },
-      { label: "Waiting RFO", value: waitingRfo, tone: "warn" },
-      { label: "Hold", value: d.c.paused, tone: "warn" },
-      { label: "Done", value: d.c.resolved, tone: "ok" },
-      { label: "Done Over SLA", value: d.c.late, tone: "warn" },
-      { label: "Archived", value: d.c.archived, tone: "muted" },
+      { key: "running", label: "Sedang dikerjakan", value: running, color: "var(--brand)" },
+      { key: "critical", label: "Kritis (≤1 jam)", value: d.c.critical, color: "#f59e0b" },
+      { key: "overdue", label: "Lewat SLA", value: d.c.overdue, color: "var(--crit)" },
+      { key: "waiting", label: "Menunggu RFO", value: waitingRfo, color: "#8b5cf6" },
+      { key: "paused", label: "Ditahan (Hold)", value: d.c.paused, color: "#64748b" },
+      { key: "resolved", label: "Selesai", value: d.c.resolved, color: "var(--ok)" },
     ];
   }, [d.items, d.now, d.c]);
-  const maxBreak = Math.max(1, ...breakdown.map((b) => b.value));
+
+  const totalBreak = Math.max(1, breakdown.reduce((s, b) => s + b.value, 0));
 
   type Attn = { id: string; ticket: string; site: string; team: string; reason: string; rem: number; tone: "crit" | "warn" | "info" };
   const attention = useMemo<Attn[]>(() => {
@@ -104,12 +92,12 @@ export function DashboardPage() {
       let rank = 99;
       let reason = "";
       let tone: Attn["tone"] = "info";
-      if (over && !waiting) { rank = 0; reason = "Over SLA"; tone = "crit"; }
+      if (over && !waiting) { rank = 0; reason = "Lewat SLA"; tone = "crit"; }
       else if (crit) { rank = 1; reason = "≤1 jam tersisa"; tone = "warn"; }
-      else if (waiting) { rank = 2; reason = "Waiting RFO"; tone = "warn"; }
-      else if (noTeam) { rank = 3; reason = "Belum ada tim/PIC"; tone = "warn"; }
-      else if (noUpdate) { rank = 4; reason = "Belum ada update"; tone = "info"; }
-      else if (paused) { rank = 5; reason = "Sedang hold"; tone = "info"; }
+      else if (waiting) { rank = 2; reason = "Menunggu RFO"; tone = "warn"; }
+      else if (noTeam) { rank = 3; reason = "Belum ada tim"; tone = "warn"; }
+      else if (noUpdate) { rank = 4; reason = "Belum ada pembaruan"; tone = "info"; }
+      else if (paused) { rank = 5; reason = "Ditahan (hold)"; tone = "info"; }
       if (rank > 10) continue;
       rows.push({
         id: i.id,
@@ -134,80 +122,119 @@ export function DashboardPage() {
   if (!d.me) return <div className="page"><Skeleton rows={4} /></div>;
   if (!isSuper) return <div className="page"><div className="empty-state"><div className="empty-title">Mengalihkan…</div></div></div>;
 
+  const pct = d.kAll.pct;
+  const pctWidth = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+
   return (
     <div className="page dash-page">
       <section className="panel dash-head">
         <div className="dash-head-left">
-          <div className="eyebrow">Overview</div>
-          <h2 className="dash-title">SLA Command Dashboard</h2>
-          <p className="muted">Ringkasan untuk manajemen: status SLA, risiko, dan fokus aksi periode ini.</p>
+          <h2 className="dash-title">Dashboard SLA</h2>
+          <p className="muted">Status SLA, risiko, dan fokus tindakan periode ini.</p>
         </div>
         <div className="dash-head-right">
-          <select className="compact-select" aria-label="KPI period" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)}>
+          <select className="compact-select" aria-label="Periode KPI" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)}>
             {KPI_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
-          <button className="btn sm" onClick={() => void d.copyKpiWA()}><Icon name="chat" size={15} /> Copy rekap WA</button>
-          <button className="btn sm" onClick={() => void d.pull()}><Icon name="refresh" size={15} /> Refresh</button>
+          <button className="btn sm" onClick={() => void d.copyKpiWA()}><Icon name="chat" size={15} /> Salin rekap WA</button>
+          <button className="btn sm" onClick={() => void d.pull()}><Icon name="refresh" size={15} /> Muat ulang</button>
         </div>
       </section>
 
-      <section className={`panel dash-summary tone-${health.tone}`} aria-label="Ringkasan eksekutif">
-        <div className="dash-summary-main">
-          <div className="eyebrow">Ringkasan eksekutif · {d.periodLabel}</div>
-          <div className="dash-summary-status">
-            <span className={`dash-health-badge tone-${health.tone}`}>{health.label}</span>
-            <span className="dash-summary-sla mono">SLA {pctText(d.kAll.pct)}</span>
-            <span className="muted">(target {SLA_TARGET}%)</span>
+      <section className={`panel dash-hero tone-${health.tone}`} aria-label="Status SLA">
+        <div className="dash-hero-main">
+          <div className="dash-hero-top">
+            <div>
+              <div className="eyebrow">Periode: {d.periodLabel}</div>
+              <div className="dash-hero-status">
+                <span className={`dash-health-badge tone-${health.tone}`}>{health.label}</span>
+              </div>
+            </div>
+            <div className="dash-hero-pct">
+              <div className="dash-hero-pct-label">Capaian SLA</div>
+              <div className="dash-hero-pct-value mono">{pctText(pct)}</div>
+              <div className="dash-hero-pct-target muted">Target {SLA_TARGET}%</div>
+            </div>
           </div>
+
+          <div className="dash-gauge" aria-label="Progres ke target SLA">
+            <div className="dash-gauge-track">
+              <div className={`dash-gauge-fill tone-${health.tone}`} style={{ width: `${pctWidth}%` }} />
+              <div className="dash-gauge-target" style={{ left: `${SLA_TARGET}%` }} title={`Target ${SLA_TARGET}%`}>
+                <span className="dash-gauge-target-line" />
+                <span className="dash-gauge-target-label">95%</span>
+              </div>
+            </div>
+            <div className="dash-gauge-scale"><span>0%</span><span>Target 95%</span><span>100%</span></div>
+          </div>
+
           <p className="dash-summary-desc">{health.desc}</p>
-          <p className="dash-summary-focus"><b>Fokus hari ini:</b> {focusAction}</p>
+          <p className="dash-summary-focus"><b>Fokus tindakan:</b> {focusAction}</p>
         </div>
-        <div className="dash-summary-facts">
-          <div className="dash-fact"><span className="dash-fact-label">Gap ke 95%</span><span className="dash-fact-value mono">{d.kAll.pct == null ? "–" : gap > 0 ? `+${gap}` : "0"}</span><span className="dash-fact-sub">{gap > 0 ? "tiket tepat waktu lagi dibutuhkan" : "target sudah tercapai"}</span></div>
-          <div className="dash-fact"><span className="dash-fact-label">Tepat waktu / tiket final</span><span className="dash-fact-value mono">{d.kAll.met}/{totalFinal || 0}</span><span className="dash-fact-sub">{d.kAll.breached} breach (lewat SLA)</span></div>
-          <div className="dash-fact"><span className="dash-fact-label">Risiko aktif (live)</span><span className="dash-fact-value mono">{d.c.overdue + d.c.critical}</span><span className="dash-fact-sub">{d.c.overdue} over SLA · {d.c.critical} kritis ≤1 jam</span></div>
-          <div className="dash-fact"><span className="dash-fact-label">MTTR rata-rata</span><span className="dash-fact-value mono">{formatDurationShort(d.kAll.mttrSeconds)}</span><span className="dash-fact-sub">waktu perbaikan tiket</span></div>
+
+        <div className="dash-hero-stats">
+          <div className="dash-stat">
+            <span className="dash-stat-value mono">{d.kAll.met}<span className="dash-stat-denom">/{totalFinal || 0}</span></span>
+            <span className="dash-stat-label">Tiket tepat waktu</span>
+            <span className="dash-stat-sub muted">{d.kAll.breached} tiket lewat SLA</span>
+          </div>
+          <div className="dash-stat">
+            <span className="dash-stat-value mono">{d.kAll.pct == null ? "–" : gap > 0 ? `+${gap}` : "0"}</span>
+            <span className="dash-stat-label">Selisih ke 95%</span>
+            <span className="dash-stat-sub muted">{gap > 0 ? "tiket tepat waktu lagi dibutuhkan" : "target tercapai"}</span>
+          </div>
+          <div className="dash-stat">
+            <span className={`dash-stat-value mono ${d.c.overdue + d.c.critical > 0 ? "is-bad" : ""}`}>{d.c.overdue + d.c.critical}</span>
+            <span className="dash-stat-label">Tiket berisiko (aktif)</span>
+            <span className="dash-stat-sub muted">{d.c.overdue} lewat SLA · {d.c.critical} kritis ≤1 jam</span>
+          </div>
+          <div className="dash-stat">
+            <span className="dash-stat-value mono">{formatDurationShort(d.kAll.mttrSeconds)}</span>
+            <span className="dash-stat-label">Rata-rata perbaikan</span>
+            <span className="dash-stat-sub muted">MTTR periode ini</span>
+          </div>
         </div>
+
         {riskTeams.length > 0 && (
           <div className="dash-summary-risk">Tim di bawah 95%: {riskTeams.map((t) => `${t.team} (${pctText(t.pct)})`).join(", ")}.</div>
         )}
       </section>
 
-      <section className="dash-kpis" aria-label="KPI utama">
-        {kpiCards.map((k) => (
-          <div className={`dash-kpi tone-${k.tone}`} key={k.label}>
-            <span className="dash-kpi-label">{k.label}</span>
-            <span className="dash-kpi-value mono">{k.value}</span>
-            <span className="dash-kpi-sub">{k.sub}</span>
-          </div>
-        ))}
-      </section>
-      <p className="dash-note muted small">Catatan baca cepat: <b>SLA</b> = tiket tepat waktu / tiket final. <b>Gap +N</b> = tambahan tiket on-time agar capai 95%. <b>Over SLA</b> = aktif & sudah lewat deadline. <b>MTTR</b> = rata-rata durasi perbaikan.</p>
-
       <div className="dash-grid">
         <section className="panel">
           <div className="panel-head">
-            <div><div className="eyebrow">Komposisi</div><h3 className="panel-title">Breakdown status (saat ini)</h3></div>
-            <span className="muted small">Live</span>
+            <div><h3 className="panel-title">Komposisi tiket</h3><p className="muted small">Distribusi status tiket saat ini.</p></div>
+            <span className="muted small">Total {d.items.filter((i) => !i.isArchived).length} tiket aktif/selesai</span>
           </div>
-          <div className="dash-bars">
+          <div className="dash-stack" aria-label="Komposisi status tiket">
             {breakdown.map((b) => (
-              <div className="dash-bar-row" key={b.label}>
-                <span className="dash-bar-label">{b.label}</span>
-                <div className="dash-bar-track"><i className={`dash-bar-fill bar-${b.tone}`} style={{ width: `${(b.value / maxBreak) * 100}%` }} /></div>
-                <span className="dash-bar-val mono">{b.value}</span>
+              <div
+                key={b.key}
+                className="dash-stack-seg"
+                style={{ width: `${(b.value / totalBreak) * 100}%`, background: b.color }}
+                title={`${b.label}: ${b.value}`}
+              />
+            ))}
+          </div>
+          <div className="dash-legend">
+            {breakdown.map((b) => (
+              <div className="dash-legend-item" key={b.key}>
+                <span className="dash-legend-dot" style={{ background: b.color }} />
+                <span className="dash-legend-label">{b.label}</span>
+                <span className="dash-legend-val mono">{b.value}</span>
               </div>
             ))}
           </div>
+          <div className="dash-legend-foot muted small">Menunggu RFO: {waitingCount} tiket (link up, menunggu penutupan).</div>
         </section>
 
         <section className="panel">
           <div className="panel-head">
-            <div><div className="eyebrow">Perlu perhatian</div><h3 className="panel-title">Prioritas aksi</h3></div>
-            <button className="btn sm ghost" onClick={() => router.push("/tickets")}>Buka Tickets <Icon name="chevron" size={14} /></button>
+            <div><h3 className="panel-title">Prioritas tindakan</h3><p className="muted small">Tiket yang perlu ditindak lebih dulu.</p></div>
+            <button className="btn sm ghost" onClick={() => router.push("/tickets")}>Buka tiket <Icon name="chevron" size={14} /></button>
           </div>
           {!d.loaded ? <Skeleton rows={4} /> : attention.length === 0 ? (
-            <div className="empty-state"><div className="empty-title">Tidak ada tiket prioritas</div><div className="empty-hint">Semua tiket aktif aman untuk saat ini.</div></div>
+            <div className="empty-state"><div className="empty-title">Tidak ada tiket prioritas</div><div className="empty-hint">Tidak ada tiket yang perlu tindakan mendesak saat ini.</div></div>
           ) : (
             <div className="dash-attention">
               {attention.map((x) => (
@@ -228,21 +255,31 @@ export function DashboardPage() {
 
       <section className="panel">
         <div className="panel-head">
-          <div><div className="eyebrow">Performa tim</div><h3 className="panel-title">Snapshot tim (periode: {d.periodLabel.toLowerCase()})</h3></div>
+          <div><h3 className="panel-title">Performa tim</h3><p className="muted small">Capaian SLA per tim pada periode {d.periodLabel.toLowerCase()}.</p></div>
           <button className="btn sm ghost" onClick={() => router.push("/teams")}>Lihat semua <Icon name="chevron" size={14} /></button>
         </div>
         {d.kTeams.length === 0 ? (
           <div className="empty-state"><div className="empty-title">Belum ada data tim</div></div>
         ) : (
           <div className="dash-teams">
-            {d.kTeams.slice(0, 6).map((t) => (
-              <div className="dash-team-row" key={t.code}>
-                <span className="dash-team-name"><b>{t.team}</b><small className="muted">{t.code}</small></span>
-                <span className={`dash-team-sla mono ${t.pct != null && t.pct < SLA_TARGET ? "is-bad" : "is-good"}`}>{pctText(t.pct)}</span>
-                <span className="dash-team-meta muted mono">{t.met}✓ {t.breached}✕ · MTTR {formatDurationShort(t.mttrSeconds)}</span>
-                <span className={`pill ${t.pct == null ? "muted" : t.pct >= SLA_TARGET ? "teal" : "warn"}`}>{t.tierLabel}</span>
-              </div>
-            ))}
+            {d.kTeams.slice(0, 6).map((t) => {
+              const p = t.pct ?? 0;
+              const w = Math.max(0, Math.min(100, p));
+              const below = t.pct != null && t.pct < SLA_TARGET;
+              return (
+                <div className="dash-team-row" key={t.code}>
+                  <span className="dash-team-name"><b>{t.team}</b><small className="muted">{t.code}</small></span>
+                  <div className="dash-team-bar-wrap">
+                    <div className="dash-team-bar-track">
+                      <div className={`dash-team-bar-fill ${below ? "is-bad" : "is-good"}`} style={{ width: `${w}%` }} />
+                      <div className="dash-team-bar-target" style={{ left: `${SLA_TARGET}%` }} />
+                    </div>
+                  </div>
+                  <span className={`dash-team-sla mono ${below ? "is-bad" : "is-good"}`}>{pctText(t.pct)}</span>
+                  <span className="dash-team-meta muted mono">{t.met} tepat waktu · {t.breached} lewat</span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

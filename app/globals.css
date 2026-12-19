@@ -868,3 +868,64 @@ textarea.field { resize: vertical; line-height: 1.5; }
 @media (min-width: 900px) {
   .dash-summary-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* Dashboard redesign (hero + chart) */
+.dash-hero { display: grid; gap: 16px; }
+.dash-hero-main { display: grid; gap: 12px; }
+.dash-hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.dash-hero-status { margin-top: 8px; }
+.dash-hero-pct { text-align: right; }
+.dash-hero-pct-label { font-size: 11px; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.dash-hero-pct-value { font-size: 40px; font-weight: 800; line-height: 1; color: var(--ink); margin-top: 4px; }
+.dash-hero-pct-target { font-size: 12px; margin-top: 4px; }
+.dash-gauge { display: grid; gap: 6px; }
+.dash-gauge-track { position: relative; height: 14px; background: var(--hover); border: 1px solid var(--line); border-radius: 999px; overflow: visible; }
+.dash-gauge-fill { height: 100%; border-radius: 999px; background: var(--brand); min-width: 0; transition: width .2s ease; }
+.dash-gauge-fill.tone-good { background: var(--ok); }
+.dash-gauge-fill.tone-warn { background: var(--warn); }
+.dash-gauge-fill.tone-bad { background: var(--crit); }
+.dash-gauge-fill.tone-na { background: #9aa3b2; }
+.dash-gauge-target { position: absolute; top: -4px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+.dash-gauge-target-line { width: 2px; height: 22px; background: var(--ink); border-radius: 2px; }
+.dash-gauge-target-label { font-size: 10px; font-weight: 700; color: var(--ink-2); margin-top: 4px; white-space: nowrap; }
+.dash-gauge-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-3); padding-top: 10px; }
+.dash-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.dash-stat { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); display: grid; gap: 3px; min-width: 0; }
+.dash-stat-value { font-size: 24px; font-weight: 800; color: var(--ink); line-height: 1.1; }
+.dash-stat-value.is-bad { color: var(--crit); }
+.dash-stat-denom { font-size: 14px; font-weight: 600; color: var(--ink-3); }
+.dash-stat-label { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.dash-stat-sub { font-size: 11px; }
+
+/* stacked composition */
+.dash-stack { display: flex; width: 100%; height: 18px; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); background: var(--hover); }
+.dash-stack-seg { min-width: 0; height: 100%; }
+.dash-legend { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 14px; margin-top: 14px; }
+.dash-legend-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dash-legend-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.dash-legend-label { font-size: 12.5px; color: var(--ink-2); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-legend-val { font-size: 12.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dash-legend-foot { margin-top: 12px; }
+
+/* team bars */
+.dash-team-bar-wrap { min-width: 0; }
+.dash-team-bar-track { position: relative; height: 10px; background: var(--hover); border: 1px solid var(--line); border-radius: 999px; overflow: visible; }
+.dash-team-bar-fill { height: 100%; border-radius: 999px; background: var(--ok); }
+.dash-team-bar-fill.is-bad { background: var(--warn); }
+.dash-team-bar-fill.is-good { background: var(--ok); }
+.dash-team-bar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink-3); transform: translateX(-50%); border-radius: 2px; }
+
+@media (max-width: 767px) {
+  .dash-hero-pct { text-align: left; }
+  .dash-hero-pct-value { font-size: 34px; }
+  .dash-hero-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .dash-legend { grid-template-columns: 1fr; }
+  .dash-team-row { grid-template-columns: minmax(0,1fr) auto; gap: 6px 10px; }
+  .dash-team-bar-wrap { grid-column: 1 / -1; order: 4; }
+  .dash-team-sla { grid-row: 1; grid-column: 2; }
+  .dash-team-meta { grid-column: 1 / -1; }
+}
+@media (min-width: 900px) {
+  .dash-hero-stats { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .dash-legend { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
