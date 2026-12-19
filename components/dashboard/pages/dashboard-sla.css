@@ -183,7 +183,7 @@
 .tj-team-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .tj-team-line { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
 .tj-team-line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tj-team-line em { font-style: normal; font-weight: 700; color: var(--tj-accent); }
+.tj-team-line em { font-style: normal; font-weight: 700; color: var(--tj-muted); }
 .tj-bar { position: relative; height: 7px; border-radius: 6px; background: #EBEFF7; }
 [data-theme="dark"] .tj-bar { background: var(--tj-soft); }
 .tj-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 6px; transform-origin: left; animation: tjBar .9s cubic-bezier(.2, .8, .2, 1) both; }

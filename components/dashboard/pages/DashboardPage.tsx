@@ -41,6 +41,15 @@ function dur(sec: number | null) {
 
 const remLabel = (sec: number) => (sec < 0 ? `Lewat ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
 
+function teamRankColor(rank: number | null, maxRank: number) {
+  if (rank == null) return "#C7D0E0";
+  const ratio = maxRank <= 1 ? 0 : Math.min(1, Math.max(0, (rank - 1) / (maxRank - 1)));
+  const green = [21, 128, 61];
+  const orange = [194, 65, 12];
+  const channels = green.map((start, index) => Math.round(start + (orange[index] - start) * ratio));
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
 const PERIODS: { key: KpiPeriod; label: string }[] = [
   { key: "today", label: "Hari ini" },
   { key: "7d", label: "7 hari" },
@@ -381,6 +390,7 @@ export function DashboardPage() {
   const delta = pct == null ? null : pct - SLA_TARGET;
   const totalFinal = d.kAll.met + d.kAll.breached;
   const teamRows = d.kTeams.filter((t) => t.code !== "Unassigned").slice(0, 6);
+  const maxTeamRank = Math.max(1, ...teamRows.map((team) => team.rank ?? 0));
   const onTarget = teamRows.filter((t) => t.pct != null && t.pct >= SLA_TARGET).length;
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
@@ -561,14 +571,14 @@ export function DashboardPage() {
             <ol className="tj-team-list">
               {teamRows.map((t, idx) => {
                 const v = t.pct;
-                const color = v == null ? "#C7D0E0" : v >= SLA_TARGET ? "#C2410C" : v >= 90 ? "#FF9D2B" : "#F34D6C";
+                const color = teamRankColor(t.rank, maxTeamRank);
                 const active = teamFocus.toLowerCase() === t.code.toLowerCase();
                 return (
                   <li key={t.code}>
                     <button className={`tj-team ${active ? "is-on" : ""}`} onClick={() => (active ? setTeamFocus("all") : goQueue("all", t.code))}>
                       <span className={`tj-rank ${idx === 0 && v != null ? "is-gold" : ""}`}>{String(idx + 1).padStart(2, "0")}</span>
                       <span className="tj-team-main">
-                        <span className="tj-team-line"><b>{t.team}</b><em style={{ color: v == null || v >= SLA_TARGET ? undefined : color }}>{pctText(v)}</em></span>
+                        <span className="tj-team-line"><b>{t.team}</b><em style={{ color: t.rank == null ? undefined : color }}>{pctText(v)}</em></span>
                         <span className="tj-bar"><i style={{ width: `${Math.max(0, Math.min(100, v ?? 0))}%`, background: color }} /><s style={{ left: `${SLA_TARGET}%` }} /></span>
                       </span>
                     </button>
