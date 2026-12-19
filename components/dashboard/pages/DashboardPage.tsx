@@ -1,55 +1,228 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  KPI_PERIODS,
   SLA_TARGET,
-  formatDurationShort,
   isCritical,
   isOverdue,
+  kpiAll,
   neededForSlaTarget,
   signedRemaining,
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
-import type { Incident } from "@/lib/types";
+import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { Icon, Skeleton } from "../ui";
+import "./dashboard-sla.css";
+
+/* ---------- helpers ---------- */
+
+const WIB = 7 * 3600_000;
+const nf1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat("id-ID");
 
 function pctText(v: number | null) {
-  if (v == null) return "–";
-  return `${v.toFixed(v === 100 || v === 0 ? 0 : 1)}%`;
+  if (v == null) return "—";
+  if (v === 100 || v === 0) return `${v}%`;
+  return `${nf1.format(v)}%`;
 }
 
-type RiskKey = "all" | "overdue" | "critical" | "no_team" | "no_update" | "waiting_rfo" | "hold";
+/** Durasi ringkas berbahasa Indonesia, mis. "2j 14m". */
+function dur(sec: number | null) {
+  if (sec == null) return "—";
+  const mins = Math.max(0, Math.round(sec / 60));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}j` : `${h}j ${m}m`;
+}
+
+const remLabel = (sec: number) => (sec < 0 ? `Lewat ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
+
+const PERIODS: { key: KpiPeriod; label: string }[] = [
+  { key: "today", label: "Hari ini" },
+  { key: "7d", label: "7 hari" },
+  { key: "month", label: "Bulan ini" },
+  { key: "all", label: "Semua" },
+];
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+type RiskKey = "all" | "focus" | "overdue" | "critical" | "no_team" | "no_update" | "waiting_rfo" | "hold";
+type Tone = "crit" | "warn" | "info" | "good";
 type Insight = {
   id: string;
-  tone: "crit" | "warn" | "info" | "good";
+  tone: Tone;
   title: string;
-  detail: string;
   evidence: string;
   action?: string;
   filter?: RiskKey;
   teamCode?: string;
 };
 
-function ageHours(now: number, i: Incident) {
-  return Math.max(0, (now - i.openedAt) / 3600000);
-}
-
 function hasUpdate(i: Incident) {
   return Array.isArray(i.actionItems) && i.actionItems.some((x) => String(x).trim().length > 0);
 }
-
 function noTeam(i: Incident) {
   return splitTeamCodes(i.tim).length === 0;
 }
-
 function waitingRfo(i: Incident) {
   return !i.isResolved && i.restoredAt != null && !i.isArchived;
 }
 
+/* ---------- trend ---------- */
+
+type TrendPoint = { label: string; full: string; pct: number | null; done: number };
+
+function buildTrend(items: Incident[], period: KpiPeriod, now: number): TrendPoint[] {
+  const d = new Date(now + WIB);
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth();
+  const todayStart = Date.UTC(y, mo, d.getUTCDate()) - WIB;
+  const buckets: { start: number; end: number; label: string; full: string }[] = [];
+
+  if (period === "today") {
+    const hours = Math.max(1, Math.ceil((now - todayStart) / 3600000));
+    const step = Math.max(1, Math.ceil(hours / 8));
+    for (let h = 0; h < hours; h += step) {
+      const s = todayStart + h * 3600000;
+      buckets.push({ start: s, end: s + step * 3600000, label: `${String(h).padStart(2, "0")}.00`, full: `Hari ini, ${String(h).padStart(2, "0")}.00–${String(Math.min(24, h + step)).padStart(2, "0")}.00 WIB` });
+    }
+  } else if (period === "7d" || period === "month") {
+    const days = period === "7d" ? 7 : d.getUTCDate();
+    const first = todayStart - (days - 1) * 86400000;
+    for (let k = 0; k < days; k++) {
+      const s = first + k * 86400000;
+      const dd = new Date(s + WIB);
+      const day = dd.getUTCDate();
+      const last = k === days - 1;
+      buckets.push({ start: s, end: s + 86400000, label: last ? `${day} ${MONTHS[dd.getUTCMonth()]}` : String(day), full: `${day} ${MONTHS[dd.getUTCMonth()]} ${dd.getUTCFullYear()}` });
+    }
+  } else {
+    for (let k = 6; k >= 0; k--) {
+      const s = Date.UTC(y, mo - k, 1) - WIB;
+      const e = Date.UTC(y, mo - k + 1, 1) - WIB;
+      const dd = new Date(s + WIB);
+      buckets.push({ start: s, end: e, label: MONTHS[dd.getUTCMonth()], full: `${MONTHS[dd.getUTCMonth()]} ${dd.getUTCFullYear()}` });
+    }
+  }
+
+  return buckets.map((b) => {
+    const k = kpiAll(items.filter((i) => i.openedAt >= b.start && i.openedAt < b.end), now);
+    return { label: b.label, full: b.full, pct: k.pct, done: k.met + k.breached };
+  });
+}
+
+function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: number }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(520);
+  const [hover, setHover] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const H = w < 400 ? 180 : 228;
+  const L = 42, R = 18, T = 16, B = 30;
+  const vals = points.map((p) => p.pct).filter((v): v is number => v != null);
+  const minV = Math.min(90, Math.floor(Math.min(...(vals.length ? vals : [90])) / 5) * 5);
+  const maxV = 100;
+  const X = (i: number) => L + (points.length <= 1 ? (w - L - R) / 2 : (i * (w - L - R)) / (points.length - 1));
+  const Y = (v: number) => T + ((maxV - v) / (maxV - minV)) * (H - T - B);
+
+  const defined = points.map((p, i) => ({ ...p, i })).filter((p) => p.pct != null) as (TrendPoint & { i: number; pct: number })[];
+  let line = "";
+  defined.forEach((p, k) => {
+    if (k === 0) { line = `M${X(p.i)} ${Y(p.pct)}`; return; }
+    const prev = defined[k - 1];
+    const mid = (X(prev.i) + X(p.i)) / 2;
+    line += ` C${mid} ${Y(prev.pct)} ${mid} ${Y(p.pct)} ${X(p.i)} ${Y(p.pct)}`;
+  });
+  const area = defined.length > 1 ? `${line} L${X(defined[defined.length - 1].i)} ${H - B} L${X(defined[0].i)} ${H - B} Z` : "";
+  const ticks = [minV, ...(minV < target ? [target] : []), maxV].filter((v, i, a) => a.indexOf(v) === i);
+  const lastIdx = defined.length ? defined[defined.length - 1].i : -1;
+  const labelEvery = Math.max(1, Math.ceil(points.length / (w < 400 ? 6 : 8)));
+  const hp = hover != null ? points[hover] : null;
+
+  return (
+    <div className="tj-chart" ref={wrapRef}>
+      <svg width={w} height={H} role="img" aria-label={`Tren capaian SLA, ${defined.length} titik data, target ${target}%`}>
+        <defs>
+          <linearGradient id="tjArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#68FAD5" stopOpacity=".49" />
+            <stop offset="1" stopColor="#68FAD5" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {points.map((_, i) => <line key={`v${i}`} x1={X(i)} x2={X(i)} y1={T} y2={H - B} className="tj-grid-v" />)}
+        {ticks.map((v) => (
+          <g key={`t${v}`}>
+            <line x1={L} x2={w - R} y1={Y(v)} y2={Y(v)} className={v === target ? "tj-grid-target" : "tj-grid-h"} />
+            <text x={0} y={Y(v) + 4} className="tj-axis">{v}%</text>
+          </g>
+        ))}
+        {area && <path d={area} fill="url(#tjArea)" className="tj-area" />}
+        {line && <path d={line} className="tj-line" pathLength={1} />}
+        {defined.map((p) => (
+          <g key={`p${p.i}`}>
+            {p.i === lastIdx && <circle cx={X(p.i)} cy={Y(p.pct)} r={14} className="tj-pulse" />}
+            <circle cx={X(p.i)} cy={Y(p.pct)} r={p.i === lastIdx ? 6 : hover === p.i ? 6 : 4} className={p.i === lastIdx ? "tj-dot-last" : "tj-dot"} />
+          </g>
+        ))}
+        {points.map((p, i) => (i % labelEvery === 0 || i === points.length - 1) && (
+          <text key={`x${i}`} x={X(i)} y={H - 8} textAnchor="middle" className="tj-axis">{p.label}</text>
+        ))}
+        {hover != null && <line x1={X(hover)} x2={X(hover)} y1={T} y2={H - B} className="tj-cross" />}
+        {points.map((_, i) => (
+          <rect key={`h${i}`} x={X(i) - (w - L - R) / Math.max(1, points.length - 1) / 2} y={0} width={(w - L - R) / Math.max(1, points.length - 1)} height={H}
+            fill="transparent" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === i ? null : i)} />
+        ))}
+      </svg>
+      <span className="tj-target-tag" style={{ top: Y(target) - 11 }}>Target {target}%</span>
+      {hp && hover != null && (
+        <div className="tj-tooltip" style={{ left: Math.min(Math.max(X(hover), 90), w - 90), top: Math.max(0, (hp.pct != null ? Y(hp.pct) : H / 2) - 112) }}>
+          <b>{hp.full}</b>
+          <span><i>Capaian SLA</i>{pctText(hp.pct)}</span>
+          <span><i>Target</i>{target}%</span>
+          {hp.pct != null && <span><i>Selisih</i>{hp.pct >= target ? "+" : "−"}{nf1.format(Math.abs(hp.pct - target))} poin</span>}
+          <span><i>Tiket final</i>{nf0.format(hp.done)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useCountUp(value: number | null, ms = 900) {
+  const [v, setV] = useState(value ?? 0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (value == null) return;
+    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { setV(value); from.current = value; return; }
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / ms);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(a + (value - a) * e);
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return value == null ? null : v;
+}
+
+const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
+
+/* ---------- page ---------- */
 
 export function DashboardPage() {
   const d = useDashboard();
@@ -57,588 +230,344 @@ export function DashboardPage() {
   const isSuper = d.me?.role === "SUPER_ADMIN";
   const [riskFilter, setRiskFilter] = useState<RiskKey>("all");
   const [teamFocus, setTeamFocus] = useState<string>("all");
+  const queueRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (d.me && !isSuper) router.replace("/tickets");
   }, [d.me, isSuper, router]);
 
   const gap = useMemo(() => neededForSlaTarget(d.kAll.met, d.kAll.breached), [d.kAll.met, d.kAll.breached]);
-  const totalFinal = d.kAll.met + d.kAll.breached;
-
-  const health = useMemo(() => {
-    if (d.kAll.pct == null) return { label: "Belum Ada Data", tone: "na" as const, desc: "Belum ada tiket selesai pada periode ini." };
-    if (d.c.overdue > 0 || d.kAll.pct < 90) return { label: "Kritis", tone: "bad" as const, desc: "Ada tiket lewat SLA atau capaian jauh di bawah target. Perlu tindakan segera." };
-    if (d.c.critical > 0 || d.kAll.pct < SLA_TARGET || gap > 0) return { label: "Perlu Perhatian", tone: "warn" as const, desc: "Capaian SLA belum aman. Cegah tiket baru terlambat dan kejar selisih target." };
-    return { label: "Aman", tone: "good" as const, desc: "SLA memenuhi target dan tidak ada risiko kritis saat ini." };
-  }, [d.kAll.pct, d.c.overdue, d.c.critical, gap]);
-
-  const focusAction = useMemo(() => {
-    if (d.c.overdue > 0) return "Pulihkan tiket lewat SLA: minta progres terbaru, kendala, dan ETA yang jelas.";
-    if (d.c.critical > 0) return "Pantau tiket kritis (≤1 jam): pastikan tim on-site, ada progres terbaru, dan ETA jelas.";
-    if (d.kAll.pct != null && gap > 0) return `Tutup selisih target: perlu +${gap} tiket selesai tepat waktu (tanpa breach baru) untuk mencapai 95%.`;
-    if (d.kAll.pct == null) return "Pastikan tiket berjalan diperbarui dan ditutup dengan RFO/bukti yang lengkap.";
-    return "Pertahankan ritme: respons cepat, pembaruan rutin, dan penutupan tiket dengan RFO lengkap.";
-  }, [d.c.overdue, d.c.critical, d.kAll.pct, gap]);
-
   const activeItems = useMemo(() => d.items.filter((i) => !i.isArchived && !i.isResolved), [d.items]);
 
   const metrics = useMemo(() => {
     const now = d.now;
-    let noTeamCount = 0;
-    let noUpdateCount = 0;
-    let waiting = 0;
-    let holdLong = 0;
-    let critical = 0;
-    let overdue = 0;
-    let hold = 0;
-    let oldestOverdue: { id: string; ticket: string; rem: number } | null = null;
-    let oldestWaiting: { id: string; ticket: string; hours: number } | null = null;
+    let noTeamCount = 0, noUpdateCount = 0, waiting = 0, holdLong = 0, critical = 0, overdue = 0, hold = 0;
+    let oldestOverdue: { ticket: string; rem: number } | null = null;
+    let oldestWaiting: { ticket: string; hours: number } | null = null;
     const reasonMap = new Map<string, number>();
-
     for (const i of activeItems) {
       const rem = signedRemaining(i, now);
-      const over = isOverdue(i, now);
-      const crit = isCritical(i, now);
       const wait = waitingRfo(i);
-      const nt = noTeam(i);
-      const nu = !hasUpdate(i);
-      const paused = i.isPaused;
-
-      if (over && !wait) {
+      if (isOverdue(i, now) && !wait) {
         overdue++;
-        if (!oldestOverdue || rem < oldestOverdue.rem) oldestOverdue = { id: i.id, ticket: i.ticket || "-", rem };
+        if (!oldestOverdue || rem < oldestOverdue.rem) oldestOverdue = { ticket: i.ticket || "-", rem };
       }
-      if (crit) critical++;
+      if (isCritical(i, now)) critical++;
       if (wait) {
         waiting++;
         const hrs = i.restoredAt ? Math.max(0, (now - i.restoredAt) / 3600000) : 0;
-        if (!oldestWaiting || hrs > oldestWaiting.hours) oldestWaiting = { id: i.id, ticket: i.ticket || "-", hours: hrs };
+        if (!oldestWaiting || hrs > oldestWaiting.hours) oldestWaiting = { ticket: i.ticket || "-", hours: hrs };
       }
-      if (paused) {
+      if (i.isPaused) {
         hold++;
-        const holdSec = totalPausedSec(i, now);
-        if (holdSec >= 3600) holdLong++;
-        const reason = (i.holdReason || "").trim();
-        if (reason) {
-          const key = reason.toLowerCase();
-          reasonMap.set(key, (reasonMap.get(key) || 0) + 1);
-        }
+        if (totalPausedSec(i, now) >= 3600) holdLong++;
+        const reason = (i.holdReason || "").trim().toLowerCase();
+        if (reason) reasonMap.set(reason, (reasonMap.get(reason) || 0) + 1);
       }
-      if (nt && !wait) noTeamCount++;
-      if (nu && !paused && !wait) noUpdateCount++;
+      if (noTeam(i) && !wait) noTeamCount++;
+      if (!hasUpdate(i) && !i.isPaused && !wait) noUpdateCount++;
     }
-
-    const topReasons = [...reasonMap.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([reason, count]) => ({ reason, count }));
-
-    return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReasons };
+    const topReason = [...reasonMap.entries()].sort((a, b) => b[1] - a[1])[0];
+    return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
   }, [activeItems, d.now]);
 
-  const breakdown = useMemo(() => {
-    const now = d.now;
-    let running = 0;
-    let waiting = 0;
-    for (const i of d.items) {
-      if (i.isArchived || i.isResolved) continue;
-      if (i.restoredAt != null) { waiting++; continue; }
-      if (i.isPaused) continue;
-      if (isOverdue(i, now) || isCritical(i, now)) continue;
-      running++;
-    }
-    return [
-      { key: "running", label: "Sedang dikerjakan", value: running, color: "var(--brand)" },
-      { key: "critical", label: "Kritis (≤1 jam)", value: d.c.critical, color: "#f59e0b" },
-      { key: "overdue", label: "Lewat SLA", value: d.c.overdue, color: "var(--crit)" },
-      { key: "waiting", label: "Menunggu RFO", value: waiting, color: "#8b5cf6" },
-      { key: "paused", label: "Ditahan (Hold)", value: d.c.paused, color: "#64748b" },
-      { key: "resolved", label: "Selesai", value: d.c.resolved, color: "var(--ok)" },
-    ];
-  }, [d.items, d.now, d.c]);
-  const totalBreak = Math.max(1, breakdown.reduce((s, b) => s + b.value, 0));
-
-  const bottlenecks = useMemo(() => {
-    const now = d.now;
-    // stage funnel among active (non-archived, non-resolved)
-    const active = d.items.filter((i) => !i.isArchived && !i.isResolved);
-    const stage = {
-      noTeam: 0,
-      noUpdate: 0,
-      inProgress: 0,
-      critical: 0,
-      overdue: 0,
-      waitingRfo: 0,
-      hold: 0,
-    };
-    for (const i of active) {
-      if (waitingRfo(i)) { stage.waitingRfo++; continue; }
-      if (i.isPaused) { stage.hold++; continue; }
-      if (isOverdue(i, now)) { stage.overdue++; continue; }
-      if (isCritical(i, now)) { stage.critical++; continue; }
-      if (noTeam(i)) { stage.noTeam++; continue; }
-      if (!hasUpdate(i)) { stage.noUpdate++; continue; }
-      stage.inProgress++;
-    }
-    const max = Math.max(1, ...Object.values(stage));
-    return { stage, max, total: active.length };
-  }, [d.items, d.now]);
-
-  const insights = useMemo<Insight[]>(() => {
-    const out: Insight[] = [];
-    const now = d.now;
-    const m = metrics;
-
-    if (m.overdue > 0) {
-      out.push({
-        id: "overdue",
-        tone: "crit",
-        title: "Tiket lewat SLA masih aktif",
-        detail: "Tiket ini sudah melewati batas SLA dan masih berjalan. Ini berdampak langsung pada capaian SLA periode.",
-        evidence: `${m.overdue} tiket lewat SLA${m.oldestOverdue ? ` · terparah: ${m.oldestOverdue.ticket} (lewat ${formatDurationShort(Math.abs(m.oldestOverdue.rem))})` : ""}`,
-        action: "Minta update kendala + ETA, eskalasi koordinator.",
-        filter: "overdue",
-      });
-    }
-    if (m.critical > 0) {
-      out.push({
-        id: "critical",
-        tone: "warn",
-        title: "Tiket kritis mendekati batas SLA",
-        detail: "Sisa waktu ≤ 1 jam. Tanpa tindakan cepat, tiket ini akan menjadi breach.",
-        evidence: `${m.critical} tiket kritis`,
-        action: "Pastikan tim on-site dan progres terakhir jelas.",
-        filter: "critical",
-      });
-    }
-    if (m.noTeamCount > 0) {
-      out.push({
-        id: "noteam",
-        tone: "warn",
-        title: "Tiket belum memiliki tim/PIC",
-        detail: "Tiket tanpa owner cenderung terlambat ditangani dan sulit dipantau.",
-        evidence: `${m.noTeamCount} tiket belum ada tim`,
-        action: "Assign tim/PIC segera.",
-        filter: "no_team",
-      });
-    }
-    if (m.noUpdateCount > 0) {
-      out.push({
-        id: "noupdate",
-        tone: "warn",
-        title: "Tiket aktif tanpa pembaruan progres",
-        detail: "Belum ada catatan update. Risiko bottleneck tidak terlihat sampai terlambat.",
-        evidence: `${m.noUpdateCount} tiket belum ada update`,
-        action: "Minta update progres pertama + kendala.",
-        filter: "no_update",
-      });
-    }
-    if (m.waiting > 0) {
-      out.push({
-        id: "waiting",
-        tone: "info",
-        title: "Tiket menunggu RFO (SLA berhenti, belum close)",
-        detail: "Link up sudah terjadi, tetapi penutupan/RFO belum selesai. Ini menahan administrasi tiket.",
-        evidence: `${m.waiting} tiket menunggu RFO${m.oldestWaiting ? ` · terlama: ${m.oldestWaiting.ticket} (${formatDurationShort(Math.round(m.oldestWaiting.hours * 3600))})` : ""}`,
-        action: "Lengkapi RFO dan close tiket.",
-        filter: "waiting_rfo",
-      });
-    }
-    if (m.hold > 0) {
-      out.push({
-        id: "hold",
-        tone: "info",
-        title: "Tiket sedang ditahan (Hold)",
-        detail: "SLA berhenti saat hold, tetapi durasi tunggu tetap perlu dikontrol.",
-        evidence: `${m.hold} tiket hold${m.holdLong ? ` · ${m.holdLong} di antaranya ≥ 1 jam` : ""}${m.topReasons[0] ? ` · alasan terbanyak: ${m.topReasons[0].reason} (${m.topReasons[0].count})` : ""}`,
-        action: "Review alasan hold dan resume saat blocker selesai.",
-        filter: "hold",
-      });
-    }
-
-    // team bottleneck
-    const weakTeams = d.kTeams.filter((t) => t.breached > 0 || (t.pct != null && t.pct < SLA_TARGET));
-    if (weakTeams.length > 0) {
-      const worst = [...weakTeams].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.breached - a.breached)[0];
-      out.push({
-        id: "team",
-        tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn",
-        title: "Konsentrasi breach pada tim tertentu",
-        detail: "Beberapa tim berada di bawah target SLA periode ini. Perlu pendampingan/redistribusi beban.",
-        evidence: `${weakTeams.length} tim di bawah target · terendah: ${worst.team} (${pctText(worst.pct)}, ${worst.breached} breach)`,
-        action: "Cek beban tiket, kendala lapangan, dan dukungan koordinator.",
-        teamCode: worst.code,
-      });
-    }
-
-    // unowned area/time signal
-    const noOwnerAging = activeItems.filter((i) => !waitingRfo(i) && !i.isPaused && noTeam(i) && ageHours(now, i) >= 1).length;
-    if (noOwnerAging > 0) {
-      out.push({
-        id: "aging-noowner",
-        tone: "crit",
-        title: "Tiket tanpa tim sudah berjalan > 1 jam",
-        detail: "Belum ada owner dan sudah lewat 1 jam sejak open. Risiko telat sangat tinggi.",
-        evidence: `${noOwnerAging} tiket`,
-        action: "Assign sekarang (prioritas tertinggi).",
-        filter: "no_team",
-      });
-    }
-
-    if (out.length === 0) {
-      out.push({
-        id: "ok",
-        tone: "good",
-        title: "Tidak ada sinyal bottleneck utama",
-        detail: "Tidak ditemukan tiket overdue/kritis/tanpa owner/tanpa update pada data aktif saat ini.",
-        evidence: "Semua indikator risiko aktif dalam batas aman.",
-      });
-    }
-
-    // keep max 6, highest severity first
-    const rank = { crit: 0, warn: 1, info: 2, good: 3 } as const;
-    out.sort((a, b) => rank[a.tone] - rank[b.tone]);
-    return out.slice(0, 6);
-  }, [metrics, d.kTeams, activeItems, d.now]);
-
-  type QueueRow = { id: string; ticket: string; site: string; team: string; reason: string; rem: number; tone: "crit" | "warn" | "info"; rank: number; kind: RiskKey; ageMin: number };
+  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean };
   const queue = useMemo<QueueRow[]>(() => {
     const now = d.now;
     const rows: QueueRow[] = [];
-    for (const i of d.items) {
-      if (i.isArchived || i.isResolved) continue;
+    for (const i of activeItems) {
       const rem = signedRemaining(i, now);
-      const over = isOverdue(i, now);
-      const crit = isCritical(i, now);
       const wait = waitingRfo(i);
       const nt = noTeam(i);
-      const nu = !hasUpdate(i);
-      const paused = i.isPaused;
-      let rank = 99;
-      let reason = "";
-      let tone: QueueRow["tone"] = "info";
-      let kind: RiskKey = "all";
-      if (over && !wait) { rank = 0; reason = "Lewat SLA"; tone = "crit"; kind = "overdue"; }
-      else if (crit) { rank = 1; reason = "≤1 jam tersisa"; tone = "warn"; kind = "critical"; }
+      let rank = 99, reason = "", tone: Tone = "info", kind: RiskKey = "all";
+      if (isOverdue(i, now) && !wait) { rank = 0; reason = nt ? "Lewat SLA · belum ada tim" : "Lewat SLA"; tone = "crit"; kind = "overdue"; }
+      else if (isCritical(i, now)) { rank = 1; reason = nt ? "Belum ada PIC" : hasUpdate(i) ? "≤1 jam tersisa" : "Belum ada update"; tone = "warn"; kind = "critical"; }
       else if (wait) { rank = 2; reason = "Menunggu RFO"; tone = "warn"; kind = "waiting_rfo"; }
       else if (nt) { rank = 3; reason = "Belum ada tim"; tone = "warn"; kind = "no_team"; }
-      else if (nu && !paused) { rank = 4; reason = "Belum ada pembaruan"; tone = "info"; kind = "no_update"; }
-      else if (paused) { rank = 5; reason = "Ditahan (hold)"; tone = "info"; kind = "hold"; }
+      else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
+      else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
       rows.push({
         id: i.id,
         ticket: i.ticket || "-",
         site: i.title || i.location || "—",
-        team: i.tim && i.tim !== "-" ? formatTeamDisplay(i.tim, d.teams) : "Belum ada tim",
-        reason,
-        rem,
-        tone,
-        rank,
-        kind,
-        ageMin: Math.round(ageHours(now, i) * 60),
+        team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
+        codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
+        reason, rem, tone, rank, kind, noTeam: nt,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
     return rows;
-  }, [d.items, d.now, d.teams]);
+  }, [activeItems, d.now, d.teams]);
+
+  /** Tiket yang direkomendasikan untuk segera ditangani. */
+  const focusRows = useMemo(() => queue.filter((r) => r.rank <= 1 || (r.noTeam && r.rank <= 3)).slice(0, 5), [queue]);
+  const focusIds = useMemo(() => new Set(focusRows.map((r) => r.id)), [focusRows]);
+
+  const ai = useMemo(() => {
+    const n = focusRows.length;
+    if (n > 0) {
+      const over = focusRows.filter((r) => r.kind === "overdue").length;
+      const parts: string[] = [];
+      if (over) parts.push(`${over === 1 ? "Satu" : over === 2 ? "Dua" : nf0.format(over)} tiket sudah lewat SLA.`);
+      const next = focusRows.find((r) => r.kind !== "overdue");
+      if (next) parts.push(`${next.ticket} di ${next.site} ${remLabel(next.rem).toLowerCase()}${next.noTeam ? " dan belum memiliki PIC" : ""}.`);
+      else if (metrics.oldestOverdue) parts.push(`Terlama ${metrics.oldestOverdue.ticket}, lewat ${dur(Math.abs(metrics.oldestOverdue.rem))}.`);
+      return { tone: "crit" as Tone, title: `${n} tiket perlu segera ditangani`, desc: parts.join(" "), cta: "Lihat tiket prioritas" };
+    }
+    if (d.kAll.pct != null && d.kAll.pct < SLA_TARGET) {
+      const worst = [...d.kTeams].filter((t) => t.pct != null).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101))[0];
+      return { tone: "warn" as Tone, title: `SLA masih ${nf1.format(SLA_TARGET - d.kAll.pct)} poin di bawah target`, desc: `Perlu +${gap} tiket selesai tepat waktu tanpa breach baru.${worst ? ` Capaian terendah ada di ${worst.team} (${pctText(worst.pct)}).` : ""}`, cta: "Lihat semua tiket" };
+    }
+    return { tone: "good" as Tone, title: "Seluruh tiket prioritas terkendali", desc: "Tidak ada tiket yang lewat SLA atau mendekati batas waktu dalam satu jam ke depan.", cta: "Lihat semua tiket" };
+  }, [focusRows, metrics.oldestOverdue, d.kAll.pct, d.kTeams, gap]);
+
+  const insights = useMemo<Insight[]>(() => {
+    const m = metrics;
+    const out: Insight[] = [];
+    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Lewat SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala + ETA, eskalasi koordinator.", filter: "overdue" });
+    if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", filter: "critical" });
+    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa owner`, action: "Assign tim/PIC segera.", filter: "no_team" });
+    if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", filter: "no_update" });
+    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Menunggu RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan close tiket.", filter: "waiting_rfo" });
+    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Review alasan hold dan resume.", filter: "hold" });
+    const weak = d.kTeams.filter((t) => t.code !== "Unassigned" && (t.breached > 0 || (t.pct != null && t.pct < SLA_TARGET)));
+    if (weak.length) {
+      const worst = [...weak].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.breached - a.breached)[0];
+      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} breach`, action: "Cek beban dan kendala lapangan.", teamCode: worst.code });
+    }
+    const rank = { crit: 0, warn: 1, info: 2, good: 3 } as const;
+    return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, 6);
+  }, [metrics, d.kTeams]);
 
   const filteredQueue = useMemo(() => {
     let rows = queue;
-    if (riskFilter !== "all") rows = rows.filter((r) => r.kind === riskFilter);
-    if (teamFocus !== "all") {
-      rows = rows.filter((r) => {
-        const it = d.items.find((x) => x.id === r.id);
-        if (!it) return false;
-        const codes = splitTeamCodes(it.tim).map((c) => c.toLowerCase());
-        return codes.includes(teamFocus.toLowerCase());
-      });
-    }
+    if (riskFilter === "focus") rows = rows.filter((r) => focusIds.has(r.id));
+    else if (riskFilter !== "all") rows = rows.filter((r) => r.kind === riskFilter);
+    if (teamFocus !== "all") rows = rows.filter((r) => r.codes.includes(teamFocus.toLowerCase()));
     return rows.slice(0, 10);
-  }, [queue, riskFilter, teamFocus, d.items]);
+  }, [queue, riskFilter, teamFocus, focusIds]);
 
-  const teamRows = useMemo(() => {
-    const rows = d.kTeams.slice(0, 8);
-    return rows;
-  }, [d.kTeams]);
-
-  const nearDeadline = useMemo(() => {
-    const now = d.now;
-    return d.items
-      .filter((i) => !i.isArchived && !i.isResolved && !i.isPaused && i.restoredAt == null)
-      .map((i) => ({ i, rem: signedRemaining(i, now) }))
-      .filter((x) => x.rem > 0)
-      .sort((a, b) => a.rem - b.rem)
-      .slice(0, 5);
+  const trend = useMemo(() => buildTrend(d.periodItems, d.period, d.now), [d.periodItems, d.period, d.now]);
+  const riskSpark = useMemo(() => {
+    // Tiket berisiko per hari (7 hari terakhir), untuk grafik mini kartu risiko.
+    const day = 86400000;
+    const dd = new Date(d.now + WIB);
+    const today = Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth(), dd.getUTCDate()) - WIB;
+    const count = (pred: (i: Incident) => boolean) =>
+      Array.from({ length: 7 }, (_, k) => {
+        const s = today - (6 - k) * day;
+        return d.items.filter((i) => i.openedAt >= s && i.openedAt < s + day && pred(i)).length;
+      });
+    return {
+      overdue: count((i) => signedRemaining(i, d.now) < 0),
+      critical: count((i) => !i.isResolved && isCritical(i, d.now)),
+      rfo: count((i) => i.restoredAt != null),
+      hold: count((i) => totalPausedSec(i, d.now) > 0),
+    };
   }, [d.items, d.now]);
 
-  const remLabel = (remSec: number) => {
-    if (remSec < 0) return `Lewat ${formatDurationShort(Math.abs(remSec))}`;
-    return `Sisa ${formatDurationShort(remSec)}`;
+  const pctAnim = useCountUp(d.kAll.pct);
+  const goQueue = (f: RiskKey, team = "all") => {
+    setRiskFilter(f);
+    setTeamFocus(team);
+    queueRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   if (!d.me) return <div className="page"><Skeleton rows={4} /></div>;
   if (!isSuper) return <div className="page"><div className="empty-state"><div className="empty-title">Mengalihkan…</div></div></div>;
 
   const pct = d.kAll.pct;
-  const pctWidth = pct == null ? 0 : Math.max(0, Math.min(100, pct));
-  const riskTotal = metrics.overdue + metrics.critical;
+  const delta = pct == null ? null : pct - SLA_TARGET;
+  const totalFinal = d.kAll.met + d.kAll.breached;
+  const teamRows = d.kTeams.filter((t) => t.code !== "Unassigned").slice(0, 6);
+  const onTarget = teamRows.filter((t) => t.pct != null && t.pct >= SLA_TARGET).length;
+  const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
-  const riskChips: { key: RiskKey; label: string; count: number }[] = [
-    { key: "all", label: "Semua risiko", count: queue.length },
+  const risks = [
+    { key: "overdue" as RiskKey, label: "Lewat SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
+    { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", c: "#EA870F", b: "#FFF0D6", spark: riskSpark.critical },
+    { key: "waiting_rfo" as RiskKey, label: "Menunggu RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
+    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.hold },
+  ];
+
+  const chips: { key: RiskKey; label: string; count: number }[] = [
+    { key: "all", label: "Semua", count: queue.length },
+    { key: "focus", label: "Fokus AI", count: focusRows.length },
     { key: "overdue", label: "Lewat SLA", count: metrics.overdue },
-    { key: "critical", label: "Kritis ≤1 jam", count: metrics.critical },
+    { key: "critical", label: "Kritis", count: metrics.critical },
     { key: "no_team", label: "Belum ada tim", count: metrics.noTeamCount },
-    { key: "no_update", label: "Belum ada update", count: metrics.noUpdateCount },
     { key: "waiting_rfo", label: "Menunggu RFO", count: metrics.waiting },
-    { key: "hold", label: "Ditahan", count: metrics.hold },
+    { key: "hold", label: "Hold", count: metrics.hold },
   ];
 
   return (
-    <div className="page dash-page">
-      <section className="panel dash-head">
-        <div className="dash-head-left">
-          <h2 className="dash-title">Dashboard SLA</h2>
-          <p className="muted">Pemantauan SLA, deteksi bottleneck, dan prioritas tindakan.</p>
+    <div className="page tj-dash">
+      <header className="tj-head">
+        <div>
+          <div className="tj-title-row">
+            <h2 className="tj-title">Dashboard SLA</h2>
+            <span className="tj-live"><i />Live</span>
+          </div>
+          <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
         </div>
-        <div className="dash-head-right">
-          <select className="compact-select" aria-label="Periode KPI" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)}>
-            {KPI_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </select>
-          <button className="btn sm" onClick={() => void d.copyKpiWA()}><Icon name="chat" size={15} /> Salin rekap WA</button>
-          <button className="btn sm" onClick={() => void d.pull()}><Icon name="refresh" size={15} /> Muat ulang</button>
+        <div className="tj-head-actions">
+          <div className="tj-seg" role="tablist" aria-label="Periode">
+            {PERIODS.map((p) => (
+              <button key={p.key} role="tab" aria-selected={d.period === p.key} className={d.period === p.key ? "is-on" : ""} onClick={() => d.setPeriod(p.key)}>{p.label}</button>
+            ))}
+          </div>
+          <button className="tj-icon-btn" onClick={() => void d.copyKpiWA()} aria-label="Salin rekap WA" title="Salin rekap WA"><Icon name="chat" size={17} /></button>
+          <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Muat ulang" title="Muat ulang"><Icon name="refresh" size={17} /></button>
         </div>
+      </header>
+
+      <section className="tj-row tj-hero-row">
+        <article className="tj-card tj-hero" aria-label="Capaian SLA">
+          <div className="tj-hero-stats">
+            <div className="tj-hero-label">
+              <svg width="22" height="20" viewBox="0 0 23 20" aria-hidden="true"><path d="M1 11H6L10 2L14 18L17 11H22" stroke="white" strokeWidth="2" fill="none" strokeLinejoin="round" /></svg>
+              Capaian SLA
+            </div>
+            <div className="tj-hero-value">
+              <span className="tj-big">{pctText(pctAnim)}</span>
+              {delta != null && (
+                <span className={`tj-gap ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-flat"}`}>
+                  {delta > 0 ? "↗" : delta < 0 ? "↘" : ""} {delta === 0 ? "Sesuai target" : `${nf1.format(Math.abs(delta))} poin`}
+                </span>
+              )}
+            </div>
+            <p className="tj-hero-meta">Target {SLA_TARGET}% · {nf0.format(totalFinal)} tiket final{gap > 0 ? ` · perlu +${gap} tepat waktu` : ""}</p>
+            <div className="tj-dist">
+              <div><span><i style={{ background: "#87FFCB" }} />Tepat waktu</span><b>{nf0.format(d.kAll.met)}</b></div>
+              <div><span><i style={{ background: "#FFBEA7" }} />Lewat SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
+            </div>
+          </div>
+          {pct == null && totalFinal === 0 ? (
+            <div className="tj-chart-empty">Belum ada tiket selesai pada periode ini</div>
+          ) : (
+            <SlaTrendChart points={trend} target={SLA_TARGET} />
+          )}
+        </article>
+
+        <article className={`tj-card tj-ai tone-${ai.tone}`} aria-label="Analisis AI">
+          <div className="tj-ai-head">
+            <span className="tj-ai-badge" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 22 22"><path d="M9 2Q10 10 18 11Q10 12 9 21Q8 12 0 11Q8 10 9 2M18 0Q18 4 22 4Q18 5 18 9Q17 5 14 4Q17 4 18 0" fill="white" /></svg>
+            </span>
+            <span className="tj-ai-name">Analisis AI</span>
+            <span className="tj-wave" aria-hidden="true">
+              {WAVE.map((h, j) => <i key={j} style={{ height: h, opacity: 0.3 + 0.6 * Math.sin((j * Math.PI) / 23), animationDelay: `${j * 60}ms` }} />)}
+            </span>
+          </div>
+          <div className="tj-ai-body">
+            <h3>{ai.title}</h3>
+            <p>{ai.desc}</p>
+          </div>
+          <button className="tj-ai-cta" onClick={() => (focusRows.length ? goQueue("focus") : router.push("/tickets"))}>
+            {ai.cta}
+            <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M1 8H16M10 2L16 8L10 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>
+          </button>
+        </article>
       </section>
 
-      <section className={`panel dash-hero tone-${health.tone}`} aria-label="Status SLA">
-        <div className="dash-hero-main">
-          <div className="dash-hero-top">
-            <div>
-              <div className="eyebrow">Periode: {d.periodLabel}</div>
-              <div className="dash-hero-status">
-                <span className={`dash-health-badge tone-${health.tone}`}>{health.label}</span>
-                <span className="dash-live muted small">Pembaruan otomatis</span>
-              </div>
-            </div>
-            <div className="dash-hero-pct">
-              <div className="dash-hero-pct-label">Capaian SLA</div>
-              <div className="dash-hero-pct-value mono">{pctText(pct)}</div>
-              <div className="dash-hero-pct-target muted">Target {SLA_TARGET}%</div>
-            </div>
-          </div>
-
-          <div className="dash-gauge" aria-label="Progres ke target SLA">
-            <div className="dash-gauge-track">
-              <div className={`dash-gauge-fill tone-${health.tone}`} style={{ width: `${pctWidth}%` }} />
-              <div className="dash-gauge-target" style={{ left: `${SLA_TARGET}%` }} title={`Target ${SLA_TARGET}%`}>
-                <span className="dash-gauge-target-line" />
-                <span className="dash-gauge-target-label">95%</span>
-              </div>
-            </div>
-            <div className="dash-gauge-scale"><span>0%</span><span>Target 95%</span><span>100%</span></div>
-          </div>
-
-          <p className="dash-summary-desc">{health.desc}</p>
-          <p className="dash-summary-focus"><b>Prioritas:</b> {focusAction}</p>
-        </div>
-
-        <div className="dash-hero-stats">
-          <div className="dash-stat">
-            <span className="dash-stat-value mono">{d.kAll.met}<span className="dash-stat-denom">/{totalFinal || 0}</span></span>
-            <span className="dash-stat-label">Tiket tepat waktu</span>
-            <span className="dash-stat-sub muted">{d.kAll.breached} tiket lewat SLA</span>
-          </div>
-          <div className="dash-stat">
-            <span className={`dash-stat-value mono ${gap > 0 ? "is-warn" : ""}`}>{d.kAll.pct == null ? "–" : gap > 0 ? `+${gap}` : "0"}</span>
-            <span className="dash-stat-label">Selisih ke 95%</span>
-            <span className="dash-stat-sub muted">{gap > 0 ? "tiket tepat waktu lagi dibutuhkan" : "target tercapai"}</span>
-          </div>
-          <div className="dash-stat">
-            <span className={`dash-stat-value mono ${riskTotal > 0 ? "is-bad" : ""}`}>{riskTotal}</span>
-            <span className="dash-stat-label">Tiket berisiko (aktif)</span>
-            <span className="dash-stat-sub muted">{d.c.overdue} lewat SLA · {d.c.critical} kritis ≤1 jam</span>
-          </div>
-          <div className="dash-stat">
-            <span className="dash-stat-value mono">{formatDurationShort(d.kAll.mttrSeconds)}</span>
-            <span className="dash-stat-label">Rata-rata perbaikan</span>
-            <span className="dash-stat-sub muted">MTTR periode ini</span>
-          </div>
-        </div>
+      <section className="tj-risks" aria-label="Risiko aktif">
+        {risks.map((r) => {
+          const max = Math.max(1, ...r.spark);
+          return (
+            <button key={r.label} className="tj-card tj-risk" onClick={() => r.key !== "all" && goQueue(r.key)} disabled={r.key === "all"}>
+              <span className="tj-risk-top">
+                <span className="tj-risk-icon" style={{ background: r.b }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </span>
+                {r.label}
+              </span>
+              <span className="tj-risk-line">
+                <b>{r.value}</b>
+                <span className="tj-spark" aria-hidden="true">
+                  {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h3 className="panel-title">Analisis hambatan</h3>
-            <p className="muted small">Berdasarkan data tiket aktif saat ini.</p>
-          </div>
-        </div>
-        <div className="dash-insights">
+      {insights.length > 0 && (
+        <section className="tj-signals" aria-label="Hambatan terdeteksi">
           {insights.map((ins) => (
-            <button
-              key={ins.id}
-              className={`dash-insight tone-${ins.tone}${ins.filter || ins.teamCode ? " is-clickable" : ""}`}
-              onClick={() => {
-                if (ins.filter) setRiskFilter(ins.filter);
-                if (ins.teamCode) setTeamFocus(ins.teamCode);
-              }}
-              type="button"
-            >
-              <div className="dash-insight-top">
-                <span className={`dash-insight-badge tone-${ins.tone}`}>{ins.tone === "crit" ? "Kritis" : ins.tone === "warn" ? "Perhatian" : ins.tone === "good" ? "Aman" : "Info"}</span>
-                <span className="dash-insight-evidence mono">{ins.evidence}</span>
-              </div>
-              <div className="dash-insight-title">{ins.title}</div>
-              <div className="dash-insight-detail">{ins.detail}</div>
-              {ins.action && <div className="dash-insight-action"><b>Aksi:</b> {ins.action}</div>}
+            <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => goQueue(ins.filter ?? "all", ins.teamCode ?? "all")} title={ins.action}>
+              <i />
+              <b>{ins.title}</b>
+              <span>{ins.evidence}</span>
             </button>
           ))}
-        </div>
-      </section>
-
-      <div className="dash-grid">
-        <section className="panel">
-          <div className="panel-head">
-            <div><h3 className="panel-title">Alur tiket aktif</h3><p className="muted small">Titik penumpukan tiket saat ini.</p></div>
-            <span className="muted small">Total {bottlenecks.total} tiket aktif</span>
-          </div>
-          <div className="dash-funnel">
-            {([
-              { key: "noTeam", label: "Belum ada tim", v: bottlenecks.stage.noTeam, c: "#f59e0b", f: "no_team" as RiskKey },
-              { key: "noUpdate", label: "Belum ada update", v: bottlenecks.stage.noUpdate, c: "#fb7185", f: "no_update" as RiskKey },
-              { key: "inProgress", label: "Dikerjakan (aman)", v: bottlenecks.stage.inProgress, c: "var(--brand)", f: "all" as RiskKey },
-              { key: "critical", label: "Kritis ≤1 jam", v: bottlenecks.stage.critical, c: "#f59e0b", f: "critical" as RiskKey },
-              { key: "overdue", label: "Lewat SLA", v: bottlenecks.stage.overdue, c: "var(--crit)", f: "overdue" as RiskKey },
-              { key: "waitingRfo", label: "Menunggu RFO", v: bottlenecks.stage.waitingRfo, c: "#8b5cf6", f: "waiting_rfo" as RiskKey },
-              { key: "hold", label: "Ditahan (Hold)", v: bottlenecks.stage.hold, c: "#64748b", f: "hold" as RiskKey },
-            ]).map((r) => (
-              <button key={r.key} className={`dash-funnel-row ${riskFilter === r.f && r.f !== "all" ? "is-on" : ""}`} onClick={() => setRiskFilter(r.f === "all" ? "all" : r.f)} type="button">
-                <span className="dash-funnel-label">{r.label}</span>
-                <div className="dash-funnel-track"><div className="dash-funnel-fill" style={{ width: `${(r.v / bottlenecks.max) * 100}%`, background: r.c }} /></div>
-                <span className="dash-funnel-val mono">{r.v}</span>
-              </button>
-            ))}
-          </div>
-          <div className="dash-legend-foot muted small">Klik baris untuk memfilter daftar prioritas di kanan.</div>
         </section>
+      )}
 
-        <section className="panel">
-          <div className="panel-head">
-            <div><h3 className="panel-title">Prioritas tindakan</h3><p className="muted small">Tiket yang perlu ditindak lebih dulu.</p></div>
-            <button className="btn sm ghost" onClick={() => router.push("/tickets")}>Buka tiket <Icon name="chevron" size={14} /></button>
-          </div>
-          <div className="dash-chips">
-            {riskChips.map((c) => (
-              <button key={c.key} type="button" className={`dash-chip ${riskFilter === c.key ? "is-on" : ""}`} onClick={() => setRiskFilter(c.key)}>
-                <span>{c.label}</span><b className="mono">{c.count}</b>
-              </button>
-            ))}
-          </div>
-          {teamFocus !== "all" && (
-            <div className="dash-focus-note">
-              Fokus tim: <b className="mono">{teamFocus}</b>
-              <button className="btn sm ghost" onClick={() => setTeamFocus("all")}>Hapus fokus</button>
-            </div>
-          )}
-          {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
-            <div className="empty-state"><div className="empty-title">Tidak ada tiket pada filter ini</div><div className="empty-hint">Coba pilih kategori risiko lain.</div></div>
-          ) : (
-            <div className="dash-attention">
-              {filteredQueue.map((x) => (
-                <button className="dash-attn-row" key={x.id} onClick={() => d.setDetailId(x.id)}>
-                  <span className={`dash-attn-dot is-${x.tone}`} />
-                  <span className="dash-attn-main">
-                    <span className="dash-attn-ticket mono">{x.ticket}</span>
-                    <span className="dash-attn-site">{x.site}</span>
-                    <span className="dash-attn-meta muted">{x.team} · {remLabel(x.rem)}</span>
-                  </span>
-                  <span className={`pill ${x.tone === "crit" || x.tone === "warn" ? "warn" : "muted"}`}>{x.reason}</span>
-                </button>
+      <section className="tj-row tj-bottom-row">
+        <article className="tj-card tj-queue" ref={queueRef} aria-label="Prioritas tiket">
+          <div className="tj-queue-head">
+            <h3>{riskFilter === "focus" ? `Fokus AI · ${focusRows.length} tiket` : teamFocus !== "all" ? `Prioritas tiket · ${teamFocus}` : "Prioritas tiket"}</h3>
+            <div className="tj-chips">
+              {chips.filter((c) => c.key === "all" || c.key === "focus" || c.count > 0).map((c) => (
+                <button key={c.key} className={riskFilter === c.key ? "is-on" : ""} onClick={() => setRiskFilter(c.key)}>{c.label}<b>{c.count}</b></button>
               ))}
             </div>
-          )}
-        </section>
-      </div>
-
-      <div className="dash-grid">
-        <section className="panel">
-          <div className="panel-head">
-            <div><h3 className="panel-title">Komposisi tiket</h3><p className="muted small">Distribusi status tiket saat ini.</p></div>
           </div>
-          <div className="dash-stack" aria-label="Komposisi status tiket">
-            {breakdown.map((b) => (
-              <div key={b.key} className="dash-stack-seg" style={{ width: `${(b.value / totalBreak) * 100}%`, background: b.color }} title={`${b.label}: ${b.value}`} />
-            ))}
-          </div>
-          <div className="dash-legend">
-            {breakdown.map((b) => (
-              <div className="dash-legend-item" key={b.key}>
-                <span className="dash-legend-dot" style={{ background: b.color }} />
-                <span className="dash-legend-label">{b.label}</span>
-                <span className="dash-legend-val mono">{b.value}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="panel">
-          <div className="panel-head">
-            <div><h3 className="panel-title">Batas waktu terdekat</h3><p className="muted small">Tiket aktif yang paling dekat dengan deadline.</p></div>
-          </div>
-          {nearDeadline.length === 0 ? (
-            <div className="empty-state"><div className="empty-title">Tidak ada tiket aktif mendekati deadline</div></div>
-          ) : (
-            <div className="dash-deadlines">
-              {nearDeadline.map(({ i, rem }) => {
-                const pctRem = Math.max(0, Math.min(100, (rem / (Math.max(1, i.slaHours) * 3600)) * 100));
-                const danger = rem <= 3600;
-                return (
-                  <button key={i.id} className="dash-deadline-row" onClick={() => d.setDetailId(i.id)} type="button">
-                    <div className="dash-deadline-main">
-                      <span className="dash-attn-ticket mono">{i.ticket || "-"}</span>
-                      <span className="dash-attn-site">{i.title || i.location || "—"}</span>
-                    </div>
-                    <div className="dash-deadline-bar">
-                      <div className={`dash-deadline-fill ${danger ? "is-bad" : ""}`} style={{ width: `${pctRem}%` }} />
-                    </div>
-                    <span className={`dash-deadline-rem mono ${danger ? "is-bad" : ""}`}>{remLabel(rem)}</span>
-                  </button>
-                );
-              })}
+          {(teamFocus !== "all" || riskFilter !== "all") && (
+            <div className="tj-focus-note">
+              Filter aktif{teamFocus !== "all" ? ` · tim ${teamFocus}` : ""}
+              <button onClick={() => { setRiskFilter("all"); setTeamFocus("all"); }}>Hapus filter</button>
             </div>
           )}
-        </section>
-      </div>
+          <div className="tj-cols" aria-hidden="true"><span>Tiket & lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
+          {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
+            <div className="tj-empty">Tidak ada tiket prioritas untuk filter ini.</div>
+          ) : (
+            <ul className="tj-rows">
+              {filteredQueue.map((x) => (
+                <li key={x.id}>
+                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)}>
+                    <span className="tj-q-site"><b>{x.site}</b><small>{x.ticket}</small></span>
+                    <span className="tj-q-team">{x.team}</span>
+                    <span className="tj-q-reason">{x.reason}</span>
+                    <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div><h3 className="panel-title">Performa tim</h3><p className="muted small">Capaian SLA per tim pada periode {d.periodLabel.toLowerCase()}. Klik tim untuk memfokuskan prioritas.</p></div>
-          <button className="btn sm ghost" onClick={() => router.push("/teams")}>Lihat semua <Icon name="chevron" size={14} /></button>
-        </div>
-        {teamRows.length === 0 ? (
-          <div className="empty-state"><div className="empty-title">Belum ada data tim</div></div>
-        ) : (
-          <div className="dash-teams">
-            {teamRows.map((t) => {
-              const p = t.pct ?? 0;
-              const w = Math.max(0, Math.min(100, p));
-              const below = t.pct != null && t.pct < SLA_TARGET;
-              const active = teamFocus.toLowerCase() === t.code.toLowerCase();
-              return (
-                <button type="button" className={`dash-team-row is-btn ${active ? "is-on" : ""}`} key={t.code} onClick={() => setTeamFocus(active ? "all" : t.code)}>
-                  <span className="dash-team-name"><b>{t.team}</b><small className="muted">{t.code}</small></span>
-                  <div className="dash-team-bar-wrap">
-                    <div className="dash-team-bar-track">
-                      <div className={`dash-team-bar-fill ${below ? "is-bad" : "is-good"}`} style={{ width: `${w}%` }} />
-                      <div className="dash-team-bar-target" style={{ left: `${SLA_TARGET}%` }} />
-                    </div>
-                  </div>
-                  <span className={`dash-team-sla mono ${below ? "is-bad" : "is-good"}`}>{pctText(t.pct)}</span>
-                  <span className="dash-team-meta muted mono">{t.met} tepat waktu · {t.breached} lewat</span>
-                </button>
-              );
-            })}
+        <article className="tj-card tj-teams" aria-label="Performa tim">
+          <div className="tj-teams-head">
+            <h3>Performa tim</h3>
+            <span>SLA {PERIODS.find((p) => p.key === d.period)?.label.toLowerCase()}</span>
           </div>
-        )}
+          {teamRows.length === 0 ? <div className="tj-empty">Belum ada data tim</div> : (
+            <ol className="tj-team-list">
+              {teamRows.map((t, idx) => {
+                const v = t.pct;
+                const color = v == null ? "#C7D0E0" : v >= SLA_TARGET ? "#285AF5" : v >= 90 ? "#FF9D2B" : "#F34D6C";
+                const active = teamFocus.toLowerCase() === t.code.toLowerCase();
+                return (
+                  <li key={t.code}>
+                    <button className={`tj-team ${active ? "is-on" : ""}`} onClick={() => (active ? setTeamFocus("all") : goQueue("all", t.code))}>
+                      <span className={`tj-rank ${idx === 0 && v != null ? "is-gold" : ""}`}>{String(idx + 1).padStart(2, "0")}</span>
+                      <span className="tj-team-main">
+                        <span className="tj-team-line"><b>{t.team}</b><em style={{ color: v == null || v >= SLA_TARGET ? undefined : color }}>{pctText(v)}</em></span>
+                        <span className="tj-bar"><i style={{ width: `${Math.max(0, Math.min(100, v ?? 0))}%`, background: color }} /><s style={{ left: `${SLA_TARGET}%` }} /></span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <p className="tj-teams-note">{onTarget} dari {teamRows.length} tim mencapai target {SLA_TARGET}%</p>
+        </article>
       </section>
     </div>
   );
