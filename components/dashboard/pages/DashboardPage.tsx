@@ -227,14 +227,14 @@ const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j
 export function DashboardPage() {
   const d = useDashboard();
   const router = useRouter();
-  const isSuper = d.me?.role === "SUPER_ADMIN";
+  const canViewDashboard = d.me?.role === "SUPER_ADMIN" || d.me?.role === "LEADER_AREA";
   const [riskFilter, setRiskFilter] = useState<RiskKey>("all");
   const [teamFocus, setTeamFocus] = useState<string>("all");
   const queueRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (d.me && !isSuper) router.replace("/tickets");
-  }, [d.me, isSuper, router]);
+    if (d.me && !canViewDashboard) router.replace("/tickets");
+  }, [d.me, canViewDashboard, router]);
 
   const gap = useMemo(() => neededForSlaTarget(d.kAll.met, d.kAll.breached), [d.kAll.met, d.kAll.breached]);
   const activeItems = useMemo(() => d.items.filter((i) => !i.isArchived && !i.isResolved), [d.items]);
@@ -375,7 +375,7 @@ export function DashboardPage() {
   };
 
   if (!d.me) return <div className="page"><Skeleton rows={4} /></div>;
-  if (!isSuper) return <div className="page"><div className="empty-state"><div className="empty-title">Mengalihkan…</div></div></div>;
+  if (!canViewDashboard) return <div className="page"><div className="empty-state"><div className="empty-title">Mengalihkan…</div></div></div>;
 
   const pct = d.kAll.pct;
   const delta = pct == null ? null : pct - SLA_TARGET;
@@ -561,7 +561,7 @@ export function DashboardPage() {
             <ol className="tj-team-list">
               {teamRows.map((t, idx) => {
                 const v = t.pct;
-                const color = v == null ? "#C7D0E0" : v >= SLA_TARGET ? "#285AF5" : v >= 90 ? "#FF9D2B" : "#F34D6C";
+                const color = v == null ? "#C7D0E0" : v >= SLA_TARGET ? "#C2410C" : v >= 90 ? "#FF9D2B" : "#F34D6C";
                 const active = teamFocus.toLowerCase() === t.code.toLowerCase();
                 return (
                   <li key={t.code}>

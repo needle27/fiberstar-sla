@@ -14,10 +14,10 @@ import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
 
-type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string; superOnly?: boolean };
+type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard", title: "Dashboard", sub: "SLA overview & action priorities", superOnly: true },
+  { href: "/", label: "Dashboard", icon: "dashboard", title: "Dashboard", sub: "SLA overview & action priorities" },
   { href: "/tickets", label: "Tickets", icon: "ticket", title: "Tickets", sub: "Daily SLA operations" },
   { href: "/teams", label: "Teams", icon: "team", title: "Teams", sub: "Field team ranking & management" },
   { href: "/users", label: "Users", icon: "users", title: "Users", sub: "Users and access rights" },
@@ -31,7 +31,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
   const pathname = usePathname();
   const isSuper = d.me?.role === "SUPER_ADMIN";
-  const navItems = NAV.filter((n) => (!n.superOnly || isSuper) && (n.href !== "/users" || d.canUsers));
+  const canDashboard = isSuper || d.me?.role === "LEADER_AREA";
+  const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [pullHeight, setPullHeight] = useState(0);
   const pullPx = useRef(0);
@@ -208,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <nav className="bottom-nav" aria-label="Bottom navigation">
-        {isSuper ? (
+        {canDashboard ? (
           <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
             <Icon name="dashboard" size={21} /><span>Dashboard</span>
           </Link>
@@ -217,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="ticket" size={21} /><span>Tickets</span>
           </Link>
         )}
-        {isSuper ? (
+        {canDashboard ? (
           <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
             <Icon name="ticket" size={21} /><span>Tickets</span>
           </Link>
@@ -235,7 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="refresh" size={21} />
           </button>
         )}
-        {isSuper ? (
+        {canDashboard ? (
           <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
             <Icon name="team" size={21} /><span>Teams</span>
           </Link>
