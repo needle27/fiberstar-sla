@@ -280,7 +280,7 @@ export function DashboardPage() {
     return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
   }, [activeItems, d.now]);
 
-  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean };
+  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
   const queue = useMemo<QueueRow[]>(() => {
     const now = d.now;
     const rows: QueueRow[] = [];
@@ -302,7 +302,7 @@ export function DashboardPage() {
         site: i.title || i.location || "—",
         team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
         codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
-        reason, rem, tone, rank, kind, noTeam: nt,
+        reason, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
@@ -352,6 +352,7 @@ export function DashboardPage() {
   const filteredQueue = useMemo(() => {
     let rows = queue;
     if (riskFilter === "focus") rows = rows.filter((r) => focusIds.has(r.id));
+    else if (riskFilter === "hold") rows = rows.filter((r) => r.isHold);
     else if (riskFilter !== "all") rows = rows.filter((r) => r.kind === riskFilter);
     if (teamFocus !== "all") rows = rows.filter((r) => r.codes.includes(teamFocus.toLowerCase()));
     return rows.slice(0, 10);
@@ -552,7 +553,7 @@ export function DashboardPage() {
                   <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)}>
                     <span className="tj-q-site"><b>{x.site}</b><small>{x.ticket}</small></span>
                     <span className="tj-q-team">{x.team}</span>
-                    <span className="tj-q-reason">{x.reason}</span>
+                    <span className="tj-q-reason">{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>
