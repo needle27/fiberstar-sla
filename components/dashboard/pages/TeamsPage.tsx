@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { teamLabel } from "@/lib/teams";
+import { splitTeamCodes, teamLabel } from "@/lib/teams";
 import { SLA_TARGET, formatDurationShort } from "@/lib/sla";
-import type { Team } from "@/lib/types";
+import type { Incident, Team } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon, Skeleton } from "../ui";
 
@@ -23,6 +23,14 @@ function newTeam(): Team {
   };
 }
 
+function ticketStatus(i: Incident) {
+  if (i.isArchived) return "Archived";
+  if (i.isResolved) return "Resolved";
+  if (i.isPaused) return "On hold";
+  if (i.restoredAt != null) return "Awaiting RFO";
+  return "Active";
+}
+
 export function TeamsPage() {
   const d = useDashboard();
   const [tab, setTab] = useState<Tab>("ranking");
@@ -30,6 +38,21 @@ export function TeamsPage() {
   const [editing, setEditing] = useState<Team | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
+  const [expandedTeamCode, setExpandedTeamCode] = useState<string | null>(null);
+
+  const ticketsByTeam = useMemo(() => {
+    const grouped = new Map<string, Incident[]>();
+    for (const ticket of d.periodItems) {
+      for (const code of splitTeamCodes(ticket.tim)) {
+        const key = code.toLowerCase();
+        const tickets = grouped.get(key) ?? [];
+        tickets.push(ticket);
+        grouped.set(key, tickets);
+      }
+    }
+    for (const tickets of grouped.values()) tickets.sort((a, b) => b.openedAt - a.openedAt);
+    return grouped;
+  }, [d.periodItems]);
 
   const ranking = useMemo(
     () => d.kTeams.filter((t) => showEmpty || t.total > 0),
@@ -117,28 +140,67 @@ export function TeamsPage() {
             <EmptyState title="No ranking yet" hint="Tickets in the current period will appear here." />
           ) : (
             <div className="rank-grid">
-              {ranking.map((t) => (
-                <article key={t.code} className={`rank-card tier-${t.tier}`}>
-                  <header className="rank-head">
-                    <span className="rank-no">{t.rank ? `#${t.rank}` : "—"}</span>
-                    <span className="pill">{t.tierLabel}</span>
-                  </header>
-                  <h3>{t.team}</h3>
-                  {t.team !== t.code && <p className="rank-code mono">{t.code}</p>}
-                  <div className="rank-pct mono">{t.pct == null ? "–" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`}</div>
-                  <div className="rank-meter"><i style={{ width: `${t.pct ?? 0}%` }} /></div>
-                  <p className="rank-motivation">{t.motivation}</p>
-                  <dl className="rank-stats">
-                    <div><dt>On time</dt><dd>{t.met}</dd></div>
-                    <div><dt>Over SLA</dt><dd>{t.breached}</dd></div>
-                    <div><dt>MTTR</dt><dd>{formatDurationShort(t.mttrSeconds)}</dd></div>
-                    <div><dt>Total</dt><dd>{t.total}</dd></div>
-                  </dl>
-                  <button className="btn sm" onClick={() => void d.copyTeamWA(t)}>
-                    <Icon name="chat" size={14} /> Copy WA recap
-                  </button>
-                </article>
-              ))}
+              {ranking.map((t, index) => {
+                const tickets = ticketsByTeam.get(t.code.toLowerCase()) ?? [];
+                const expanded = expandedTeamCode?.toLowerCase() === t.code.toLowerCase();
+                const ticketListId = `team-ticket-list-${index}`;
+                return (
+                  <article key={t.code} className={`rank-card tier-${t.tier}`}>
+                    <header className="rank-head">
+                      <span className="rank-no">{t.rank ? `#${t.rank}` : "—"}</span>
+                      <span className="pill">{t.tierLabel}</span>
+                    </header>
+                    <h3>{t.team}</h3>
+                    {t.team !== t.code && <p className="rank-code mono">{t.code}</p>}
+                    <div className="rank-pct mono">{t.pct == null ? "–" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`}</div>
+                    <div className="rank-meter"><i style={{ width: `${t.pct ?? 0}%` }} /></div>
+                    <p className="rank-motivation">{t.motivation}</p>
+                    <dl className="rank-stats">
+                      <div><dt>On time</dt><dd>{t.met}</dd></div>
+                      <div><dt>Over SLA</dt><dd>{t.breached}</dd></div>
+                      <div><dt>MTTR</dt><dd>{formatDurationShort(t.mttrSeconds)}</dd></div>
+                      <div><dt>Total</dt><dd>{t.total}</dd></div>
+                    </dl>
+                    <button
+                      className="btn sm rank-ticket-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={ticketListId}
+                      onClick={() => setExpandedTeamCode(expanded ? null : t.code)}
+                    >
+                      <span>{expanded ? "Hide handled tickets" : "View handled tickets"}</span>
+                      <b>{tickets.length}</b>
+                    </button>
+                    {expanded && (
+                      <section className="rank-ticket-panel" id={ticketListId} aria-label={`Tickets handled by ${t.team}`}>
+                        <div className="rank-ticket-panel-head">
+                          <b>Tickets in {d.periodLabel.toLowerCase()}</b>
+                          <span>{tickets.length}</span>
+                        </div>
+                        {tickets.length === 0 ? (
+                          <p className="rank-ticket-empty">No tickets for this team in the selected period.</p>
+                        ) : (
+                          <ul className="rank-ticket-list">
+                            {tickets.map((ticket) => (
+                              <li key={ticket.id}>
+                                <button className="rank-ticket-row" onClick={() => d.setDetailId(ticket.id)}>
+                                  <span className="rank-ticket-main">
+                                    <b>{ticket.title || ticket.location || "—"}</b>
+                                    <small>{ticket.ticket || "No ticket number"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
+                                  </span>
+                                  <span className={`rank-ticket-status status-${ticketStatus(ticket).toLowerCase().replace(/\s+/g, "-")}`}>{ticketStatus(ticket)}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    )}
+                    <button className="btn sm" onClick={() => void d.copyTeamWA(t)}>
+                      <Icon name="chat" size={14} /> Copy WA recap
+                    </button>
+                  </article>
+                );
+              })}
             </div>
           )}
         </>
