@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.github
+.vercel
+.data
+.env
+.env.*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
