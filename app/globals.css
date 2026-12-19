@@ -64,7 +64,7 @@
   --glass-hairline: rgba(255, 255, 255, 0.07);
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -129,7 +129,12 @@ h1, h2, h3, h4, p { margin: 0; }
   border: 1px solid var(--line-strong); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); font-size: 13px; outline: 0;
 }
-.field:focus, input:focus, select:focus, textarea:focus { border-color: var(--brand); }
+/* Fokus: buang focus ring biru default Safari, ganti cincin oranye brand. */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.field:focus, select:focus, textarea:focus, input:not([type="checkbox"]):not([type="radio"]):focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-tint); }
+.search-box input:focus { box-shadow: none; }
+.search-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
 textarea.field { resize: vertical; line-height: 1.5; }
 .form-label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .form-grid { display: grid; gap: 12px; }
