@@ -1,5 +1,5 @@
-import { TicketsPage } from "@/components/dashboard/pages/TicketsPage";
+import { DashboardPage } from "@/components/dashboard/pages/DashboardPage";
 
 export default function Page() {
-  return <TicketsPage />;
+  return <DashboardPage />;
 }

@@ -14,8 +14,11 @@ import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
 
-const NAV: { href: string; label: string; icon: IconName; title: string; sub: string }[] = [
-  { href: "/", label: "Tickets", icon: "ticket", title: "Tickets", sub: "Daily SLA operations" },
+type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string; superOnly?: boolean };
+
+const NAV: NavItem[] = [
+  { href: "/", label: "Dashboard", icon: "dashboard", title: "Dashboard", sub: "SLA overview & action priorities", superOnly: true },
+  { href: "/tickets", label: "Tickets", icon: "ticket", title: "Tickets", sub: "Daily SLA operations" },
   { href: "/teams", label: "Teams", icon: "team", title: "Teams", sub: "Field team ranking & management" },
   { href: "/users", label: "Users", icon: "users", title: "Users", sub: "Users and access rights" },
   { href: "/settings", label: "Settings", icon: "settings", title: "Settings", sub: "Theme, alerts, and session" },
@@ -27,7 +30,9 @@ const PULL_TRIGGER = 48;
 export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
   const pathname = usePathname();
-  const current = NAV.find((n) => n.href === pathname) ?? NAV[0];
+  const isSuper = d.me?.role === "SUPER_ADMIN";
+  const navItems = NAV.filter((n) => (!n.superOnly || isSuper) && (n.href !== "/users" || d.canUsers));
+  const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [pullHeight, setPullHeight] = useState(0);
   const pullPx = useRef(0);
 
@@ -58,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         const search = document.querySelector<HTMLInputElement>("[data-global-search]");
         if (search) { search.focus(); search.select(); }
-        else if (pathname !== "/") window.location.href = "/";
+        else window.location.href = "/tickets";
       } else if (e.key.toLowerCase() === "n" && d.canTicket) {
         e.preventDefault();
         d.setAddOpen(true);
@@ -127,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="sidebar">
         <div className="side-brand">{logo}<span>TRIDENT <b>JKT</b></span></div>
         <nav className="side-nav" aria-label="Main navigation">
-          {NAV.filter((n) => n.href !== "/users" || d.canUsers).map((n) => {
+          {navItems.map((n) => {
             const active = pathname === n.href;
             return (
               <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
@@ -203,12 +208,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <nav className="bottom-nav" aria-label="Bottom navigation">
-        <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
-          <Icon name="ticket" size={21} /><span>Tickets</span>
-        </Link>
-        <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
-          <Icon name="team" size={21} /><span>Teams</span>
-        </Link>
+        {isSuper ? (
+          <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
+            <Icon name="dashboard" size={21} /><span>Dashboard</span>
+          </Link>
+        ) : (
+          <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
+            <Icon name="ticket" size={21} /><span>Tickets</span>
+          </Link>
+        )}
+        {isSuper ? (
+          <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
+            <Icon name="ticket" size={21} /><span>Tickets</span>
+          </Link>
+        ) : (
+          <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
+            <Icon name="team" size={21} /><span>Teams</span>
+          </Link>
+        )}
         {d.canTicket ? (
           <button className="bn-add" onClick={() => d.setAddOpen(true)} aria-label="Add ticket">
             <Icon name="plus" size={22} />
@@ -218,9 +235,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="refresh" size={21} />
           </button>
         )}
-        <Link href="/users" className={`bn-item${pathname === "/users" ? " on" : ""}`}>
-          <Icon name="users" size={21} /><span>Users</span>
-        </Link>
+        {isSuper ? (
+          <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
+            <Icon name="team" size={21} /><span>Teams</span>
+          </Link>
+        ) : (
+          <Link href="/users" className={`bn-item${pathname === "/users" ? " on" : ""}`}>
+            <Icon name="users" size={21} /><span>Users</span>
+          </Link>
+        )}
         <Link href="/settings" className={`bn-item${pathname === "/settings" ? " on" : ""}`}>
           <Icon name="settings" size={21} /><span>Settings</span>
         </Link>

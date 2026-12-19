@@ -6,7 +6,8 @@ export type IconName =
   | "ticket" | "team" | "users" | "settings" | "plus" | "search" | "more"
   | "close" | "check" | "chat" | "pause" | "play" | "archive" | "edit"
   | "trash" | "refresh" | "logout" | "chevron" | "bell" | "sun" | "moon"
-  | "download" | "copy" | "link" | "clock" | "filter" | "grid" | "list";
+  | "download" | "copy" | "link" | "clock" | "filter" | "grid" | "list"
+  | "dashboard";
 
 const PATHS: Record<IconName, ReactNode> = {
   ticket: <><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" /><path d="M12 7v10" strokeDasharray="2 2" /></>,
@@ -37,6 +38,7 @@ const PATHS: Record<IconName, ReactNode> = {
   filter: <><path d="M4 6h16M7 12h10M10 18h4" /></>,
   grid: <><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></>,
   list: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
+  dashboard: <><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z" /></>,
 };
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
