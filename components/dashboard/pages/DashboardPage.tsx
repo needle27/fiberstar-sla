@@ -467,37 +467,52 @@ export function DashboardPage() {
         </article>
       </section>
 
-      <section className="tj-risks" aria-label="Risiko aktif">
-        {risks.map((r) => {
-          const max = Math.max(1, ...r.spark);
-          return (
-            <button key={r.label} className="tj-card tj-risk" onClick={() => r.key !== "all" && goQueue(r.key)} disabled={r.key === "all"}>
-              <span className="tj-risk-top">
-                <span className="tj-risk-icon" style={{ background: r.b }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <section className="tj-risk-section" aria-label="Ringkasan risiko aktif">
+        <div className="tj-section-head">
+          <h3>Ringkasan operasional</h3>
+          <span>Kondisi tiket dan SLA</span>
+        </div>
+        <div className="tj-risks">
+          {risks.map((r) => {
+            const max = Math.max(1, ...r.spark);
+            return (
+              <button key={r.label} className="tj-card tj-risk" onClick={() => r.key !== "all" && goQueue(r.key)} disabled={r.key === "all"}>
+                <span className="tj-risk-top">
+                  <span className="tj-risk-icon" style={{ background: r.b }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </span>
+                  {r.label}
                 </span>
-                {r.label}
-              </span>
-              <span className="tj-risk-line">
-                <b>{r.value}</b>
-                <span className="tj-spark" aria-hidden="true">
-                  {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
+                <span className="tj-risk-line">
+                  <b>{r.value}</b>
+                  <span className="tj-spark" aria-hidden="true">
+                    {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
+                  </span>
                 </span>
-              </span>
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {insights.length > 0 && (
-        <section className="tj-signals" aria-label="Hambatan terdeteksi">
-          {insights.map((ins) => (
-            <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => goQueue(ins.filter ?? "all", ins.teamCode ?? "all")} title={ins.action}>
-              <i />
-              <b>{ins.title}</b>
-              <span>{ins.evidence}</span>
-            </button>
-          ))}
+        <section className="tj-signals" aria-label="Perlu perhatian">
+          <div className="tj-signals-head">
+            <h3>Perlu perhatian</h3>
+            <span>{insights.length} temuan</span>
+          </div>
+          <div className="tj-signals-list">
+            {insights.map((ins) => (
+              <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => goQueue(ins.filter ?? "all", ins.teamCode ?? "all")} title={ins.action} aria-label={`${ins.title}: ${ins.evidence}. ${ins.action ?? "Lihat tiket terkait"}`}>
+                <i aria-hidden="true" />
+                <span className="tj-signal-copy">
+                  <b>{ins.title}</b>
+                  <small>{ins.evidence}</small>
+                </span>
+                <Icon name="chevron" size={15} />
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
