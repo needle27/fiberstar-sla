@@ -268,7 +268,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
   width: 100%; min-height: 46px; color: var(--ink-3); text-decoration: none; font-size: 10px; font-weight: 600;
 }
 .bn-item.on { color: var(--brand); }
-.pic-nav .bn-settings { grid-column: 5; }
+.bn-denied { border: 0; padding: 0; background: transparent; font-family: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
 .bn-add {
   display: grid; place-items: center; justify-self: center;
   width: 46px; height: 46px; margin-top: -14px;

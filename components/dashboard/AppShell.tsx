@@ -208,25 +208,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <nav className={`bottom-nav${canDashboard ? "" : " pic-nav"}`} aria-label="Bottom navigation">
+      <nav className="bottom-nav" aria-label="Bottom navigation">
         {canDashboard ? (
           <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
             <Icon name="dashboard" size={21} /><span>Dashboard</span>
           </Link>
         ) : (
-          <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
-            <Icon name="ticket" size={21} /><span>Tickets</span>
-          </Link>
+          <button className="bn-item bn-denied" onClick={() => d.say("Anda tidak memiliki izin.", true)} aria-label="Dashboard, Anda tidak memiliki izin">
+            <Icon name="dashboard" size={21} /><span>Dashboard</span>
+          </button>
         )}
-        {canDashboard ? (
-          <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
-            <Icon name="ticket" size={21} /><span>Tickets</span>
-          </Link>
-        ) : (
-          <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
-            <Icon name="team" size={21} /><span>Teams</span>
-          </Link>
-        )}
+        <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
+          <Icon name="ticket" size={21} /><span>Tickets</span>
+        </Link>
         {d.canTicket ? (
           <button className="bn-add" onClick={() => d.setAddOpen(true)} aria-label="Add ticket">
             <Icon name="plus" size={22} />
@@ -236,12 +230,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="refresh" size={21} />
           </button>
         )}
-        {canDashboard ? (
-          <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
-            <Icon name="team" size={21} /><span>Teams</span>
-          </Link>
-        ) : null}
-        <Link href="/settings" className={`bn-item bn-settings${pathname === "/settings" ? " on" : ""}`}>
+        <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
+          <Icon name="team" size={21} /><span>Teams</span>
+        </Link>
+        <Link href="/settings" className={`bn-item${pathname === "/settings" ? " on" : ""}`}>
           <Icon name="settings" size={21} /><span>Settings</span>
         </Link>
       </nav>
