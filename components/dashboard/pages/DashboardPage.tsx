@@ -62,9 +62,6 @@ type Insight = {
   teamCode?: string;
 };
 
-function ageHours(now: number, i: Incident) {
-  return Math.max(0, (now - i.openedAt) / 3600000);
-}
 function hasUpdate(i: Incident) {
   return Array.isArray(i.actionItems) && i.actionItems.some((x) => String(x).trim().length > 0);
 }
