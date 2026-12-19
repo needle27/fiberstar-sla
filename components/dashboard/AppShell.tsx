@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const sync = d.pendingCount > 0
     ? { label: d.syncing ? "Syncing…" : `Queue (${d.pendingCount})`, off: true }
-    : { label: d.online ? "Synced" : "Offline", off: !d.online };
+    : { label: d.online ? "Online" : "Offline", off: !d.online };
 
   const flush = useCallback(() => { void d.flushQueue(); void d.pull(); }, [d]);
 
