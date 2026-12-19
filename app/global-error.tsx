@@ -9,15 +9,15 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          background: "#f2f4f3",
-          color: "#17211c",
+          background: "#f6f3ef",
+          color: "#1a1613",
           fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
           padding: 20,
         }}
       >
         <div style={{ maxWidth: 360, textAlign: "center" }}>
           <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Something went wrong</h1>
-          <p style={{ margin: "0 0 16px", color: "rgba(255,255,255,0.6)", fontSize: 14 }}>
+          <p style={{ margin: "0 0 16px", color: "#57504a", fontSize: 14 }}>
             The app failed to load. Reload the page or try again.
           </p>
           <button
@@ -35,7 +35,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             Try again
           </button>
           {error.digest && (
-            <p style={{ marginTop: 12, fontSize: 12, color: "rgba(255,255,255,0.4)" }}>Reference: {error.digest}</p>
+            <p style={{ marginTop: 12, fontSize: 12, color: "#948c82" }}>Reference: {error.digest}</p>
           )}
         </div>
       </body>

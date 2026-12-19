@@ -1,0 +1,34 @@
+name: Icons
+
+# Buat ulang ikon PNG (oranye FiberStar) di runner, lalu commit hasilnya.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/make-icons.mjs
+      - .github/workflows/icons.yml
+
+permissions:
+  contents: write
+
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/make-icons.mjs
+      - name: Commit ikon
+        run: |
+          if [ -z "$(git status --porcelain public)" ]; then
+            echo "Ikon sudah oranye, tidak ada perubahan."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/apple-touch-icon.png public/icon-192.png public/icon-512.png
+          git commit -m "Buat ulang ikon PNG menjadi oranye FiberStar"
+          git push
