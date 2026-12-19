@@ -208,7 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <nav className="bottom-nav" aria-label="Bottom navigation">
+      <nav className={`bottom-nav${canDashboard ? "" : " pic-nav"}`} aria-label="Bottom navigation">
         {canDashboard ? (
           <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
             <Icon name="dashboard" size={21} /><span>Dashboard</span>
@@ -241,7 +241,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="team" size={21} /><span>Teams</span>
           </Link>
         ) : null}
-        <Link href="/settings" className={`bn-item${pathname === "/settings" ? " on" : ""}`}>
+        <Link href="/settings" className={`bn-item bn-settings${pathname === "/settings" ? " on" : ""}`}>
           <Icon name="settings" size={21} /><span>Settings</span>
         </Link>
       </nav>
