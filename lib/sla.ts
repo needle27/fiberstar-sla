@@ -578,7 +578,9 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   const siteLine = loc ? `${site} (${loc})` : site;
   const dev = clean(i.device);
   const port = clean(i.portPon);
-  const devicePort = [dev, port ? `port ${port}` : ""].filter(Boolean).join(" ") || "-";
+  // Ambil device saja agar mudah dibaca; port/PON hanya fallback singkat bila device kosong.
+  const shortPort = port && port.length <= 24 && !/[•\n,;|]/.test(port) ? port : "";
+  const deviceLine = dev || shortPort || "-";
 
   const holdTotal = formatDurationShort(totalPausedSec(i, now));
   const holdReason = clean(i.holdReason);
@@ -683,7 +685,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   lines.push(`Status: *${statusLabel}*`);
   lines.push("");
   lines.push(`• Site: ${siteLine}`);
-  lines.push(`• Device: ${devicePort}`);
+  lines.push(`• Device: ${deviceLine}`);
   lines.push(`• Address: ${address}`);
   lines.push(`• Team: ${timPicLine}${i.impact > 0 ? ` | Impact: ${i.impact} user` : ""}`);
   lines.push(`• SLA: ${i.slaHours} jam (Open ${fmtWIB(i.openedAt)})`);
