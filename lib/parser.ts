@@ -268,7 +268,7 @@ function parseBlock(block: string, now: number): Incident | null {
   let rfoProblem = "";
   const mentions: string[] = [];
   let seenKV = false;
-  let teamLine = null as string | null;
+  const teamLines: string[] = [];
 
   const recordLogTs = (ts: number, msg: string) => {
     if (earliest === null || ts < earliest) earliest = ts;
@@ -327,9 +327,12 @@ function parseBlock(block: string, now: number): Incident | null {
       }
     }
 
-    // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" atau "TEAM:FAHIZAL JK2-FO3" (huruf kapital semua)
+    // Baris tim lapangan: "TEAM IRVAN ARDIANSYAH (J) JK1-FO1" / "TEAM:FAHIZAL JK2-FO3" / "TEAM SUPPORT : ..." (huruf kapital semua)
+    // Satu tiket bisa punya lebih dari 1 tim (contoh: tim utama + team support).
     if (/^TEAM\s*:?\s*\S/.test(t) && t === t.toUpperCase()) {
-      if (!teamLine) teamLine = t.replace(/^TEAM\s*:?\s*/, "").trim();
+      const cleaned = t.replace(/^TEAM\s*:?\s*/, "").trim();
+      const hasCode = /\b[A-Z]{2,4}\d?-[A-Z]{2,4}\d?\b/.test(cleaned);
+      if (cleaned && (hasCode || teamLines.length === 0)) teamLines.push(cleaned);
       return;
     }
     if (/^=+.*=+$/.test(t)) return;
@@ -471,22 +474,24 @@ function parseBlock(block: string, now: number): Incident | null {
     }
     return out;
   };
-  const teamCodes = teamLine
-    ? [...teamLine.matchAll(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g)].map((m) => m[1]).filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i)
-    : [];
-  const teamName = teamLine
-    ? teamLine
+  const allTeamCodes = teamLines
+    .flatMap((line) => [...line.matchAll(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g)].map((m) => m[1]))
+    .filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
+  const firstTeamLine = teamLines[0];
+  const teamName = firstTeamLine
+    ? firstTeamLine
         .replace(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g, " ")
         .replace(/\(.*$/, "")
+        .replace(/^(?:SUPPORT|BACKUP|BANTUAN)\s*:?\s*/i, "")
         .replace(/[;,/|]+/g, " ")
         .replace(/\s+/g, " ")
         .trim()
     : undefined;
   const pic = firstNonEmpty([fields["pic"], teamName, pickBestMention(mentions), contactName(contact)]) ?? "-";
   const timCodes = normalizeTeamCodes(fields["tim"]);
-  const tim = (timCodes.length ? timCodes : teamCodes).length
-    ? (timCodes.length ? timCodes : teamCodes).join(", ")
-    : (teamLine ? teamLine.trim() : "-");
+  const tim = (timCodes.length ? timCodes : allTeamCodes).length
+    ? (timCodes.length ? timCodes : allTeamCodes).join(", ")
+    : (teamLines.length ? teamLines.join(", ") : "-");
 
   let status = firstNonEmpty([fields["status"], portStatus, headerTag])?.toUpperCase() ?? "DOWN";
   if (status === "OPEN" && portStatus === "DOWN") status = "DOWN";
