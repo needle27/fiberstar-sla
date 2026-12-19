@@ -576,9 +576,12 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   const site = clean(i.title) || "-";
   const loc = clean(i.location);
   const siteLine = loc ? `${site} (${loc})` : site;
-  const dev = clean(i.device);
+  const devRaw = clean(i.device);
   const port = clean(i.portPon);
-  // Ambil device saja agar mudah dibaca; port/PON hanya fallback singkat bila device kosong.
+  // Ambil device saja agar mudah dibaca. Jika device ikut memuat port/pon panjang, potong di penanda port.
+  const dev = devRaw
+    ? devRaw.replace(/\s+(?:port|pon|interface)\s*[: ]\s*\S.*$/i, "").replace(/\s+(?:ge|gi|te|xe|eth|fa|gpon|epon)\s*\d.*$/i, "").trim() || devRaw
+    : "";
   const shortPort = port && port.length <= 24 && !/[•\n,;|]/.test(port) ? port : "";
   const deviceLine = dev || shortPort || "-";
 
