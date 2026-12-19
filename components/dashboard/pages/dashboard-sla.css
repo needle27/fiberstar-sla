@@ -176,6 +176,27 @@
 .tj-teams-head { display: flex; align-items: center; justify-content: space-between; }
 .tj-teams-head span { font-size: 13px; color: var(--tj-muted); font-weight: 500; }
 .tj-team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.tj-team-tickets { border-top: 1px solid var(--tj-line); padding-top: 16px; }
+.tj-team-tickets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.tj-team-tickets-head h4 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.tj-team-tickets-head > span { flex: none; padding: 3px 8px; border-radius: 99px; background: var(--tj-orange-soft); color: var(--tj-orange-text); font-size: 12px; font-weight: 700; }
+.tj-team-ticket-list { max-height: 300px; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.tj-team-ticket-list li + li { border-top: 1px solid var(--tj-line); }
+.tj-team-ticket { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 15px; align-items: center; gap: 8px; padding: 10px 2px; text-align: left; }
+.tj-team-ticket:hover .tj-team-ticket-main b { color: var(--tj-accent); }
+.tj-team-ticket-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tj-team-ticket-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.tj-team-ticket-main small { color: var(--tj-muted); font-size: 11px; font-weight: 500; }
+.tj-team-ticket-status { max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 7px; border-radius: 99px; background: var(--tj-soft); color: var(--tj-muted); font-size: 10px; font-weight: 700; }
+.tj-team-ticket-status.status-aktif { background: #EAF1FF; color: #3156A6; }
+.tj-team-ticket-status.status-selesai { background: #E8F8EF; color: #187443; }
+.tj-team-ticket-status.status-hold { background: var(--tj-orange-soft); color: var(--tj-orange-text); }
+.tj-team-ticket-status.status-menunggu-rfo { background: #F0E9FF; color: #6941C6; }
+[data-theme="dark"] .tj-team-ticket-status.status-aktif { background: #202F4B; color: #A9C5FF; }
+[data-theme="dark"] .tj-team-ticket-status.status-selesai { background: #173B2A; color: #8BE0AE; }
+[data-theme="dark"] .tj-team-ticket-status.status-menunggu-rfo { background: #302448; color: #C5A9FF; }
+.tj-team-ticket > svg { color: #8593AC; }
+.tj-team-tickets-empty { padding: 16px 4px; color: var(--tj-muted); font-size: 12px; text-align: center; }
 .tj-team { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px; margin: -6px; border-radius: 12px; text-align: left; transition: background .15s; }
 .tj-team:hover, .tj-team.is-on { background: var(--tj-soft); }
 .tj-rank { width: 36px; height: 36px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--tj-soft); color: var(--tj-muted); font-size: 13px; font-weight: 700; }

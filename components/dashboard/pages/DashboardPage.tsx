@@ -80,6 +80,13 @@ function noTeam(i: Incident) {
 function waitingRfo(i: Incident) {
   return !i.isResolved && i.restoredAt != null && !i.isArchived;
 }
+function ticketStatus(i: Incident) {
+  if (i.isArchived) return "Diarsipkan";
+  if (i.isResolved) return "Selesai";
+  if (i.isPaused) return "Hold";
+  if (i.restoredAt != null) return "Menunggu RFO";
+  return "Aktif";
+}
 
 /* ---------- trend ---------- */
 
@@ -239,6 +246,7 @@ export function DashboardPage() {
   const canViewDashboard = d.me?.role === "SUPER_ADMIN" || d.me?.role === "LEADER_AREA";
   const [riskFilter, setRiskFilter] = useState<RiskKey>("all");
   const [teamFocus, setTeamFocus] = useState<string>("all");
+  const [selectedTeamCode, setSelectedTeamCode] = useState<string>("all");
   const queueRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -357,6 +365,17 @@ export function DashboardPage() {
     if (teamFocus !== "all") rows = rows.filter((r) => r.codes.includes(teamFocus.toLowerCase()));
     return rows.slice(0, 10);
   }, [queue, riskFilter, teamFocus, focusIds]);
+
+  const selectedTeam = useMemo(
+    () => d.teams.find((team) => team.code.toLowerCase() === selectedTeamCode.toLowerCase()),
+    [d.teams, selectedTeamCode],
+  );
+  const selectedTeamTickets = useMemo(() => {
+    if (selectedTeamCode === "all") return [];
+    return d.periodItems
+      .filter((ticket) => splitTeamCodes(ticket.tim).some((code) => code.toLowerCase() === selectedTeamCode.toLowerCase()))
+      .sort((a, b) => b.openedAt - a.openedAt);
+  }, [d.periodItems, selectedTeamCode]);
 
   const trend = useMemo(() => buildTrend(d.periodItems, d.period, d.now), [d.periodItems, d.period, d.now]);
   const riskSpark = useMemo(() => {
@@ -573,10 +592,10 @@ export function DashboardPage() {
               {teamRows.map((t, idx) => {
                 const v = t.pct;
                 const color = teamRankColor(t.rank, maxTeamRank);
-                const active = teamFocus.toLowerCase() === t.code.toLowerCase();
+                const active = selectedTeamCode.toLowerCase() === t.code.toLowerCase();
                 return (
                   <li key={t.code}>
-                    <button className={`tj-team ${active ? "is-on" : ""}`} onClick={() => (active ? setTeamFocus("all") : goQueue("all", t.code))}>
+                    <button className={`tj-team ${active ? "is-on" : ""}`} aria-pressed={active} onClick={() => setSelectedTeamCode(active ? "all" : t.code)}>
                       <span className={`tj-rank ${idx === 0 && v != null ? "is-gold" : ""}`}>{String(idx + 1).padStart(2, "0")}</span>
                       <span className="tj-team-main">
                         <span className="tj-team-line"><b>{t.team}</b><em style={{ color: t.rank == null ? undefined : color }}>{pctText(v)}</em></span>
@@ -587,6 +606,32 @@ export function DashboardPage() {
                 );
               })}
             </ol>
+          )}
+          {selectedTeamCode !== "all" && (
+            <section className="tj-team-tickets" aria-label={`Tiket ditangani tim ${selectedTeam?.name ?? selectedTeamCode}`}>
+              <div className="tj-team-tickets-head">
+                <h4>Tiket ditangani · {selectedTeam?.name ?? selectedTeamCode}</h4>
+                <span>{nf0.format(selectedTeamTickets.length)}</span>
+              </div>
+              {!d.loaded ? <Skeleton rows={3} /> : selectedTeamTickets.length === 0 ? (
+                <div className="tj-team-tickets-empty">Tidak ada tiket tim ini pada periode {PERIODS.find((p) => p.key === d.period)?.label.toLowerCase()}.</div>
+              ) : (
+                <ul className="tj-team-ticket-list">
+                  {selectedTeamTickets.map((ticket) => (
+                    <li key={ticket.id}>
+                      <button className="tj-team-ticket" onClick={() => d.setDetailId(ticket.id)}>
+                        <span className="tj-team-ticket-main">
+                          <b>{ticket.title || ticket.location || "—"}</b>
+                          <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
+                        </span>
+                        <span className={`tj-team-ticket-status status-${ticketStatus(ticket).toLowerCase().replace(/\s+/g, "-")}`}>{ticketStatus(ticket)}</span>
+                        <Icon name="chevron" size={15} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           )}
           <p className="tj-teams-note">{onTarget} dari {teamRows.length} tim mencapai target {SLA_TARGET}%</p>
         </article>
