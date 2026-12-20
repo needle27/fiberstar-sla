@@ -435,7 +435,6 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <h2 className="tj-title">Dashboard</h2>
           <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
