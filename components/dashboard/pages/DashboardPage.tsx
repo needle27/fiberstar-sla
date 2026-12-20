@@ -297,10 +297,10 @@ export function DashboardPage() {
       const wait = waitingRfo(i);
       const nt = noTeam(i);
       let rank = 99, reason = "", tone: Tone = "info", kind: RiskKey = "all";
-      if (isOverdue(i, now) && !wait) { rank = 0; reason = nt ? "Lewat SLA · belum ada tim" : "Lewat SLA"; tone = "crit"; kind = "overdue"; }
-      else if (isCritical(i, now)) { rank = 1; reason = nt ? "Belum ada PIC" : hasUpdate(i) ? "≤1 jam tersisa" : "Belum ada update"; tone = "warn"; kind = "critical"; }
+      if (isOverdue(i, now) && !wait) { rank = 0; reason = "Lewat SLA"; tone = "crit"; kind = "overdue"; }
+      else if (isCritical(i, now)) { rank = 1; reason = hasUpdate(i) ? "≤1 jam tersisa" : "Belum ada update"; tone = "warn"; kind = "critical"; }
       else if (wait) { rank = 2; reason = "Menunggu RFO"; tone = "warn"; kind = "waiting_rfo"; }
-      else if (nt) { rank = 3; reason = "Belum ada tim"; tone = "warn"; kind = "no_team"; }
+      else if (nt) { rank = 3; reason = "Assign tim/PIC"; tone = "warn"; kind = "no_team"; }
       else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
       else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
