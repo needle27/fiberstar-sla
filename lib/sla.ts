@@ -35,7 +35,7 @@ export function totalPausedSec(i: Incident, now: number): number {
   return i.pausedSeconds + running;
 }
 
-/** Detik tersisa; <= 0 berarti lewat SLA. Berhenti saat Done atau link up. */
+/** Detik tersisa; <= 0 berarti berstatus Over SLA. Berhenti saat Done atau link up. */
 export function signedRemaining(i: Incident, now: number): number {
   const stop = stopTime(i);
   const ref =
@@ -54,11 +54,11 @@ export function repairDurationSec(i: Incident): number | null {
   return Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - i.pausedSeconds);
 }
 
-/** Tiket masih berjalan dan sudah lewat SLA (belum link up / close). */
+/** Tiket masih berjalan dan berstatus Over SLA (belum link up / close). */
 export const isOverdue = (i: Incident, now: number) =>
   !isStopped(i) && signedRemaining(i, now) <= 0;
 
-/** Breached SLA: masih berjalan lewat deadline, atau berhenti (link up/close) setelah deadline. */
+/** Breached SLA: masih berjalan setelah deadline, atau berhenti (link up/close) setelah deadline. */
 export const isLate = (i: Incident, now: number) =>
   isOverdue(i, now) || (isStopped(i) && signedRemaining(i, now) < 0);
 
@@ -376,7 +376,7 @@ export type Kpi = {
   breached: number;
   running: number;
   paused: number;
-  /** Persentase tiket yang memenuhi SLA dari tiket yang sudah final (selesai / sudah lewat SLA). null jika belum ada data. */
+  /** Persentase tiket yang memenuhi SLA dari tiket yang sudah final (selesai / berstatus Over SLA). null jika belum ada data. */
   pct: number | null;
   /** Rata-rata durasi perbaikan (detik) untuk tiket yang sudah selesai (dikurangi waktu Hold). */
   mttrSeconds: number | null;
@@ -592,7 +592,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
     : "";
 
   const noteLine = overSla
-    ? `Lewat SLA ${formatDurationShort(Math.abs(rem))}`
+    ? `Over SLA ${formatDurationShort(Math.abs(rem))}`
     : `Sisa SLA ${formatDurationShort(Math.max(0, rem))}`;
   const deadlineLine = i.isResolved
     ? `Selesai ${i.resolvedAt != null ? fmtWIB(i.resolvedAt) : "-"} (deadline ${fmtWIB(deadline)})`
@@ -624,22 +624,22 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
     cta = "Terima kasih sudah normal. Mohon konfirmasi jam pasti link up/selesai agar hitungan SLA akurat.";
   } else if (waitingRfo && i.isPaused && overSla) {
     statusLabel = "WAITING RFO + HOLD — OVER SLA";
-    cta = "Terima kasih link sudah up. Karena tiket sudah melewati SLA dan masih ada hold, mohon kirim RFO singkat, konfirmasi status hold, dan jadwal close/perapian.";
+    cta = "Terima kasih link sudah up. Karena tiket berstatus Over SLA dan masih ada hold, mohon kirim RFO singkat, konfirmasi status hold, dan jadwal close/perapian.";
   } else if (waitingRfo && i.isPaused) {
     statusLabel = "WAITING RFO + HOLD";
     cta = "Terima kasih link sudah up. Terkait hold kelengkapan/perapian, mohon jadwal lanjutan & kapan RFO bisa masuk.";
   } else if (waitingRfo && overSla) {
     statusLabel = "WAITING RFO — OVER SLA";
-    cta = "Terima kasih link sudah up. Karena tiket sudah melewati SLA, mohon segera kirim RFO singkat & report close agar tiket bisa ditutup dan tercatat.";
+    cta = "Terima kasih link sudah up. Karena tiket berstatus Over SLA, mohon segera kirim RFO singkat & report close agar tiket bisa ditutup dan tercatat.";
   } else if (i.isResolved && overSla) {
     statusLabel = "DONE — Over SLA";
     cta = "Terima kasih layanan sudah tuntas. Mohon catatan singkat kendala utama (atau info jika ada hold yang belum tercatat).";
   } else if (i.isPaused && overSla) {
-    statusLabel = "HOLD — Melewati SLA Awal";
-    cta = "Status HOLD tetapi durasi melewati SLA awal. Mohon validasi jam mulai hold & estimasi pasti kapan bisa resume.";
+    statusLabel = "HOLD — Over SLA Awal";
+    cta = "Status HOLD tetapi tiket berstatus Over SLA awal. Mohon validasi jam mulai hold & estimasi pasti kapan bisa resume.";
   } else if (overSla && activeRunning) {
     statusLabel = "OVER SLA";
-    cta = "Durasi sudah melewati SLA. Fokus pemulihan dulu—mohon info progres terakhir, kendala utama, dan ETR realistis.";
+    cta = "Tiket berstatus Over SLA. Fokus pemulihan dulu—mohon info progres terakhir, kendala utama, dan ETR realistis.";
   } else if (waitingRfo) {
     statusLabel = "WAITING RFO (Link Up)";
     cta = "Terima kasih link sudah up. Mohon kirim RFO singkat & report close agar tiket bisa segera ditutup.";

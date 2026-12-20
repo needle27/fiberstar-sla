@@ -92,7 +92,7 @@ Tujuan: mode gelap hanya mengganti variabel.
 ## Fase 7 — Verifikasi dan rilis
 
 1. `npm run typecheck`, `npm run build`, `node scripts/check-classes.mjs`.
-2. Deploy Vercel, lalu cek di iPhone: mode terang, mode gelap, filter, Sign out, Settings, tiket Done lewat SLA.
+2. Deploy Vercel, lalu cek di iPhone: mode terang, mode gelap, filter, Sign out, Settings, tiket Done berstatus Over SLA.
 3. Catat hasil di README bagian "Catatan rilis".
 4. Risiko rendah.
 

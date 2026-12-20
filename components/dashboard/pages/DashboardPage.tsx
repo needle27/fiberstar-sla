@@ -39,7 +39,7 @@ function dur(sec: number | null) {
   return m === 0 ? `${h}j` : `${h}j ${m}m`;
 }
 
-const remLabel = (sec: number) => (sec < 0 ? `Lewat ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
+const remLabel = (sec: number) => (sec < 0 ? `Over ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
 
 function teamRankColor(rank: number | null, maxRank: number) {
   if (rank == null) return "#C7D0E0";
@@ -297,7 +297,7 @@ export function DashboardPage() {
       const wait = waitingRfo(i);
       const nt = noTeam(i);
       let rank = 99, reason = "", tone: Tone = "info", kind: RiskKey = "all";
-      if (isOverdue(i, now) && !wait) { rank = 0; reason = "Lewat SLA"; tone = "crit"; kind = "overdue"; }
+      if (isOverdue(i, now) && !wait) { rank = 0; reason = "Over SLA"; tone = "crit"; kind = "overdue"; }
       else if (isCritical(i, now)) { rank = 1; reason = hasUpdate(i) ? "≤1 jam tersisa" : "Belum ada update"; tone = "warn"; kind = "critical"; }
       else if (wait) { rank = 2; reason = "Menunggu RFO"; tone = "warn"; kind = "waiting_rfo"; }
       else if (nt) { rank = 3; reason = "Assign tim/PIC"; tone = "warn"; kind = "no_team"; }
@@ -326,23 +326,23 @@ export function DashboardPage() {
     if (n > 0) {
       const over = focusRows.filter((r) => r.kind === "overdue").length;
       const parts: string[] = [];
-      if (over) parts.push(`${over === 1 ? "Satu" : over === 2 ? "Dua" : nf0.format(over)} tiket sudah lewat SLA.`);
+      if (over) parts.push(`${over === 1 ? "Satu" : over === 2 ? "Dua" : nf0.format(over)} tiket berstatus Over SLA.`);
       const next = focusRows.find((r) => r.kind !== "overdue");
       if (next) parts.push(`${next.ticket} di ${next.site} ${remLabel(next.rem).toLowerCase()}${next.noTeam ? " dan belum memiliki PIC" : ""}.`);
-      else if (metrics.oldestOverdue) parts.push(`Terlama ${metrics.oldestOverdue.ticket}, lewat ${dur(Math.abs(metrics.oldestOverdue.rem))}.`);
+      else if (metrics.oldestOverdue) parts.push(`Terlama: ${metrics.oldestOverdue.ticket} berstatus Over SLA selama ${dur(Math.abs(metrics.oldestOverdue.rem))}.`);
       return { tone: "crit" as Tone, title: `${n} tiket perlu segera ditangani`, desc: parts.join(" "), cta: "Lihat tiket prioritas" };
     }
     if (d.kAll.pct != null && d.kAll.pct < SLA_TARGET) {
       const worst = [...d.kTeams].filter((t) => t.pct != null).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101))[0];
       return { tone: "warn" as Tone, title: `SLA masih ${nf1.format(SLA_TARGET - d.kAll.pct)} poin di bawah target`, desc: `Perlu +${gap} tiket selesai tepat waktu tanpa breach baru.${worst ? ` Capaian terendah ada di ${worst.team} (${pctText(worst.pct)}).` : ""}`, cta: "Lihat semua tiket" };
     }
-    return { tone: "good" as Tone, title: "Seluruh tiket prioritas terkendali", desc: "Tidak ada tiket yang lewat SLA atau mendekati batas waktu dalam satu jam ke depan.", cta: "Lihat semua tiket" };
+    return { tone: "good" as Tone, title: "Seluruh tiket prioritas terkendali", desc: "Tidak ada tiket berstatus Over SLA atau mendekati batas waktu dalam satu jam ke depan.", cta: "Lihat semua tiket" };
   }, [focusRows, metrics.oldestOverdue, d.kAll.pct, d.kTeams, gap]);
 
   const insights = useMemo<Insight[]>(() => {
     const m = metrics;
     const out: Insight[] = [];
-    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Lewat SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala + ETA, eskalasi koordinator.", filter: "overdue" });
+    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala + ETA, eskalasi koordinator.", filter: "overdue" });
     if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", filter: "critical" });
     if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa owner`, action: "Assign tim/PIC segera.", filter: "no_team" });
     if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", filter: "no_update" });
@@ -415,7 +415,7 @@ export function DashboardPage() {
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
   const risks = [
-    { key: "overdue" as RiskKey, label: "Lewat SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
+    { key: "overdue" as RiskKey, label: "Over SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
     { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", c: "#EA870F", b: "#FFF0D6", spark: riskSpark.critical },
     { key: "waiting_rfo" as RiskKey, label: "Menunggu RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
     { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.hold },
@@ -424,7 +424,7 @@ export function DashboardPage() {
   const chips: { key: RiskKey; label: string; count: number }[] = [
     { key: "all", label: "Semua", count: queue.length },
     { key: "focus", label: "Paling mendesak", count: focusRows.length },
-    { key: "overdue", label: "Lewat SLA", count: metrics.overdue },
+    { key: "overdue", label: "Over SLA", count: metrics.overdue },
     { key: "critical", label: "Kritis", count: metrics.critical },
     { key: "no_team", label: "Belum ada tim", count: metrics.noTeamCount },
     { key: "waiting_rfo", label: "Menunggu RFO", count: metrics.waiting },
@@ -466,7 +466,7 @@ export function DashboardPage() {
             <p className="tj-hero-meta">Target {SLA_TARGET}% · {nf0.format(totalFinal)} tiket final{gap > 0 ? ` · perlu +${gap} tepat waktu` : ""}</p>
             <div className="tj-dist">
               <div><span><i style={{ background: "#87FFCB" }} />Tepat waktu</span><b>{nf0.format(d.kAll.met)}</b></div>
-              <div><span><i style={{ background: "#FFBEA7" }} />Lewat SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
+              <div><span><i style={{ background: "#FFBEA7" }} />Over SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
             </div>
           </div>
           {pct == null && totalFinal === 0 ? (
