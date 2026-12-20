@@ -423,7 +423,7 @@ export function DashboardPage() {
 
   const chips: { key: RiskKey; label: string; count: number }[] = [
     { key: "all", label: "Semua", count: queue.length },
-    { key: "focus", label: "Fokus AI", count: focusRows.length },
+    { key: "focus", label: "Paling mendesak", count: focusRows.length },
     { key: "overdue", label: "Lewat SLA", count: metrics.overdue },
     { key: "critical", label: "Kritis", count: metrics.critical },
     { key: "no_team", label: "Belum ada tim", count: metrics.noTeamCount },
@@ -549,7 +549,7 @@ export function DashboardPage() {
       <section className="tj-row tj-bottom-row">
         <article className="tj-card tj-queue" ref={queueRef} aria-label="Prioritas tiket">
           <div className="tj-queue-head">
-            <h3>{riskFilter === "focus" ? `Fokus AI · ${focusRows.length} tiket` : teamFocus !== "all" ? `Prioritas tiket · ${teamFocus}` : "Prioritas tiket"}</h3>
+            <h3>{riskFilter === "focus" ? `Tiket paling mendesak · ${focusRows.length}` : teamFocus !== "all" ? `Prioritas tiket · ${teamFocus}` : "Prioritas tiket"}</h3>
             <div className="tj-chips">
               {chips.filter((c) => c.key === "all" || c.key === "focus" || c.count > 0).map((c) => (
                 <button key={c.key} className={riskFilter === c.key ? "is-on" : ""} onClick={() => setRiskFilter(c.key)}>{c.label}<b>{c.count}</b></button>
