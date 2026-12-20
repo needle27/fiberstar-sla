@@ -74,7 +74,9 @@
 .tj-grid-v { stroke: rgba(255, 255, 255, .12); }
 .tj-grid-h { stroke: rgba(255, 255, 255, .22); stroke-dasharray: 2 4; }
 .tj-grid-target { stroke: rgba(255, 255, 255, .85); stroke-dasharray: 5 5; }
+.tj-grid-avg { stroke: #FFD28A; stroke-width: 1.5; stroke-dasharray: 6 4; opacity: .95; }
 .tj-axis { fill: rgba(237, 244, 255, .9); font-size: 12px; font-weight: 500; }
+.tj-axis-avg { fill: #FFE3A8; font-size: 11px; font-weight: 700; }
 .tj-line { fill: none; stroke: #84FFCF; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tjDraw 1.1s .2s ease-out forwards; }
 .tj-area { opacity: 0; animation: tjFade .8s .7s ease-out forwards; }
 .tj-dot { fill: var(--tj-accent); stroke: #89FFCF; stroke-width: 2.5; transition: r .15s; }

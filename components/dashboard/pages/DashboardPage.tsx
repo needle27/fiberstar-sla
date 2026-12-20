@@ -131,7 +131,7 @@ function buildTrend(items: Incident[], period: KpiPeriod, now: number): TrendPoi
   });
 }
 
-function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: number }) {
+function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; target: number; average: number | null }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(520);
   const [hover, setHover] = useState<number | null>(null);
@@ -151,6 +151,7 @@ function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: numbe
   const maxV = 100;
   const X = (i: number) => L + (points.length <= 1 ? (w - L - R) / 2 : (i * (w - L - R)) / (points.length - 1));
   const Y = (v: number) => T + ((maxV - v) / (maxV - minV)) * (H - T - B);
+  const avgInRange = average != null && average >= minV && average <= maxV ? average : null;
 
   const defined = points.map((p, i) => ({ ...p, i })).filter((p) => p.pct != null) as (TrendPoint & { i: number; pct: number })[];
   let line = "";
@@ -182,6 +183,12 @@ function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: numbe
             <text x={0} y={Y(v) + 4} className="tj-axis">{v}%</text>
           </g>
         ))}
+        {avgInRange != null && (
+          <g>
+            <line x1={L} x2={w - R} y1={Y(avgInRange)} y2={Y(avgInRange)} className="tj-grid-avg" />
+            <text x={w - R} y={Y(avgInRange) - 6} textAnchor="end" className="tj-axis tj-axis-avg">Rata-rata {pctText(avgInRange)}</text>
+          </g>
+        )}
         {area && <path d={area} fill="url(#tjArea)" className="tj-area" />}
         {line && <path d={line} className="tj-line" pathLength={1} />}
         {defined.map((p) => (
@@ -471,7 +478,7 @@ export function DashboardPage() {
           {pct == null && totalFinal === 0 ? (
             <div className="tj-chart-empty">Belum ada tiket selesai pada periode ini</div>
           ) : (
-            <SlaTrendChart points={trend} target={SLA_TARGET} />
+            <SlaTrendChart points={trend} target={SLA_TARGET} average={pct} />
           )}
         </article>
 
