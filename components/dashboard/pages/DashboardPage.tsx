@@ -562,17 +562,20 @@ export function DashboardPage() {
               <button onClick={() => { setRiskFilter("all"); setTeamFocus("all"); }}>Hapus filter</button>
             </div>
           )}
-          <div className="tj-cols" aria-hidden="true"><span>Tiket & lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
+          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
           {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
             <div className="tj-empty">Tidak ada tiket prioritas untuk filter ini.</div>
           ) : (
             <ul className="tj-rows">
               {filteredQueue.map((x) => (
                 <li key={x.id}>
-                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)}>
-                    <span className="tj-q-site"><b>{x.site}</b><small>{x.ticket}</small></span>
-                    <span className="tj-q-team">{x.team}</span>
-                    <span className="tj-q-reason">{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
+                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)} title={`${x.site} · ${x.ticket}`}>
+                    <span className="tj-q-site">
+                      <b className="tj-q-site-name">{x.site}</b>
+                      <small className="tj-q-ticket">{x.ticket}</small>
+                    </span>
+                    <span className="tj-q-team" title={x.team}><span className="tj-q-mlabel">Tim</span>{x.team}</span>
+                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}><span className="tj-q-mlabel">Hambatan</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>
