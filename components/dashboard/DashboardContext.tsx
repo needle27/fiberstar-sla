@@ -193,9 +193,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [sort, setSort] = useState<Sort>("urgent");
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [theme, setTheme] = useState<ThemeMode>(() => {
-    if (typeof window === "undefined") return "system";
+    if (typeof window === "undefined") return "dark";
     const v = localStorage.getItem(THEME_KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "light" || v === "dark" || v === "system" ? v : "dark";
   });
   const [alertsOn, setAlertsOn] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
