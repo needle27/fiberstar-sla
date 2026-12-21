@@ -4,19 +4,224 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import "./login.css";
 
+/* ---------- Fiber optic inner-city field (canvas) ---------- */
+
+function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: number }> }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    type Node = { x: number; y: number; phase: number; tint: number };
+    type Edge = { a: number; b: number };
+    type Packet = { edge: number; t: number; speed: number };
+
+    let nodes: Node[] = [];
+    let edges: Edge[] = [];
+    let packets: Packet[] = [];
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let lastTime = 0;
+    let nextSpawn = 0;
+    let shiftX = 0;
+    let shiftY = 0;
+
+    const layout = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      build();
+    };
+
+    const build = () => {
+      const cols = Math.max(3, Math.round(width / 210) + 1);
+      const rows = Math.max(3, Math.round(height / 190) + 1);
+      const gapX = width / (cols - 1);
+      const gapY = height / (rows - 1);
+      nodes = [];
+      edges = [];
+      packets = [];
+
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          nodes.push({
+            x: c * gapX + (Math.random() - 0.5) * gapX * 0.32,
+            y: r * gapY + (Math.random() - 0.5) * gapY * 0.32,
+            phase: Math.random() * Math.PI * 2,
+            tint: Math.random(),
+          });
+        }
+      }
+
+      const at = (r: number, c: number) => r * cols + c;
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          if (c < cols - 1) edges.push({ a: at(r, c), b: at(r, c + 1) });
+          if (r < rows - 1) edges.push({ a: at(r, c), b: at(r + 1, c) });
+          if (r < rows - 1 && c < cols - 1 && (r + c) % 2 === 0) edges.push({ a: at(r, c), b: at(r + 1, c + 1) });
+          if (r > 0 && c < cols - 1 && (r + c) % 3 === 0) edges.push({ a: at(r, c), b: at(r - 1, c + 1) });
+        }
+      }
+    };
+
+    const paint = (time: number, dt: number) => {
+      ctx.clearRect(0, 0, width, height);
+
+      const targetX = pointer.current.x * -22;
+      const targetY = pointer.current.y * -18;
+      shiftX += (targetX - shiftX) * 0.06;
+      shiftY += (targetY - shiftY) * 0.06;
+      canvas.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${shiftY.toFixed(2)}px, 0) scale(1.05)`;
+
+      ctx.lineWidth = 1;
+      for (const edge of edges) {
+        const a = nodes[edge.a];
+        const b = nodes[edge.b];
+        if (!a || !b) continue;
+        ctx.strokeStyle = "rgba(243,112,33,0.11)";
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const node of nodes) {
+        const pulse = 0.5 + 0.5 * Math.sin(time / 1500 + node.phase);
+        let rgb = "255,255,255";
+        if (node.tint > 0.945) rgb = "132,204,22";
+        else if (node.tint > 0.885) rgb = "0,180,216";
+        else if (node.tint < 0.42) rgb = "243,112,33";
+
+        const halo = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, 17);
+        halo.addColorStop(0, `rgba(${rgb},${0.1 + pulse * 0.1})`);
+        halo.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 17, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(${rgb},${0.2 + pulse * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 1.5 + pulse * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (time > nextSpawn && edges.length) {
+        nextSpawn = time + 380 + Math.random() * 620;
+        packets.push({
+          edge: Math.floor(Math.random() * edges.length),
+          t: 0,
+          speed: 0.00055 + Math.random() * 0.0007,
+        });
+      }
+
+      packets = packets.filter((packet) => packet.t < 1);
+      for (const packet of packets) {
+        packet.t += packet.speed * dt;
+        const edge = edges[packet.edge];
+        if (!edge) continue;
+        const a = nodes[edge.a];
+        const b = nodes[edge.b];
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const span = Math.hypot(dx, dy) || 1;
+        const ux = dx / span;
+        const uy = dy / span;
+        const x = a.x + dx * packet.t;
+        const y = a.y + dy * packet.t;
+        const tail = 54;
+
+        const trail = ctx.createLinearGradient(x - ux * tail, y - uy * tail, x, y);
+        trail.addColorStop(0, "rgba(243,112,33,0)");
+        trail.addColorStop(0.6, "rgba(243,112,33,0.32)");
+        trail.addColorStop(1, "rgba(255,205,160,0.95)");
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x - ux * tail, y - uy * tail);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        const head = ctx.createRadialGradient(x, y, 0, x, y, 10);
+        head.addColorStop(0, "rgba(255,222,184,0.85)");
+        head.addColorStop(1, "rgba(243,112,33,0)");
+        ctx.fillStyle = head;
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const loop = (time: number) => {
+      const dt = lastTime ? Math.min(48, time - lastTime) : 16;
+      lastTime = time;
+      paint(time, dt);
+      frame = window.requestAnimationFrame(loop);
+    };
+
+    const start = () => {
+      if (reduced || frame) return;
+      lastTime = 0;
+      frame = window.requestAnimationFrame(loop);
+    };
+    const stop = () => {
+      if (!frame) return;
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    };
+
+    layout();
+    if (reduced) paint(0, 0);
+    else start();
+
+    const onResize = () => {
+      layout();
+      if (reduced) paint(0, 0);
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [pointer]);
+
+  return (
+    <div className="fo-network" aria-hidden="true">
+      <canvas ref={canvasRef} />
+    </div>
+  );
+}
+
+/* ---------- Login form ---------- */
+
 function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [show, setShow] = useState(false);
   return (
-    <span className="portal-password">
+    <span className="fo-password">
       <input {...props} type={show ? "text" : "password"} />
       <button
         type="button"
-        className="portal-password-toggle"
+        className="fo-password-toggle"
         onClick={() => setShow((v) => !v)}
         aria-label={show ? "Sembunyikan password" : "Lihat password"}
         aria-pressed={show}
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
           <circle cx="12" cy="12" r="3" />
           {show && <path d="M4 4l16 16" />}
@@ -26,12 +231,12 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
   );
 }
 
-function BrandMark({ small = false }: { small?: boolean }) {
+function BrandGlyph({ size = 28 }: { size?: number }) {
   return (
-    <span className={`landing-mark${small ? " small" : ""}`} aria-hidden="true">
-      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 7v22M8 11v5a5 5 0 0 0 5 5h10a5 5 0 0 0 5-5v-5" />
-        <path d="m18 7-2.3 2.7M18 7l2.3 2.7M8 11l-1.5 2M8 11l1.5 2M28 11l-1.5 2M28 11l1.5 2" />
+    <span className="fo-glyph" aria-hidden="true">
+      <svg viewBox="0 0 36 36" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 7v22M8 12v4a5 5 0 0 0 5 5h10a5 5 0 0 0 5-5v-4" />
+        <path d="m18 7-2.3 2.7M18 7l2.3 2.7M8 12l-1.5 2M8 12l1.5 2M28 12l-1.5 2M28 12l1.5 2" />
       </svg>
     </span>
   );
@@ -52,6 +257,8 @@ function LoginForm() {
   const modalRef = useRef<HTMLElement | null>(null);
   const loginTriggerRef = useRef<HTMLButtonElement | null>(null);
   const mustChangeRef = useRef(false);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     mustChangeRef.current = mustChange;
@@ -68,10 +275,20 @@ function LoginForm() {
     }
   }, [search]);
 
+  // The page is fixed to one screen; nothing may scroll behind it.
+  useEffect(() => {
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+    };
+  }, []);
+
   useEffect(() => {
     if (!loginOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const focusTimer = window.setTimeout(() => {
       modalRef.current?.querySelector<HTMLElement>("[data-modal-initial-focus]")?.focus();
     }, 40);
@@ -100,11 +317,37 @@ function LoginForm() {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
       window.requestAnimationFrame(() => loginTriggerRef.current?.focus());
     };
   }, [loginOpen]);
+
+  /** Sheen + micro-tilt follow the pointer; the fiber layer drifts the other way. */
+  function trackPointer(event: React.PointerEvent<HTMLDivElement>) {
+    pointer.current = {
+      x: (event.clientX / window.innerWidth) * 2 - 1,
+      y: (event.clientY / window.innerHeight) * 2 - 1,
+    };
+    const card = cardRef.current;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const px = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const py = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    card.style.setProperty("--mx", `${(px * 100).toFixed(2)}%`);
+    card.style.setProperty("--my", `${(py * 100).toFixed(2)}%`);
+    card.style.setProperty("--rx", `${((0.5 - py) * 2.4).toFixed(2)}deg`);
+    card.style.setProperty("--ry", `${((px - 0.5) * 2.4).toFixed(2)}deg`);
+  }
+
+  function resetPointer() {
+    pointer.current = { x: 0, y: 0 };
+    const card = cardRef.current;
+    if (!card) return;
+    card.style.setProperty("--mx", "50%");
+    card.style.setProperty("--my", "14%");
+    card.style.setProperty("--rx", "0deg");
+    card.style.setProperty("--ry", "0deg");
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -125,7 +368,9 @@ function LoginForm() {
     if (j.mustSetPassword) {
       setMustChange(true);
       setNotice("Ini login pertama Anda. Buat password baru untuk melanjutkan.");
-      window.requestAnimationFrame(() => modalRef.current?.querySelector<HTMLElement>("[data-modal-initial-focus]")?.focus());
+      if (!window.matchMedia("(pointer: coarse)").matches) {
+        window.requestAnimationFrame(() => modalRef.current?.querySelector<HTMLElement>("[data-modal-initial-focus]")?.focus());
+      }
       return;
     }
     router.replace("/");
@@ -162,143 +407,141 @@ function LoginForm() {
     setLoginOpen(false);
   }
 
+  function openLogin() {
+    setErr("");
+    setLoginOpen(true);
+  }
+
   return (
-    <div className="trident-landing">
-      <div className="landing-grain" aria-hidden="true" />
-      <header className="landing-header">
-        <a className="landing-brand" href="/login" aria-label="TRIDENT JKT, halaman utama">
-          <BrandMark />
-          <span className="landing-brand-name">TRIDENT <b>JKT</b></span>
-        </a>
-        <span className="landing-header-caption">FIBER NETWORK OPERATIONS</span>
-        <span className="landing-secure"><i /> Akses terenkripsi</span>
-        <button
-          ref={loginTriggerRef}
-          type="button"
-          className="landing-login-trigger"
-          aria-haspopup="dialog"
-          aria-controls="login-dialog"
-          onClick={() => { setErr(""); setLoginOpen(true); }}
-        >
-          Login
-          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 10h12M10 4.5l5.5 5.5-5.5 5.5" /></svg>
-        </button>
+    <div className="fo-page" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
+      <FiberField pointer={pointer} />
+      <div className="fo-ambient" aria-hidden="true" />
+      <div className="fo-veil" aria-hidden="true" />
+
+      <header className="fo-top">
+        <BrandGlyph size={22} />
+        <span className="fo-top-name">TRIDENT JKT · Jakarta Raya</span>
       </header>
 
-      <main className="landing-main">
-        <section className="landing-story" aria-labelledby="landing-title">
-          <div className="landing-kicker"><span className="landing-kicker-line" /> RUANG KENDALI JARINGAN</div>
-          <h1 id="landing-title">Jaringan Jakarta,<br /><span>selalu terjaga.</span></h1>
-          <p className="landing-intro">Satu ruang kendali untuk memantau SLA, mengurai gangguan, dan menyelaraskan tim lapangan—sampai layanan kembali pulih.</p>
+      <main className="fo-stage">
+        <div className="fo-card" ref={cardRef}>
+          <div className="fo-card-glass" aria-hidden="true" />
 
-          <div className="fiber-visual" aria-label="Ilustrasi koneksi jaringan fiber yang menghubungkan area operasi">
-            <div className="fiber-visual-top"><span>JARINGAN TERHUBUNG</span><span><i /> OPERASI AKTIF</span></div>
-            <svg className="fiber-map" viewBox="0 0 720 210" fill="none" role="img" aria-labelledby="fiber-title">
-              <title id="fiber-title">Jalur fiber menghubungkan pusat kendali dengan beberapa titik jaringan</title>
-              <defs>
-                <linearGradient id="fiber-flow" x1="54" y1="136" x2="670" y2="58" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="var(--brand)" stopOpacity=".12" />
-                  <stop offset=".52" stopColor="var(--brand)" stopOpacity=".62" />
-                  <stop offset="1" stopColor="var(--brand)" stopOpacity=".9" />
-                </linearGradient>
-                <radialGradient id="node-glow">
-                  <stop stopColor="var(--brand)" stopOpacity=".68" />
-                  <stop offset="1" stopColor="var(--brand)" stopOpacity="0" />
-                </radialGradient>
-              </defs>
-              <path className="fiber-route faint" d="M44 151 150 112 246 132 349 75 452 101 562 48 677 67" />
-              <path className="fiber-route faint route-two" d="m150 112 7-70 88 90m104-57 21 93 82-67m110-53 19 103 106-84" />
-              <path className="fiber-route route-main" d="M44 151 150 112 246 132 349 75 452 101 562 48 677 67" />
-              <path className="fiber-route route-pulse" d="M44 151 150 112 246 132 349 75 452 101 562 48 677 67" />
-              {[[44,151], [150,112], [157,42], [246,132], [349,75], [370,168], [452,101], [562,48], [581,151], [677,67]].map(([cx, cy], index) => (
-                <g key={`${cx}-${cy}`} className={`fiber-node node-${index}`}>
-                  <circle cx={cx} cy={cy} r="21" fill="url(#node-glow)" />
-                  <circle cx={cx} cy={cy} r={index === 0 || index === 6 ? "4" : "2.5"} fill={index === 0 || index === 6 ? "var(--brand)" : "var(--ok)"} />
-                  <circle cx={cx} cy={cy} r="7" stroke="var(--ok)" strokeOpacity=".3" />
-                </g>
-              ))}
-              <text x="28" y="188">PUSAT KENDALI</text>
-              <text x="415" y="137">JAKARTA</text>
-              <text x="614" y="99">AREA</text>
-            </svg>
-            <div className="fiber-visual-bottom"><span>Koordinasi lebih jernih.</span><span>Respons lebih terukur.</span></div>
+          <p className="fo-badge">
+            <span className="fo-badge-dot" aria-hidden="true" />
+            FIBERSTAR · CONNECTING INDONESIA
+          </p>
+
+          <h1 className="fo-title">
+            <span>Field Operation</span>
+            <span>Jakarta Raya</span>
+          </h1>
+
+          <p className="fo-moto">Do Better.</p>
+          <p className="fo-tagline">Connecting the future with field operations Jakarta Raya.</p>
+
+          <div className="fo-metrics">
+            <div className="fo-metric">
+              <span className="fo-metric-label">SLA</span>
+              <span className="fo-metric-value">6 <small>Jam</small></span>
+            </div>
+            <div className="fo-metric">
+              <span className="fo-metric-label">KPI</span>
+              <span className="fo-metric-value">95<small>%</small></span>
+            </div>
           </div>
 
-          <div className="landing-capabilities" aria-label="Fitur utama">
-            <div><span className="capability-icon">01</span><span><b>Pantau SLA</b><small>Waktu dan status tiket</small></span></div>
-            <div><span className="capability-icon">02</span><span><b>Satukan tim</b><small>Progres dalam satu alur</small></span></div>
-            <div><span className="capability-icon">03</span><span><b>Jaga kontinuitas</b><small>Dari laporan hingga pulih</small></span></div>
-          </div>
-        </section>
+          <button
+            ref={loginTriggerRef}
+            type="button"
+            className="fo-cta"
+            aria-haspopup="dialog"
+            aria-controls="login-dialog"
+            onClick={openLogin}
+          >
+            Masuk
+          </button>
+        </div>
       </main>
+
+      <footer className="fo-foot">
+        Akses dibuat oleh Superuser. Login pertama wajib ganti password.
+      </footer>
 
       {loginOpen && (
         <div
-          className="login-modal-backdrop"
+          className="fo-scrim"
           role="presentation"
           onClick={(event) => { if (event.target === event.currentTarget) closeLogin(); }}
         >
-          <section className="login-modal" id="login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-dialog-title" aria-describedby="login-dialog-description" ref={modalRef}>
+          <section
+            className="fo-modal"
+            id="login-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="login-dialog-title"
+            aria-describedby="login-dialog-description"
+            ref={modalRef}
+          >
             {!mustChange && (
-              <button type="button" className="login-modal-close" onClick={closeLogin} aria-label="Tutup login" data-modal-initial-focus>
-                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+              <button type="button" className="fo-modal-close" onClick={closeLogin} aria-label="Tutup login" data-modal-initial-focus>
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
               </button>
             )}
-            <div className="access-card">
-              <div className="access-card-top"><BrandMark small /><span>TRIDENT JKT <i>•</i> SECURE PORTAL</span></div>
-              <div className="access-heading">
-                <span className="access-overline">{mustChange ? "KEAMANAN AKUN" : "SELAMAT DATANG KEMBALI"}</span>
-                <h2 id="login-dialog-title">{mustChange ? "Perbarui akses Anda" : "Masuk ke ruang kendali"}</h2>
-                <p id="login-dialog-description">{mustChange ? "Buat password baru sebelum melanjutkan." : "Gunakan akun yang diberikan oleh administrator Anda."}</p>
-              </div>
 
-              <form className="access-form" onSubmit={mustChange ? submitChange : submit}>
-                {!mustChange ? (
-                  <>
-                    <label className="access-field">
-                      <span>Nama pengguna</span>
-                      <input className="access-input" type="text" placeholder="Masukkan nama pengguna" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" required />
-                    </label>
-                    <label className="access-field">
-                      <span>Password</span>
-                      <PasswordInput className="access-input" placeholder="Masukkan password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required />
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <label className="access-field">
-                      <span>Password baru</span>
-                      <PasswordInput className="access-input" placeholder="Minimal 8 karakter" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={8} required data-modal-initial-focus />
-                    </label>
-                    <label className="access-field">
-                      <span>Ulangi password baru</span>
-                      <PasswordInput className="access-input" placeholder="Ketik ulang password baru" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" minLength={8} required />
-                    </label>
-                  </>
-                )}
-
-                {notice && <div className="access-message notice" role="status">{notice}</div>}
-                {err && <div className="access-message error" role="alert">{err}</div>}
-                <button className="access-submit" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
-                  <span>{busy ? "Memproses…" : mustChange ? "Simpan password baru" : "Masuk dengan aman"}</span>
-                  {!busy && <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 10h12M10 4.5l5.5 5.5-5.5 5.5" /></svg>}
-                </button>
-              </form>
-
-              <div className="access-assurance"><span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg> Akses khusus personel</span><span>JAKARTA RAYA</span></div>
+            <div className="fo-modal-head">
+              <BrandGlyph size={24} />
+              <span>TRIDENT JKT · Jakarta Raya</span>
             </div>
+            <h2 id="login-dialog-title">{mustChange ? "Buat password baru" : "Masuk"}</h2>
+            <p id="login-dialog-description">
+              {mustChange
+                ? "Password lama tidak dipakai lagi setelah ini. Minimal delapan karakter."
+                : "Gunakan akun yang diberikan administrator."}
+            </p>
+
+            <form className="fo-form" onSubmit={mustChange ? submitChange : submit}>
+              {!mustChange ? (
+                <>
+                  <label className="fo-field">
+                    <span>Nama pengguna</span>
+                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required />
+                  </label>
+                  <label className="fo-field">
+                    <span>Password</span>
+                    <PasswordInput className="fo-input" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" placeholder="Password" required />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="fo-field">
+                    <span>Password baru</span>
+                    <PasswordInput className="fo-input" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" placeholder="Minimal 8 karakter" minLength={8} required data-modal-initial-focus />
+                  </label>
+                  <label className="fo-field">
+                    <span>Ulangi password baru</span>
+                    <PasswordInput className="fo-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" placeholder="Ketik ulang" minLength={8} required />
+                  </label>
+                </>
+              )}
+
+              {notice && <p className="fo-message notice" role="status">{notice}</p>}
+              {err && <p className="fo-message error" role="alert">{err}</p>}
+
+              <button className="fo-cta" type="submit" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
+                {busy ? "Memproses…" : mustChange ? "Simpan password baru" : "Masuk"}
+              </button>
+            </form>
           </section>
         </div>
       )}
-
-      <footer className="landing-footer"><span>© TRIDENT JKT</span><span>JAKARTA</span><span>Built for continuity.</span></footer>
     </div>
   );
 }
 
 export default function Login() {
   return (
-    <Suspense fallback={<main className="trident-landing loading-state"><span className="loading-orbit" />Memuat ruang kendali…</main>}>
+    <Suspense fallback={<main className="fo-page" />}>
       <LoginForm />
     </Suspense>
   );
