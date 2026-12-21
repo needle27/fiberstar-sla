@@ -32,9 +32,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap,
           // lalu samakan meta theme-color (warna strip status bar) dengan tema aplikasi.
+          // Default: dark (sesuai preferensi tampilan dashboard).
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('trident_theme_v1');var d=t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';var c=d?'#0F1014':'#FDFDFD';var m=document.querySelector('meta[name=\"theme-color\"]');if(!m){m=document.createElement('meta');m.setAttribute('name','theme-color');document.head.appendChild(m);}m.setAttribute('content',c);m.removeAttribute('media');}catch(e){}",
+              "try{var t=localStorage.getItem('trident_theme_v1');var d=t==='light'?false:(t==='system'?window.matchMedia('(prefers-color-scheme: dark)').matches:true);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light';var c=d?'#0F1014':'#FDFDFD';var m=document.querySelector('meta[name=\"theme-color\"]');if(!m){m=document.createElement('meta');m.setAttribute('name','theme-color');document.head.appendChild(m);}m.setAttribute('content',c);m.removeAttribute('media');}catch(e){}",
           }}
         />
         {children}

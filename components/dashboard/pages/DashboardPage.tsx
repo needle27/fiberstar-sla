@@ -131,7 +131,7 @@ function buildTrend(items: Incident[], period: KpiPeriod, now: number): TrendPoi
   });
 }
 
-function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: number }) {
+function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; target: number; average: number | null }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(520);
   const [hover, setHover] = useState<number | null>(null);
@@ -151,6 +151,7 @@ function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: numbe
   const maxV = 100;
   const X = (i: number) => L + (points.length <= 1 ? (w - L - R) / 2 : (i * (w - L - R)) / (points.length - 1));
   const Y = (v: number) => T + ((maxV - v) / (maxV - minV)) * (H - T - B);
+  const avgInRange = average != null && average >= minV && average <= maxV ? average : null;
 
   const defined = points.map((p, i) => ({ ...p, i })).filter((p) => p.pct != null) as (TrendPoint & { i: number; pct: number })[];
   let line = "";
@@ -182,6 +183,12 @@ function SlaTrendChart({ points, target }: { points: TrendPoint[]; target: numbe
             <text x={0} y={Y(v) + 4} className="tj-axis">{v}%</text>
           </g>
         ))}
+        {avgInRange != null && (
+          <g>
+            <line x1={L} x2={w - R} y1={Y(avgInRange)} y2={Y(avgInRange)} className="tj-grid-avg" />
+            <text x={w - R} y={Y(avgInRange) - 6} textAnchor="end" className="tj-axis tj-axis-avg">Rata-rata {pctText(avgInRange)}</text>
+          </g>
+        )}
         {area && <path d={area} fill="url(#tjArea)" className="tj-area" />}
         {line && <path d={line} className="tj-line" pathLength={1} />}
         {defined.map((p) => (
@@ -435,7 +442,6 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <h2 className="tj-title">Dashboard</h2>
           <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
@@ -472,7 +478,7 @@ export function DashboardPage() {
           {pct == null && totalFinal === 0 ? (
             <div className="tj-chart-empty">Belum ada tiket selesai pada periode ini</div>
           ) : (
-            <SlaTrendChart points={trend} target={SLA_TARGET} />
+            <SlaTrendChart points={trend} target={SLA_TARGET} average={pct} />
           )}
         </article>
 
@@ -562,17 +568,20 @@ export function DashboardPage() {
               <button onClick={() => { setRiskFilter("all"); setTeamFocus("all"); }}>Hapus filter</button>
             </div>
           )}
-          <div className="tj-cols" aria-hidden="true"><span>Tiket & lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
+          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
           {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
             <div className="tj-empty">Tidak ada tiket prioritas untuk filter ini.</div>
           ) : (
             <ul className="tj-rows">
               {filteredQueue.map((x) => (
                 <li key={x.id}>
-                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)}>
-                    <span className="tj-q-site"><b>{x.site}</b><small>{x.ticket}</small></span>
-                    <span className="tj-q-team">{x.team}</span>
-                    <span className="tj-q-reason">{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
+                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)} title={`${x.site} · ${x.ticket}`}>
+                    <span className="tj-q-site">
+                      <b className="tj-q-site-name">{x.site}</b>
+                      <small className="tj-q-ticket">{x.ticket}</small>
+                    </span>
+                    <span className="tj-q-team" title={x.team}><span className="tj-q-mlabel">Tim</span>{x.team}</span>
+                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}><span className="tj-q-mlabel">Hambatan</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>
