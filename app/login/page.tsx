@@ -75,6 +75,9 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
 
     const paint = (time: number, dt: number) => {
       ctx.clearRect(0, 0, width, height);
+      const lightTheme = document.documentElement.dataset.theme === "light";
+      const fiber = lightTheme ? "194,65,12" : "243,112,33";
+      const fiberHead = lightTheme ? "255,224,204" : "255,222,184";
 
       const targetX = pointer.current.x * -22;
       const targetY = pointer.current.y * -18;
@@ -87,7 +90,7 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
         const a = nodes[edge.a];
         const b = nodes[edge.b];
         if (!a || !b) continue;
-        ctx.strokeStyle = "rgba(243,112,33,0.11)";
+        ctx.strokeStyle = lightTheme ? "rgba(194,65,12,0.14)" : "rgba(243,112,33,0.11)";
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -96,10 +99,10 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
 
       for (const node of nodes) {
         const pulse = 0.5 + 0.5 * Math.sin(time / 1500 + node.phase);
-        let rgb = "255,255,255";
+        let rgb = lightTheme ? "63,55,47" : "255,255,255";
         if (node.tint > 0.945) rgb = "132,204,22";
         else if (node.tint > 0.885) rgb = "0,180,216";
-        else if (node.tint < 0.42) rgb = "243,112,33";
+        else if (node.tint < 0.42) rgb = fiber;
 
         const halo = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, 17);
         halo.addColorStop(0, `rgba(${rgb},${0.1 + pulse * 0.1})`);
@@ -142,9 +145,9 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
         const tail = 54;
 
         const trail = ctx.createLinearGradient(x - ux * tail, y - uy * tail, x, y);
-        trail.addColorStop(0, "rgba(243,112,33,0)");
-        trail.addColorStop(0.6, "rgba(243,112,33,0.32)");
-        trail.addColorStop(1, "rgba(255,205,160,0.95)");
+        trail.addColorStop(0, `rgba(${fiber},0)`);
+        trail.addColorStop(0.6, `rgba(${fiber},0.32)`);
+        trail.addColorStop(1, `rgba(${fiberHead},0.95)`);
         ctx.strokeStyle = trail;
         ctx.lineWidth = 1.6;
         ctx.lineCap = "round";
@@ -154,8 +157,8 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
         ctx.stroke();
 
         const head = ctx.createRadialGradient(x, y, 0, x, y, 10);
-        head.addColorStop(0, "rgba(255,222,184,0.85)");
-        head.addColorStop(1, "rgba(243,112,33,0)");
+        head.addColorStop(0, `rgba(${fiberHead},0.85)`);
+        head.addColorStop(1, `rgba(${fiber},0)`);
         ctx.fillStyle = head;
         ctx.beginPath();
         ctx.arc(x, y, 10, 0, Math.PI * 2);
