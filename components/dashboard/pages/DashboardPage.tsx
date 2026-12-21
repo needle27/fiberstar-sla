@@ -243,7 +243,7 @@ const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j
 export function DashboardPage() {
   const d = useDashboard();
   const router = useRouter();
-  const canViewDashboard = d.me?.role === "SUPER_ADMIN" || d.me?.role === "LEADER_AREA";
+  const canViewDashboard = d.me?.role === "SUPER_ADMIN" || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const [riskFilter, setRiskFilter] = useState<RiskKey>("all");
   const [teamFocus, setTeamFocus] = useState<string>("all");
   const [selectedTeamCode, setSelectedTeamCode] = useState<string>("all");

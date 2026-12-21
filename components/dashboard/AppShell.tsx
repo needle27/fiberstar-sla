@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
   const pathname = usePathname();
   const isSuper = d.me?.role === "SUPER_ADMIN";
-  const canDashboard = isSuper || d.me?.role === "LEADER_AREA";
+  const canDashboard = isSuper || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [pullHeight, setPullHeight] = useState(0);
