@@ -294,6 +294,15 @@ function parseBlock(block: string, now: number): Incident | null {
       return;
     }
 
+    // "Last physical up time : yyyy-mm-dd hh:mm:ss UTC+07:00" = waktu link up (SLA berhenti).
+    // Dicek sebelum blok RFO agar baris ini tidak terbuang saat berada di dalam bagian RFO.
+    if (t.toLowerCase().startsWith("last physical up time")) {
+      const up = parseExplicit(t.slice(t.indexOf(":") + 1));
+      if (up !== null && (linkUpAt === null || up > linkUpAt)) linkUpAt = up;
+      if (!inRfo) { section = "diagnostics"; lastKey = null; }
+      return;
+    }
+
     if (rfoHeading.test(t)) {
       inRfo = true;
       section = "diagnostics";
@@ -350,12 +359,6 @@ function parseBlock(block: string, now: number): Incident | null {
     const low = t.toLowerCase();
     if (low.startsWith("interface") && low.includes("description")) { section = "diagnostics"; lastKey = null; return; }
     if (low.startsWith("port") && low.includes("operate")) { section = "diagnostics"; lastKey = null; return; }
-    // Bagian "Last physical up time" dan seterusnya berisi status interface (Rx/Tx, up/down), bukan action item.
-    if (low.startsWith("last physical up time")) {
-      const up = parseExplicit(t.slice(t.indexOf(":") + 1));
-      if (up !== null && (linkUpAt === null || up > linkUpAt)) linkUpAt = up;
-      section = "diagnostics"; lastKey = null; return;
-    }
 
     if (isoStamp.test(t)) { section = "diagnostics"; lastKey = null; return; }
     const logM = t.match(dmyLogLine);
