@@ -444,8 +444,9 @@ function emptyKpi(): KpiAcc {
   return { total: 0, met: 0, breached: 0, running: 0, paused: 0, pct: null, mttrSeconds: null, _durSum: 0, _durCnt: 0 };
 }
 
-function addKpi(k: KpiAcc, i: Incident, now: number) {
+function addKpi(k: KpiAcc, i: Incident, now: number, support = false) {
   k.total++;
+  if (support) return;
   if (i.isResolved) {
     if (signedRemaining(i, now) >= 0) k.met++;
     else k.breached++;
@@ -504,6 +505,14 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   const needed = neededForSlaTarget(k.met, k.breached);
   if (k.pct == null) {
     const active = k.running + k.paused;
+    if (k.total > 0 && active === 0) {
+      return {
+        tier: "standby",
+        tierLabel: "Support",
+        motivation: `Membantu ${k.total} tiket. SLA dihitung di tim utama.`,
+        neededForTarget: 0,
+      };
+    }
     return {
       tier: "standby",
       tierLabel: "Running",
@@ -557,10 +566,11 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
   for (const i of list) {
     const codes = splitTeamCodes(i.tim);
     const assigned = codes.length ? codes : ["Unassigned"];
-    for (const code of assigned) {
+    assigned.forEach((code, index) => {
       if (!m.has(code)) m.set(code, emptyKpi());
-      addKpi(m.get(code)!, i, now); // 1A: tiket dihitung ke semua tim yang terlibat
-    }
+      // Tim pertama menanggung SLA. Tim support hanya tercatat sebagai tiket yang ditangani.
+      addKpi(m.get(code)!, i, now, index > 0);
+    });
   }
   const sorted = [...m.entries()]
     .map(([code, acc]) => {

@@ -269,9 +269,7 @@ function BottleneckSummaryItem({
         <ul className="dash-bn-ticket-list">
           {tickets.map((ticket) => {
             const location = ticket.location && ticket.location !== ticket.title ? ticket.location : null;
-            const detail = [location, ticket.bottleneck && `${ticket.bottleneck.label}: ${dur(ticket.bottleneck.ms / 1000)}`]
-              .filter(Boolean)
-              .join(" · ");
+            const detail = [location, ticket.detail].filter(Boolean).join(" · ");
             return (
               <li key={ticket.id}>
                 <button type="button" className="dash-bn-ticket" onClick={() => onOpen(ticket.id)}>
@@ -606,7 +604,7 @@ export function DashboardPage() {
           <div className="dash-bn-head">
             <div className="dash-bn-title">
               <h3>Bottleneck tiket selesai</h3>
-              <small>Berdasarkan tanggal tiket selesai pada periode terpilih</small>
+              <small>Tiket selesai pada periode terpilih</small>
             </div>
             <span>{bottleneck.count} tiket · {bottleneck.overSla} over SLA</span>
           </div>
@@ -633,7 +631,7 @@ export function DashboardPage() {
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
-                <small className="dash-bn-note">Satu tiket dapat masuk ke beberapa kategori penyebab.</small>
+                <small className="dash-bn-note">Satu tiket bisa masuk lebih dari satu kategori.</small>
               </section>
             </div>
           )}

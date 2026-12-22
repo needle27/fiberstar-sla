@@ -12,9 +12,9 @@ const ONSITE_RE = /\bonsite\b|on\s*site|sampai\s*(di\s*)?lokasi|tiba\s*(di\s*)?l
 const HOLD_START_RE = /\btt\s*sc\b|stop\s*clock|req\s*hold|\bhold\b/i;
 const HOLD_END_RE = /\blanjut|resume|unhold|continue|tt\s*cont\b/i;
 const LINK_UP_RE = /link\s*up/i;
-const EXTERNAL_RE = /\bPU\b|bina\s*marga|dinas|instansi|izin|warga|polisi|satpol|pemerintah/i;
-const FIELD_COND_RE = /keras|ramai|macet|lalu\s*lintas|pedagang|hujan|banjir|sulit/i;
-const TECH_RE = /joint|core|otdr|dpfo|\bjb\b|splice|repair|ukur|pengupasan|sambung/i;
+const EXTERNAL_RE = /\bPU\b|\bbina\s*marga|\bdinas|\binstansi|\bizin|\bwarga|\bpolisi|\bsatpol|\bpemerintah/i;
+const FIELD_COND_RE = /\bkeras|\bramai|\bmacet|\blalu\s*lintas|\bpedagang|\bhujan|\bbanjir|\bsulit/i;
+const TECH_RE = /\bjoint|\bcore\b|\botdr|\bdpfo|\bjb\b|\bsplice|\brepair|\b(peng)?ukur|\bpengupasan|\bsambung/i;
 
 export type Stage = "dispatch" | "travel" | "pause" | "hold" | "field" | "recovery";
 
@@ -23,7 +23,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   travel: "Perjalanan",
   pause: "Jeda tanpa update",
   hold: "Hold",
-  field: "Kerja lapangan",
+  field: "Kerja lapangan (sisa waktu)",
   recovery: "Pemulihan (link up ke done)",
 };
 
@@ -89,7 +89,7 @@ export function holdCategory(reason: string): string {
   if (/divisi|tim\s*lain|other|support|material|jalur|route/.test(r)) return "Lintas tim/divisi";
   if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal: akses/izin";
   if (/customer|pelanggan|user/.test(r)) return "Eksternal: pelanggan";
-  if (/pln|cuaca|weather|hujan/.test(r)) return "Eksternal: PLN/cuaca";
+  if (/\bpln\b|\bcuaca|weather|\bhujan/.test(r)) return "Eksternal: PLN/cuaca";
   if (FIELD_COND_RE.test(r) || /lalulintas|lalu\s*lintas|pedagang|macet/.test(r)) return "Kondisi lapangan";
   return "Lainnya";
 }
@@ -175,7 +175,8 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
 
   const stages = (Object.keys(STAGE_LABEL) as Stage[]).map((key) => ({ key, label: STAGE_LABEL[key], ms: stageMs[key] }));
   const stageTotalMs = stages.reduce((sum, stage) => sum + stage.ms, 0);
-  const top = [...stages].sort((a, b) => b.ms - a.ms)[0];
+  const measured = stages.filter((s) => s.key !== "field" && s.ms > 0).sort((a, b) => b.ms - a.ms);
+  const top = measured[0] ?? stages.find((s) => s.key === "field");
   const bottleneck = top && top.ms > 0 && stageTotalMs > 0
     ? { key: top.key, label: top.label, ms: top.ms, pct: (top.ms / stageTotalMs) * 100 }
     : null;
@@ -183,7 +184,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
   const causes: Cause[] = [];
   if (stageMs.dispatch > DISPATCH_FLAG_MS) {
     causes.push({
-      category: "Dispatch internal",
+      category: "Dispatch lambat",
       stage: "dispatch",
       evidence: [
         `TT release ${fmt(startAt)}`,
@@ -243,6 +244,7 @@ export type BottleneckTicket = {
   title: string;
   location: string;
   bottleneck: { label: string; ms: number } | null;
+  detail: string;
 };
 
 export type BottleneckSummary = {
@@ -251,6 +253,14 @@ export type BottleneckSummary = {
   byStage: { key: Stage; label: string; count: number; totalMs: number; tickets: BottleneckTicket[] }[];
   byCategory: { category: string; count: number; tickets: BottleneckTicket[] }[];
 };
+
+function causeDetail(c: Cause, a: RfoAnalysis): string {
+  if (c.stage === "dispatch") {
+    const ms = a.stages.find((s) => s.key === "dispatch")?.ms ?? 0;
+    return `Dispatch ${dur(ms)}, alasan tidak tercatat`;
+  }
+  return c.evidence[0] ?? c.category;
+}
 
 /** Ringkasan bottleneck dan penyebab untuk sekumpulan tiket yang sudah link up / selesai. */
 export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
@@ -262,7 +272,7 @@ export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
     if (!a) continue;
     count++;
     if (a.overSla) overSla++;
-    const ticket: BottleneckTicket = {
+    const base = {
       id: i.id,
       ticket: i.ticket,
       title: i.title,
@@ -273,13 +283,14 @@ export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
       const s = stageMap.get(a.bottleneck.key) ?? { count: 0, totalMs: 0, tickets: [] };
       s.count++;
       s.totalMs += a.bottleneck.ms;
-      s.tickets.push(ticket);
+      s.tickets.push({ ...base, detail: `${a.bottleneck.label}: ${dur(a.bottleneck.ms)}` });
       stageMap.set(a.bottleneck.key, s);
     }
     for (const category of new Set(a.causes.map((x) => x.category))) {
+      const related = a.causes.filter((x) => x.category === category);
       const c = catMap.get(category) ?? { count: 0, tickets: [] };
       c.count++;
-      c.tickets.push(ticket);
+      c.tickets.push({ ...base, detail: causeDetail(related[0], a) + (related.length > 1 ? ` (+${related.length - 1})` : "") });
       catMap.set(category, c);
     }
   }
