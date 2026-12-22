@@ -196,15 +196,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {d.toast && (
-        <div className={`toast${d.toast.err ? " err" : ""}`} role="status">
-          <span className="toast-msg">{d.toast.msg}</span>
-          {d.toast.err && d.pendingCount > 0 && (
-            <span className="toast-actions">
-              <button onClick={() => void d.flushQueue()}>Retry</button>
-              <button onClick={d.discardQueue}>Discard</button>
-            </span>
-          )}
-          <button className="toast-x" onClick={d.dismissToast} aria-label="Close message"><Icon name="close" size={15} /></button>
+        <div className={`toast${d.toast.err ? " err" : ""}`} role="status" aria-live="polite">
+          <span className="toast-ico" aria-hidden="true">{logo}</span>
+          <div className="toast-body">
+            <div className="toast-head">
+              <b>TRIDENT JKT</b>
+              <span>{d.toast.err ? "Gagal" : "Sekarang"}</span>
+            </div>
+            <span className="toast-msg">{d.toast.msg}</span>
+            {d.toast.err && d.pendingCount > 0 && (
+              <span className="toast-actions">
+                <button onClick={() => void d.flushQueue()}>Coba lagi</button>
+                <button onClick={d.discardQueue}>Buang</button>
+              </span>
+            )}
+          </div>
+          <button className="toast-x" onClick={d.dismissToast} aria-label="Tutup pesan"><Icon name="close" size={13} /></button>
         </div>
       )}
 
