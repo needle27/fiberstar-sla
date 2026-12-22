@@ -1213,3 +1213,7 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 /* Tap feedback halus untuk semua item klik */
 .ticket-row, .ticket-card, .manage-row, .rank-card, .side-item, .bn-item { -webkit-tap-highlight-color: transparent; }
 .ticket-row:active, .ticket-card:active, .manage-row:active { transform: scale(0.985); }
+
+/* Logo TRIDENT JKT sekarang tautan ke Dashboard */
+.side-brand, .mh-brand { text-decoration: none; color: inherit; }
+.side-brand:hover, .mh-brand:hover { opacity: 0.85; }

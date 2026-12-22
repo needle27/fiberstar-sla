@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <aside className="sidebar">
-        <div className="side-brand">{logo}<span>TRIDENT <b>JKT</b></span></div>
+        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard">{logo}<span>TRIDENT <b>JKT</b></span></Link>
         <nav className="side-nav" aria-label="Main navigation">
           {navItems.filter((n) => n.href !== "/users").map((n) => {
             const active = pathname === n.href;
@@ -157,13 +157,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="workspace">
         <header className="mobile-header">
-          <span className="mh-brand">
+          <Link href="/" className="mh-brand" aria-label="TRIDENT JKT, ke Dashboard">
             {logo}
             <span className="mh-text">
               <b className="mh-title">TRIDENT JKT</b>
               <small className="mh-motto">Jakarta Raya — Do Better</small>
             </span>
-          </span>
+          </Link>
           <span className="sync-state" title={d.me?.username}>
             <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
           </span>
