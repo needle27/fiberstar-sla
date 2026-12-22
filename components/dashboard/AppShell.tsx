@@ -161,7 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {logo}
             <span className="mh-text">
               <b className="mh-title">TRIDENT JKT</b>
-              <small className="mh-motto">Jakarta Raya</small>
+              <small className="mh-motto">Jakarta Raya — Do Better</small>
             </span>
           </Link>
           <span className="sync-state" title={d.me?.username}>

@@ -440,7 +440,7 @@ function LoginForm() {
             <span>Jakarta Raya</span>
           </h1>
 
-          <p className="fo-moto">Monitoring SLA Fiber</p>
+          <p className="fo-moto">Do Better.</p>
           <p className="fo-tagline">Pantau tiket, SLA, dan KPI tim lapangan dalam satu layar.</p>
 
           <div className="fo-metrics">
