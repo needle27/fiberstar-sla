@@ -42,6 +42,7 @@ export type RfoAnalysis = {
   bottleneck: { key: Stage; label: string; ms: number; pct: number } | null;
   holds: HoldPeriod[];
   causes: Cause[];
+  rootCause: { label: string; evidence: string | null };
   draft: string;
 };
 
@@ -59,6 +60,23 @@ export function parseLog(i: Incident): LogEntry[] {
     out.push({ at, msg: (m[5] ?? "").trim() });
   }
   return out.sort((a, b) => a.at - b.at);
+}
+
+const ROOT_CAUSES: { re: RegExp; label: string }[] = [
+  { re: /\bcut\b|putus/i, label: "Kabel putus (cut)" },
+  { re: /\bLOS\b|loss\s*of\s*signal/i, label: "Loss of signal (LOS)" },
+  { re: /redaman|power\s*(rendah|low|drop)|\bdB\b/i, label: "Redaman/power di luar batas" },
+  { re: /kabel\s*(rusak|terganggu)|damage/i, label: "Kabel rusak" },
+  { re: /perangkat|\bOLT\b|hardware|port\s*(mati|down)/i, label: "Gangguan perangkat/port" },
+];
+
+/** Akar masalah teknis dari log (bukan nama pelanggan/lokasi). */
+export function detectRootCause(entries: LogEntry[]): { label: string; evidence: string | null } {
+  for (const r of ROOT_CAUSES) {
+    const hit = entries.find((e) => r.re.test(e.msg));
+    if (hit) return { label: r.label, evidence: `${fmt(hit.at)} — ${hit.msg}` };
+  }
+  return { label: "Link down, akar masalah belum terdeteksi dari log", evidence: null };
 }
 
 const reasonText = (msg: string) => {
@@ -179,11 +197,12 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
   const effectiveSec = totalMs / 1000 - (i.pausedSeconds ?? 0) - logHoldSec;
   const overSla = effectiveSec > slaSec;
 
-  const problem = i.notes?.startsWith("RFO:") ? i.notes.slice(4).trim() : (i.title || i.location || "-");
+  const root = detectRootCause(within);
+  const problem = root.label;
   const keyLines = within.filter((e) => e.msg && (DISPATCH_RE.test(e.msg) || ONSITE_RE.test(e.msg) || HOLD_START_RE.test(e.msg) || TECH_RE.test(e.msg) || LINK_UP_RE.test(e.msg))).slice(0, 8);
   const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? ` — ${c.evidence[0]}` : ""}`);
   const draft = [
-    `PROBLEM: ${problem}`,
+    `PROBLEM: ${problem}${root.evidence ? ` (bukti: ${root.evidence})` : ""}`,
     "ACTION:",
     ...keyLines.map((e) => `- ${fmt(e.at)} — ${e.msg}`),
     `IMPACT: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Lewat SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
@@ -197,7 +216,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
 
   return {
     startAt, stopAt, totalMs, slaHours: i.slaHours, slaSec, overSla,
-    stages, bottleneck, holds, causes, draft,
+    stages, bottleneck, holds, causes, rootCause: root, draft,
   };
 }
 

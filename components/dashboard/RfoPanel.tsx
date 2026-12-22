@@ -28,6 +28,10 @@ export function RfoPanel({ incident }: { incident: Incident }) {
         <span className="mono">{dur(a.totalMs)}</span>
         <span className="muted">dari {a.slaHours} jam SLA</span>
       </p>
+      <p className="rfo-bottleneck">
+        Akar masalah: <b>{a.rootCause.label}</b>
+        {a.rootCause.evidence && <small className="muted"> · {a.rootCause.evidence}</small>}
+      </p>
       {a.bottleneck && (
         <p className="rfo-bottleneck">
           Bottleneck: <b>{a.bottleneck.label}</b> · {dur(a.bottleneck.ms)} ({a.bottleneck.pct.toFixed(0)}%)
