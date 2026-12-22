@@ -132,7 +132,9 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <p className="version-note">TRIDENT JKT · SLA operations panel</p>
+      <p className="version-note">
+        TRIDENT JKT · SLA operations panel · {process.env.NEXT_PUBLIC_APP_VERSION} · {process.env.NEXT_PUBLIC_APP_COMMIT} · build {process.env.NEXT_PUBLIC_APP_BUILD_DATE}
+      </p>
     </div>
   );
 }

@@ -62,6 +62,10 @@ export const isOverdue = (i: Incident, now: number) =>
 export const isLate = (i: Incident, now: number) =>
   isOverdue(i, now) || (isStopped(i) && signedRemaining(i, now) < 0);
 
+/** Tiket Done yang diselesaikan setelah deadline SLA. */
+export const isDoneLate = (i: Incident, now: number) =>
+  i.isResolved && signedRemaining(i, now) < 0;
+
 export function isCritical(i: Incident, now: number) {
   if (isStopped(i) || i.isPaused) return false;
   const r = signedRemaining(i, now);
@@ -177,7 +181,7 @@ export function counts(list: Incident[], now: number) {
       continue;
     }
     c.all++;
-    if (isLate(i, now)) c.late++;
+    if (isDoneLate(i, now)) c.late++;
     if (i.isResolved) c.resolved++;
     else {
       if (i.isPaused) c.paused++;
@@ -225,7 +229,7 @@ export function visible(list: Incident[], filter: Filter, sort: Sort, query: str
       case "active": return !i.isResolved && !i.isPaused;
       case "critical": return isCritical(i, now);
       case "overdue": return isOverdue(i, now);
-      case "late": return isLate(i, now);
+      case "late": return isDoneLate(i, now);
       case "paused": return !i.isResolved && i.isPaused;
       case "resolved": return i.isResolved;
     }
@@ -637,7 +641,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
 
   const missingResolvedTime = i.isResolved && i.resolvedAt == null;
   const archivedUnresolved = i.isArchived && !i.isResolved;
-  const holdSpecific = i.isPaused && holdReason && /akses|izin|material|pln|cuaca|customer|gedung|site|security|support/i.test(holdReason);
+  const holdSpecific = i.isPaused && holdReason && /akses|izin|material|pln|cuaca|customer|gedung|site|security|support|divisi|tim lain|jalur|tt\s*sc|stop\s*clock/i.test(holdReason);
   const reopened = Number((i as any).reopenedCount ?? 0) > 0 || !!(i as any).reopenedAt;
   const needEscalation = /eskala|escalat|butuh bantuan|koordinasi|leader/i.test(`${i.status} ${notes} ${holdReason}`);
   const staleNoUpdate = activeRunning && !hasProgress && (now - i.createdAt) >= 60 * 60 * 1000;

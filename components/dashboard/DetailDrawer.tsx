@@ -11,6 +11,7 @@ import {
   openTimeSourceLabel, signedRemaining, toMapsLink, toWaLink, totalPausedSec,
 } from "@/lib/sla";
 import { ticketTone } from "./TicketViews2";
+import { RfoPanel } from "./RfoPanel";
 
 export function DetailDrawer() {
   const d = useDashboard();
@@ -98,6 +99,7 @@ export function DetailDrawer() {
             </dl>
           </Section>
 
+          {(i.isResolved || i.restoredAt != null) && <RfoPanel incident={i} />}
           {i.notes && <Section title="PIC notes"><p className="dd-note">{i.notes}</p></Section>}
           {i.complaints.length > 0 && <Section title="Complaints"><ul className="dd-list">{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
           {i.actionItems.length > 0 && <Section title="Follow-up"><ul className="dd-list">{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}

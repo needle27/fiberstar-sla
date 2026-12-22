@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   SLA_TARGET,
+  filterByPeriod,
   isCritical,
   isOverdue,
   kpiAll,
@@ -12,6 +13,7 @@ import {
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
+import { summarizeBottlenecks } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { Icon, Skeleton } from "../ui";
@@ -404,6 +406,10 @@ export function DashboardPage() {
   }, [d.items, d.now]);
 
   const pctAnim = useCountUp(d.kAll.pct);
+  const bottleneck = useMemo(
+    () => summarizeBottlenecks(filterByPeriod(d.items.filter((i) => i.isResolved && !i.isArchived), d.period, d.now)),
+    [d.items, d.period, d.now],
+  );
   const goQueue = (f: RiskKey, team = "all") => {
     setRiskFilter(f);
     setTeamFocus(team);
@@ -548,6 +554,27 @@ export function DashboardPage() {
                 <Icon name="chevron" size={15} />
               </button>
             ))}
+          </div>
+        </section>
+      )}
+
+      {bottleneck.count > 0 && (
+        <section className="tj-card dash-bn" aria-label="Bottleneck tiket closed">
+          <div className="tj-teams-head">
+            <h3>Bottleneck tiket closed</h3>
+            <span>{bottleneck.count} tiket · {bottleneck.overSla} lewat SLA</span>
+          </div>
+          <div className="dash-bn-grid">
+            <ul className="dash-bn-list">
+              {bottleneck.byStage.map((s) => (
+                <li key={s.key}><span>{s.label}</span><b className="mono">{s.count} tiket</b></li>
+              ))}
+            </ul>
+            <ul className="dash-bn-list">
+              {bottleneck.byCategory.map((c) => (
+                <li key={c.category}><span>{c.category}</span><b className="mono">{c.count} tiket</b></li>
+              ))}
+            </ul>
           </div>
         </section>
       )}
