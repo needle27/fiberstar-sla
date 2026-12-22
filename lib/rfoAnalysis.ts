@@ -62,22 +62,6 @@ export function parseLog(i: Incident): LogEntry[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** Jeda terlama antara dua update (dari buka tiket, antar update, sampai link up atau sekarang). `msg` adalah update sebelum jeda. */
-export function longestProgressGap(i: Incident, now: number): { ms: number; msg: string } | null {
-  const end = i.restoredAt ?? now;
-  const entries = parseLog(i).filter((e) => e.at <= end);
-  let best: { ms: number; msg: string } | null = null;
-  let prevAt = i.openedAt;
-  let prevMsg = "";
-  for (const e of [...entries, { at: end, msg: "" }]) {
-    const ms = e.at - prevAt;
-    if (ms > 0 && (best == null || ms > best.ms)) best = { ms, msg: prevMsg };
-    prevAt = e.at;
-    prevMsg = e.msg;
-  }
-  return best;
-}
-
 const RFO_PATTERNS: { re: RegExp; label: string }[] = [
   { re: /\bcut\b|putus/i, label: "Kabel putus (cut)" },
   { re: /\bLOS\b|loss\s*of\s*signal/i, label: "Loss of signal (LOS)" },

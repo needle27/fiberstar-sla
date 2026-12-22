@@ -13,7 +13,7 @@ import {
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
-import { longestProgressGap, summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import { summarizeBottlenecks } from "@/lib/rfoAnalysis";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
@@ -336,7 +336,7 @@ export function DashboardPage() {
     return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
   }, [activeItems, d.now]);
 
-  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; obstacle: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
+  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
   const queue = useMemo<QueueRow[]>(() => {
     const now = d.now;
     const rows: QueueRow[] = [];
@@ -352,18 +352,13 @@ export function DashboardPage() {
       else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
       else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
-      const jeda = longestProgressGap(i, now);
-      const jedaText = jeda ? dur(Math.round(jeda.ms / 1000)) : "";
-      const obstacle = jeda
-        ? jeda.msg ? `Jeda ${jedaText}: ${jeda.msg}` : `Jeda ${jedaText} sebelum update pertama`
-        : reason;
       rows.push({
         id: i.id,
         ticket: i.ticket || "-",
         site: i.title || i.location || "—",
         team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
         codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
-        reason, obstacle, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
+        reason, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
@@ -670,7 +665,7 @@ export function DashboardPage() {
                       <small className="tj-q-ticket">{x.ticket}</small>
                     </span>
                     <span className="tj-q-team" title={x.team}><span className="tj-q-mlabel">Tim</span>{x.team}</span>
-                    <span className="tj-q-reason" title={x.obstacle}><span className="tj-q-mlabel">Hambatan</span>{x.obstacle}</span>
+                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}><span className="tj-q-mlabel">Hambatan</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>
