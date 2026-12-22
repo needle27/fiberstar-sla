@@ -170,8 +170,8 @@
 .tj-q-mlabel { display: none; }
 .tj-pill { justify-self: start; align-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .tj-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
-.tj-pill.is-crit { background: #FFE8ED; color: #C31D44; }
-.tj-pill.is-warn { background: #FFF1D9; color: #965104; }
+.tj-pill.is-crit { color: #C31D44; }
+.tj-pill.is-warn { color: #965104; }
 .tj-empty { padding: 28px 24px; text-align: center; color: var(--tj-muted); font-size: 14px; }
 
 /* teams */
