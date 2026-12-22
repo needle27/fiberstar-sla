@@ -370,6 +370,37 @@ export function filterByPeriod(list: Incident[], period: KpiPeriod, now: number)
   return list.filter((i) => i.openedAt >= start);
 }
 
+/** Hitung tiket resolved per tim berdasarkan tanggal selesai dalam periode WIB. */
+export function resolvedCountsByTeam(list: Incident[], period: KpiPeriod, now: number): Map<string, number> {
+  let start = Number.NEGATIVE_INFINITY;
+  let end = Number.POSITIVE_INFINITY;
+  if (period !== "all") {
+    const d = new Date(now + WIB_OFFSET_MS);
+    const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
+    if (period === "today") {
+      start = todayStart;
+      end = todayStart + 86_400_000;
+    } else if (period === "7d") {
+      start = todayStart - 6 * 86_400_000;
+      end = todayStart + 86_400_000;
+    } else {
+      start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS;
+      end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - WIB_OFFSET_MS;
+    }
+  }
+
+  const counts = new Map<string, number>();
+  for (const incident of list) {
+    const resolvedAt = incident.resolvedAt;
+    if (!incident.isResolved || resolvedAt == null || !Number.isFinite(resolvedAt) || resolvedAt < start || resolvedAt >= end) continue;
+    for (const code of splitTeamCodes(incident.tim)) {
+      const key = code.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 export type Kpi = {
   total: number;
   met: number;

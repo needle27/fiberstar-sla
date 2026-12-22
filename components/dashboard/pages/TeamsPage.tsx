@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { splitTeamCodes, teamLabel } from "@/lib/teams";
-import { SLA_TARGET, formatDurationShort } from "@/lib/sla";
+import { isJakartaPerformanceTeam, splitTeamCodes, teamLabel } from "@/lib/teams";
+import { SLA_TARGET, formatDurationShort, kpiByTeam, resolvedCountsByTeam } from "@/lib/sla";
+import type { TeamKpi } from "@/lib/sla";
 import type { Incident, Team } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon, Skeleton } from "../ui";
@@ -29,6 +30,73 @@ function ticketStatus(i: Incident) {
   if (i.isPaused) return "On hold";
   if (i.restoredAt != null) return "Awaiting RFO";
   return "Active";
+}
+
+type TeamSpotlightKind = "sla" | "productivity" | "combined" | "weak";
+type TeamSpotlightEntry = TeamKpi & { completedCount: number; slaSample: number };
+
+function pctText(value: number | null) {
+  if (value == null) return "—";
+  return `${value.toFixed(value === 100 ? 0 : 1)}%`;
+}
+
+function TeamSpotlightCard({
+  title, description, kind, entries, emptyText,
+}: {
+  title: string;
+  description: string;
+  kind: TeamSpotlightKind;
+  entries: TeamSpotlightEntry[];
+  emptyText: string;
+}) {
+  return (
+    <article className={`team-spotlight is-${kind}`}>
+      <header className="team-spotlight-head">
+        <div>
+          <h3>{title}</h3>
+          <p>{description}</p>
+        </div>
+      </header>
+      {entries.length ? (
+        <ol className="team-spotlight-list">
+          {entries.map((team, index) => {
+            const status = kind === "weak"
+              ? team.pct != null && team.pct < SLA_TARGET ? "Di bawah target" : "Target tercapai"
+              : kind === "combined" ? "Target tercapai" : "";
+            const primary = kind === "sla"
+              ? pctText(team.pct)
+              : `${team.completedCount.toLocaleString("id-ID")} selesai`;
+            return (
+              <li className="team-spotlight-row" key={team.code}>
+                <span className="team-spotlight-rank">{index + 1}</span>
+                <div className="team-spotlight-main">
+                  <div className="team-spotlight-name">
+                    <b>{team.team}</b>
+                    <span>{team.code}</span>
+                  </div>
+                  <div className="team-spotlight-details">
+                    {kind === "sla"
+                      ? `Selesai ${team.completedCount.toLocaleString("id-ID")} · Over SLA ${team.breached.toLocaleString("id-ID")} · MTTR ${formatDurationShort(team.mttrSeconds)}`
+                      : `SLA ${pctText(team.pct)} · Over SLA ${team.breached.toLocaleString("id-ID")} · MTTR ${formatDurationShort(team.mttrSeconds)}`}
+                  </div>
+                  <div className="team-spotlight-sample">
+                    Sampel SLA {team.slaSample.toLocaleString("id-ID")}
+                    {team.slaSample > 0 && team.slaSample < 5 && <b>Data terbatas</b>}
+                  </div>
+                </div>
+                <strong className="team-spotlight-value">
+                  {primary}
+                  {status && <span className={`team-spotlight-status${status === "Target tercapai" ? " is-target" : ""}`}>{status}</span>}
+                </strong>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="team-spotlight-empty">{emptyText}</p>
+      )}
+    </article>
+  );
 }
 
 export function TeamsPage() {
@@ -59,6 +127,63 @@ export function TeamsPage() {
     [d.kTeams, showEmpty],
   );
   const emptyCount = d.kTeams.filter((t) => t.total === 0).length;
+
+  const teamSpotlights = useMemo(() => {
+    const completedByTeam = resolvedCountsByTeam(d.items, d.period, d.now);
+    const teamsByCode = new Map<string, Team>(d.teams.map((team) => [team.code.trim().toLowerCase(), team] as const));
+    for (const code of completedByTeam.keys()) {
+      if (!teamsByCode.has(code)) {
+        teamsByCode.set(code, { id: `derived-${code}`, code, name: "", isActive: true, createdAt: 0, updatedAt: 0 });
+      }
+    }
+    const periodTeamKpis = kpiByTeam(d.periodItems, d.now, [...teamsByCode.values()]);
+    const candidates: TeamSpotlightEntry[] = periodTeamKpis
+      .filter((team) => isJakartaPerformanceTeam(team.code, team.team))
+      .map((team) => ({
+        ...team,
+        completedCount: completedByTeam.get(team.code.toLowerCase()) ?? 0,
+        slaSample: team.met + team.breached,
+      }));
+    const withSla = candidates.filter((team) => team.pct != null);
+    const compareSlaDesc = (a: TeamSpotlightEntry, b: TeamSpotlightEntry) => (b.pct ?? -1) - (a.pct ?? -1);
+    const compareMttrAsc = (a: TeamSpotlightEntry, b: TeamSpotlightEntry) => {
+      const aMttr = a.mttrSeconds ?? Number.POSITIVE_INFINITY;
+      const bMttr = b.mttrSeconds ?? Number.POSITIVE_INFINITY;
+      return aMttr === bMttr ? 0 : aMttr - bMttr;
+    };
+    const compareMttrDesc = (a: TeamSpotlightEntry, b: TeamSpotlightEntry) => {
+      const aMttr = a.mttrSeconds ?? -1;
+      const bMttr = b.mttrSeconds ?? -1;
+      return bMttr - aMttr;
+    };
+    const compareCode = (a: TeamSpotlightEntry, b: TeamSpotlightEntry) => a.code.localeCompare(b.code);
+
+    return {
+      sla: [...withSla]
+        .sort((a, b) => compareSlaDesc(a, b) || b.met - a.met || compareMttrAsc(a, b) || compareCode(a, b))
+        .slice(0, 3),
+      productivity: candidates
+        .filter((team) => team.completedCount > 0)
+        .sort((a, b) => b.completedCount - a.completedCount || compareSlaDesc(a, b) || compareMttrAsc(a, b) || compareCode(a, b))
+        .slice(0, 3),
+      combined: withSla
+        .filter((team) => team.pct != null && team.pct >= SLA_TARGET && team.completedCount > 0)
+        .sort((a, b) => b.completedCount - a.completedCount || compareSlaDesc(a, b) || compareMttrAsc(a, b) || compareCode(a, b))
+        .slice(0, 3),
+      weak: [...withSla]
+        .sort((a, b) => {
+          const aBelowTarget = (a.pct ?? 101) < SLA_TARGET ? 0 : 1;
+          const bBelowTarget = (b.pct ?? 101) < SLA_TARGET ? 0 : 1;
+          return aBelowTarget - bBelowTarget
+            || a.completedCount - b.completedCount
+            || (a.pct ?? 101) - (b.pct ?? 101)
+            || b.breached - a.breached
+            || compareMttrDesc(a, b)
+            || compareCode(a, b);
+        })
+        .slice(0, 3),
+    };
+  }, [d.items, d.now, d.period, d.periodItems, d.teams]);
 
   const managed = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
@@ -116,7 +241,7 @@ export function TeamsPage() {
             <div>
               <h2>Team performance ranking</h2>
               <p>
-                Based on tickets in period <b>{d.periodLabel}</b> · SLA target {SLA_TARGET}%
+                Based on tickets opened in <b>{d.periodLabel}</b> · SLA target {SLA_TARGET}%.
               </p>
             </div>
             <div className="toolbar-actions">
@@ -133,6 +258,42 @@ export function TeamsPage() {
               </button>
             </div>
           </div>
+
+          {d.loaded && (
+            <section className="team-spotlights" aria-label="Team performance highlights for JKT and JK teams">
+              <TeamSpotlightCard
+                title="3 SLA terbaik"
+                description="Persentase SLA tertinggi pada tiket yang dibuka dalam periode."
+                kind="sla"
+                entries={teamSpotlights.sla}
+                emptyText="Belum ada sampel SLA tim JKT/JK pada periode ini."
+              />
+              <TeamSpotlightCard
+                title="3 paling produktif"
+                description="Jumlah tiket resolved terbanyak pada periode."
+                kind="productivity"
+                entries={teamSpotlights.productivity}
+                emptyText="Belum ada tiket selesai tim JKT/JK pada periode ini."
+              />
+              <TeamSpotlightCard
+                title="3 gabungan terbaik"
+                description="SLA minimal 95%, lalu tiket selesai terbanyak."
+                kind="combined"
+                entries={teamSpotlights.combined}
+                emptyText="Belum ada tim yang mencapai SLA 95% dan menyelesaikan tiket pada periode ini."
+              />
+              <TeamSpotlightCard
+                title="3 kinerja gabungan terlemah"
+                description="Tim di bawah target didahulukan, lalu tiket selesai paling sedikit."
+                kind="weak"
+                entries={teamSpotlights.weak}
+                emptyText="Belum ada sampel SLA tim JKT/JK pada periode ini."
+              />
+              <p className="team-spotlights-note">
+                SLA memakai tanggal tiket dibuka; produktivitas memakai tanggal resolved. Tiket multi-tim dihitung pada tiap tim, arsip tetap dihitung, dan resolved tanpa tanggal selesai dikecualikan.
+              </p>
+            </section>
+          )}
 
           {!d.loaded ? (
             <Skeleton rows={4} />

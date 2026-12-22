@@ -56,6 +56,15 @@ export function joinTeamCodes(codes: string[]): string {
 /** Nama tampilan tim: nama manusia bila ada, kalau tidak kodenya. */
 export const teamLabel = (t: Team) => (t.name.trim() || t.code.trim());
 
+const EXCLUDED_PERFORMANCE_TEAM = /(?:^|[^A-Z0-9])(?:IN[\s_-]?HOUSE|BGR|TSEL)(?=$|[^A-Z0-9])/;
+
+/** Sorotan performa hanya untuk tim Jakarta berkode JK/JKT, bukan Inhouse, BGR, atau TSEL. */
+export function isJakartaPerformanceTeam(code: string, name = "") {
+  const normalizedCode = code.trim().toUpperCase();
+  if (!/^JKT?(?=$|[^A-Z])/.test(normalizedCode)) return false;
+  return !EXCLUDED_PERFORMANCE_TEAM.test(`${normalizedCode} ${name}`.toUpperCase());
+}
+
 export function formatTeamDisplay(value: string | undefined | null, teams: Team[]): string {
   const codes = splitTeamCodes(value);
   if (!codes.length) return "—";
