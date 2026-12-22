@@ -3,7 +3,7 @@ import { fmtWIB, formatDurationShort } from "./sla";
 
 const H = 3600_000;
 const DAY = 24 * H;
-const PAUSE_GAP_MS = 8 * H;
+const PAUSE_GAP_MS = H / 2;
 const DISPATCH_FLAG_MS = 2 * H;
 const PAUSE_CONTEXT_MS = 6 * H;
 
@@ -21,7 +21,7 @@ export type Stage = "dispatch" | "travel" | "pause" | "hold" | "field" | "recove
 const STAGE_LABEL: Record<Stage, string> = {
   dispatch: "Menunggu dispatch",
   travel: "Perjalanan",
-  pause: "Pause (menunggu pihak lain)",
+  pause: "Jeda tanpa update",
   hold: "Hold",
   field: "Kerja lapangan",
   recovery: "Pemulihan (link up ke done)",
@@ -163,7 +163,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     }
   }
   const stageMs: Record<Stage, number> = { dispatch: 0, travel: 0, pause: 0, hold: 0, field: 0, recovery: recoveryMs };
-  const priority: Stage[] = ["hold", "dispatch", "travel", "pause"];
+  const priority: Stage[] = ["hold", "pause", "dispatch", "travel"];
   const points = [...boundaries].sort((a, b) => a - b);
   for (let k = 1; k < points.length; k++) {
     const start = points[k - 1], end = points[k];
@@ -196,7 +196,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     const ctx = within.filter((e) => e.at >= p.start - PAUSE_CONTEXT_MS && e.at <= p.end);
     const ext = ctx.find((e) => EXTERNAL_RE.test(e.msg));
     causes.push({
-      category: ext ? "Eksternal: instansi/akses" : "Pause tanpa alasan terdeteksi",
+      category: ext ? "Eksternal: instansi/akses" : "Jeda tanpa alasan terdeteksi",
       stage: "pause",
       evidence: [...(ext ? [`${fmt(ext.at)}: ${ext.msg}`] : []), `${fmt(p.start)}: ${p.before}`, `${fmt(p.end)}: ${p.after}`],
     });

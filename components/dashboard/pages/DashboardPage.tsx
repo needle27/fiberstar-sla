@@ -13,7 +13,7 @@ import {
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
-import { summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import { parseLog, summarizeBottlenecks } from "@/lib/rfoAnalysis";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
@@ -246,6 +246,8 @@ function useCountUp(value: number | null, ms = 900) {
   return value == null ? null : v;
 }
 
+const UPDATE_WINDOW_MS = 30 * 60_000;
+
 const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
 
 function BottleneckSummaryItem({
@@ -336,7 +338,7 @@ export function DashboardPage() {
     return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
   }, [activeItems, d.now]);
 
-  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
+  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; kendala: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
   const queue = useMemo<QueueRow[]>(() => {
     const now = d.now;
     const rows: QueueRow[] = [];
@@ -352,13 +354,15 @@ export function DashboardPage() {
       else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
       else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
+      const updated = parseLog(i).some((e) => now - e.at <= UPDATE_WINDOW_MS);
+      const kendala = i.isPaused || wait || nt || updated ? reason : "Need update status terbaru";
       rows.push({
         id: i.id,
         ticket: i.ticket || "-",
         site: i.title || i.location || "—",
         team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
         codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
-        reason, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
+        reason, kendala, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
@@ -652,7 +656,7 @@ export function DashboardPage() {
               <button onClick={() => { setRiskFilter("all"); setTeamFocus("all"); }}>Hapus filter</button>
             </div>
           )}
-          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
+          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Kendala</span><span>Waktu SLA</span></div>
           {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
             <div className="tj-empty">Tidak ada tiket prioritas untuk filter ini.</div>
           ) : (
@@ -665,7 +669,7 @@ export function DashboardPage() {
                       <small className="tj-q-ticket">{x.ticket}</small>
                     </span>
                     <span className="tj-q-team" title={x.team}><span className="tj-q-mlabel">Tim</span>{x.team}</span>
-                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}><span className="tj-q-mlabel">Hambatan</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
+                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.kendala}` : x.kendala}><span className="tj-q-mlabel">Kendala</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.kendala}` : x.kendala}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>
