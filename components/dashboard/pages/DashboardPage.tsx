@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   SLA_TARGET,
-  filterByPeriod,
+  filterByResolvedPeriod,
   isCritical,
   isOverdue,
   kpiAll,
@@ -407,7 +407,7 @@ export function DashboardPage() {
 
   const pctAnim = useCountUp(d.kAll.pct);
   const bottleneck = useMemo(
-    () => summarizeBottlenecks(filterByPeriod(d.items.filter((i) => i.isResolved && !i.isArchived), d.period, d.now)),
+    () => summarizeBottlenecks(filterByResolvedPeriod(d.items.filter((i) => i.isResolved && !i.isArchived), d.period, d.now)),
     [d.items, d.period, d.now],
   );
   const goQueue = (f: RiskKey, team = "all") => {
@@ -558,24 +558,42 @@ export function DashboardPage() {
         </section>
       )}
 
-      {bottleneck.count > 0 && (
-        <section className="tj-card dash-bn" aria-label="Bottleneck tiket closed">
-          <div className="tj-teams-head">
-            <h3>Bottleneck tiket closed</h3>
+      {d.loaded && (
+        <section className="tj-card dash-bn" aria-label="Ringkasan bottleneck tiket selesai">
+          <div className="dash-bn-head">
+            <div className="dash-bn-title">
+              <h3>Bottleneck tiket selesai</h3>
+              <small>Berdasarkan tanggal tiket selesai pada periode terpilih</small>
+            </div>
             <span>{bottleneck.count} tiket · {bottleneck.overSla} lewat SLA</span>
           </div>
-          <div className="dash-bn-grid">
-            <ul className="dash-bn-list">
-              {bottleneck.byStage.map((s) => (
-                <li key={s.key}><span>{s.label}</span><b className="mono">{s.count} tiket</b></li>
-              ))}
-            </ul>
-            <ul className="dash-bn-list">
-              {bottleneck.byCategory.map((c) => (
-                <li key={c.category}><span>{c.category}</span><b className="mono">{c.count} tiket</b></li>
-              ))}
-            </ul>
-          </div>
+          {bottleneck.count === 0 ? (
+            <p className="dash-bn-empty">Belum ada tiket selesai pada periode ini.</p>
+          ) : (
+            <div className="dash-bn-grid">
+              <section className="dash-bn-group" aria-label="Distribusi bottleneck per tahap">
+                <h4>Tahap bottleneck</h4>
+                {bottleneck.byStage.length > 0 ? (
+                  <ul className="dash-bn-list">
+                    {bottleneck.byStage.map((s) => (
+                      <li key={s.key}><span>{s.label}</span><b className="mono">{s.count} tiket</b></li>
+                    ))}
+                  </ul>
+                ) : <p className="dash-bn-empty">Durasi tahap belum dapat dianalisis.</p>}
+              </section>
+              <section className="dash-bn-group" aria-label="Kategori penyebab">
+                <h4>Kategori penyebab terdeteksi</h4>
+                {bottleneck.byCategory.length > 0 ? (
+                  <ul className="dash-bn-list">
+                    {bottleneck.byCategory.map((c) => (
+                      <li key={c.category}><span>{c.category}</span><b className="mono">{c.count} tiket</b></li>
+                    ))}
+                  </ul>
+                ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
+                <small className="dash-bn-note">Satu tiket dapat masuk ke beberapa kategori penyebab.</small>
+              </section>
+            </div>
+          )}
         </section>
       )}
 

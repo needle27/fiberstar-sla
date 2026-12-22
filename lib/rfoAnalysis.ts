@@ -125,18 +125,15 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
   if (stopAt == null) return null;
   const startAt = i.openedAt;
   const entries = parseLog(i);
-  const within = entries.filter((e) => e.at >= startAt && e.at <= stopAt + DAY);
+  const within = entries.filter((e) => e.at >= startAt && e.at <= stopAt);
 
   const holds = holdPeriods(i, within).map((h) => ({ ...h, startedAt: Math.max(h.startedAt, startAt), endedAt: h.endedAt == null ? stopAt : Math.min(h.endedAt, stopAt) }))
     .filter((h) => h.endedAt > h.startedAt);
-  const holdMs = holds.reduce((s, h) => s + (h.endedAt! - h.startedAt), 0);
   const inHold = (t: number) => holds.some((h) => t >= h.startedAt && t < h.endedAt!);
 
   const dispatchEntry = within.find((e) => DISPATCH_RE.test(e.msg));
   const dispatchAt = dispatchEntry?.at ?? null;
   const onsiteEntry = within.find((e) => ONSITE_RE.test(e.msg) && (dispatchAt == null || e.at >= dispatchAt));
-  const dispatchMs = dispatchAt != null ? dispatchAt - startAt : 0;
-  const travelMs = dispatchAt != null && onsiteEntry ? onsiteEntry.at - dispatchAt : 0;
 
   const pauses: { start: number; end: number; before: string; after: string }[] = [];
   const nonHold = within.filter((e) => !inHold(e.at));
@@ -146,24 +143,45 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
       pauses.push({ start: prev.at, end: cur.at, before: prev.msg, after: cur.msg });
     }
   }
-  const pauseMs = pauses.reduce((s, p) => s + (p.end - p.start), 0);
-  const recoveryMs = i.resolvedAt != null && i.restoredAt != null ? Math.max(0, i.resolvedAt - i.restoredAt) : 0;
-  const totalMs = stopAt - startAt;
-  const fieldMs = Math.max(0, totalMs - dispatchMs - travelMs - pauseMs - holdMs);
 
-  const stages = [
-    { key: "dispatch" as Stage, label: STAGE_LABEL.dispatch, ms: dispatchMs },
-    { key: "travel" as Stage, label: STAGE_LABEL.travel, ms: travelMs },
-    { key: "pause" as Stage, label: STAGE_LABEL.pause, ms: pauseMs },
-    { key: "hold" as Stage, label: STAGE_LABEL.hold, ms: holdMs },
-    { key: "field" as Stage, label: STAGE_LABEL.field, ms: fieldMs },
-    { key: "recovery" as Stage, label: STAGE_LABEL.recovery, ms: recoveryMs },
-  ];
+  const recoveryMs = i.resolvedAt != null && i.restoredAt != null ? Math.max(0, i.resolvedAt - i.restoredAt) : 0;
+  const totalMs = Math.max(0, stopAt - startAt);
+  const intervals: Record<Stage, { start: number; end: number }[]> = {
+    dispatch: dispatchAt == null ? [] : [{ start: startAt, end: dispatchAt }],
+    travel: dispatchAt != null && onsiteEntry ? [{ start: dispatchAt, end: onsiteEntry.at }] : [],
+    pause: pauses.map(({ start, end }) => ({ start, end })),
+    hold: holds.map((h) => ({ start: h.startedAt, end: h.endedAt! })),
+    field: [],
+    recovery: [],
+  };
+  const boundaries = new Set<number>([startAt, stopAt]);
+  for (const ranges of Object.values(intervals)) {
+    for (const range of ranges) {
+      const start = Math.max(startAt, range.start);
+      const end = Math.min(stopAt, range.end);
+      if (end > start) { boundaries.add(start); boundaries.add(end); }
+    }
+  }
+  const stageMs: Record<Stage, number> = { dispatch: 0, travel: 0, pause: 0, hold: 0, field: 0, recovery: recoveryMs };
+  const priority: Stage[] = ["hold", "dispatch", "travel", "pause"];
+  const points = [...boundaries].sort((a, b) => a - b);
+  for (let k = 1; k < points.length; k++) {
+    const start = points[k - 1], end = points[k];
+    if (end <= start) continue;
+    const midpoint = (start + end) / 2;
+    const stage = priority.find((key) => intervals[key].some((range) => midpoint >= range.start && midpoint < range.end)) ?? "field";
+    stageMs[stage] += end - start;
+  }
+
+  const stages = (Object.keys(STAGE_LABEL) as Stage[]).map((key) => ({ key, label: STAGE_LABEL[key], ms: stageMs[key] }));
+  const stageTotalMs = stages.reduce((sum, stage) => sum + stage.ms, 0);
   const top = [...stages].sort((a, b) => b.ms - a.ms)[0];
-  const bottleneck = top && top.ms > 0 ? { key: top.key, label: top.label, ms: top.ms, pct: (top.ms / totalMs) * 100 } : null;
+  const bottleneck = top && top.ms > 0 && stageTotalMs > 0
+    ? { key: top.key, label: top.label, ms: top.ms, pct: (top.ms / stageTotalMs) * 100 }
+    : null;
 
   const causes: Cause[] = [];
-  if (dispatchMs > DISPATCH_FLAG_MS) {
+  if (stageMs.dispatch > DISPATCH_FLAG_MS) {
     causes.push({
       category: "Dispatch internal",
       stage: "dispatch",

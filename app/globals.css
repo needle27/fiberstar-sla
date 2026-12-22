@@ -1236,7 +1236,24 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 .rfo-draft pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--hover); padding: 10px; border-radius: 10px; margin: 0 0 8px; }
 
 /* ---------- Ringkasan bottleneck (dashboard) ---------- */
+.dash-bn { overflow: hidden; }
+.dash-bn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 20px 24px 0; }
+.dash-bn-head h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.dash-bn-head > span { color: var(--tj-muted); font-size: 13px; font-weight: 500; }
+.dash-bn-title { min-width: 0; display: grid; gap: 4px; }
+.dash-bn-title small, .dash-bn-empty, .dash-bn-note { color: var(--tj-muted); font-size: 12px; }
 .dash-bn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 16px 24px 22px; }
+.dash-bn-group { min-width: 0; }
+.dash-bn-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
 .dash-bn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.dash-bn-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding-bottom: 8px; border-bottom: 0.5px solid var(--line); }
-@media (max-width: 700px) { .dash-bn-grid { grid-template-columns: 1fr; } }
+.dash-bn-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding-bottom: 8px; border-bottom: 0.5px solid var(--tj-line); }
+.dash-bn-list li span { min-width: 0; overflow-wrap: anywhere; }
+.dash-bn-list li b { flex: none; }
+.dash-bn-note { display: block; margin-top: 8px; }
+.dash-bn-empty { margin: 0; padding: 16px 24px 22px; }
+@media (max-width: 700px) {
+  .dash-bn-head { padding: 18px 18px 0; }
+  .dash-bn-head h3 { font-size: 18px; }
+  .dash-bn-grid { grid-template-columns: 1fr; gap: 14px; padding: 14px 18px 18px; }
+  .dash-bn-empty { padding: 14px 18px 18px; }
+}
