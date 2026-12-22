@@ -134,6 +134,7 @@ h1, h2, h3, h4, p { margin: 0; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .field:focus, select:focus, textarea:focus, input:not([type="checkbox"]):not([type="radio"]):focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-tint); }
 .search-box input:focus { box-shadow: none; }
+.search-box input:focus-visible { outline: none; }
 .search-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
 textarea.field { resize: vertical; line-height: 1.5; }
 .form-label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
@@ -148,11 +149,6 @@ textarea.field { resize: vertical; line-height: 1.5; }
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-3);
 }
 .search-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; }
-.search-box input[type="search"]::-webkit-search-decoration,
-.search-box input[type="search"]::-webkit-search-results-button,
-.search-box input[type="search"]::-webkit-search-results-decoration {
-  display: none;
-}
 .search-box.compact { flex: 0 1 250px; height: 34px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; flex: none; }
 .seg-btn {
