@@ -1,16 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { parseAll } from "@/lib/parser";
 import { useDashboard } from "./DashboardContext";
 import { Icon } from "./ui";
 
 export function AddTicketModal() {
   const d = useDashboard();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [text, setText] = useState("");
   const [areaId, setAreaId] = useState(d.selectedAreaId);
 
   useEffect(() => { setAreaId(d.selectedAreaId); }, [d.selectedAreaId]);
+
+  useEffect(() => {
+    const shared = searchParams.get("text") || searchParams.get("title");
+    if (!shared?.trim()) return;
+    setText(shared);
+    d.setAddOpen(true);
+    router.replace("/");
+  }, [searchParams, router, d]);
 
   useEffect(() => {
     if (!d.addOpen) return;
