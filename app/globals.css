@@ -1246,11 +1246,19 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 .dash-bn-group { min-width: 0; }
 .dash-bn-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
 .dash-bn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.dash-bn-list li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding-bottom: 8px; border-bottom: 0.5px solid var(--tj-line); }
-.dash-bn-list li span { min-width: 0; overflow-wrap: anywhere; }
-.dash-bn-list li b { flex: none; }
+.dash-bn-item { display: grid; gap: 7px; padding-bottom: 8px; border-bottom: 0.5px solid var(--tj-line); }
+.dash-bn-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; }
+.dash-bn-row span { min-width: 0; overflow-wrap: anywhere; }
+.dash-bn-row b { flex: none; }
+.dash-bn-ticket-details summary { width: max-content; cursor: pointer; color: var(--tj-accent); font-size: 12px; font-weight: 600; }
+.dash-bn-ticket-list { list-style: none; margin: 8px 0 0 4px; padding: 0 0 0 8px; border-left: 2px solid var(--tj-line); display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.dash-bn-ticket { display: grid; width: 100%; min-width: 0; gap: 2px; padding: 6px 8px; border-radius: 8px; color: var(--tj-ink); text-align: left; }
+.dash-bn-ticket:hover { background: var(--tj-soft); }
+.dash-bn-ticket b { font-size: 12px; overflow-wrap: anywhere; }
+.dash-bn-ticket span, .dash-bn-ticket small { color: var(--tj-muted); font-size: 11px; overflow-wrap: anywhere; }
 .dash-bn-note { display: block; margin-top: 8px; }
 .dash-bn-empty { margin: 0; padding: 16px 24px 22px; }
+.dash-bn-group .dash-bn-empty { padding: 0; }
 @media (max-width: 700px) {
   .dash-bn-head { padding: 18px 18px 0; }
   .dash-bn-head h3 { font-size: 18px; }

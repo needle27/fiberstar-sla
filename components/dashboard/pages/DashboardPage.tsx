@@ -14,6 +14,7 @@ import {
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 import { summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { Icon, Skeleton } from "../ui";
@@ -246,6 +247,44 @@ function useCountUp(value: number | null, ms = 900) {
 }
 
 const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
+
+function BottleneckSummaryItem({
+  label,
+  count,
+  tickets,
+  onOpen,
+}: {
+  label: string;
+  count: number;
+  tickets: BottleneckTicket[];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <li className="dash-bn-item">
+      <div className="dash-bn-row"><span>{label}</span><b className="mono">{nf0.format(count)} tiket</b></div>
+      <details className="dash-bn-ticket-details">
+        <summary>Lihat tiket ({nf0.format(tickets.length)})</summary>
+        <ul className="dash-bn-ticket-list">
+          {tickets.map((ticket) => {
+            const location = ticket.location && ticket.location !== ticket.title ? ticket.location : null;
+            const detail = [location, ticket.bottleneck && `${ticket.bottleneck.label}: ${dur(ticket.bottleneck.ms / 1000)}`]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <li key={ticket.id}>
+                <button type="button" className="dash-bn-ticket" onClick={() => onOpen(ticket.id)}>
+                  <b>{ticket.ticket || "Tanpa nomor tiket"}</b>
+                  <span>{ticket.title || ticket.location || "—"}</span>
+                  {detail && <small>{detail}</small>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+    </li>
+  );
+}
 
 /* ---------- page ---------- */
 
@@ -576,7 +615,7 @@ export function DashboardPage() {
                 {bottleneck.byStage.length > 0 ? (
                   <ul className="dash-bn-list">
                     {bottleneck.byStage.map((s) => (
-                      <li key={s.key}><span>{s.label}</span><b className="mono">{s.count} tiket</b></li>
+                      <BottleneckSummaryItem key={s.key} label={s.label} count={s.count} tickets={s.tickets} onOpen={d.setDetailId} />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Durasi tahap belum dapat dianalisis.</p>}
@@ -586,7 +625,7 @@ export function DashboardPage() {
                 {bottleneck.byCategory.length > 0 ? (
                   <ul className="dash-bn-list">
                     {bottleneck.byCategory.map((c) => (
-                      <li key={c.category}><span>{c.category}</span><b className="mono">{c.count} tiket</b></li>
+                      <BottleneckSummaryItem key={c.category} label={c.category} count={c.count} tickets={c.tickets} onOpen={d.setDetailId} />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
