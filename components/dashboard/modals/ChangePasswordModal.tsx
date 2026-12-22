@@ -23,11 +23,11 @@ export function ChangePasswordModal({
     e.preventDefault();
     setError("");
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+      setError("Password baru minimal 8 karakter.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("New password confirmation does not match.");
+      setError("Konfirmasi password baru tidak cocok.");
       return;
     }
     setBusy(true);
@@ -38,7 +38,7 @@ export function ChangePasswordModal({
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const j = await r.json().catch(() => ({})) as { error?: string; requireLogin?: boolean };
-      if (!r.ok) throw new Error(j.error ?? "Failed to change password.");
+      if (!r.ok) throw new Error(j.error ?? "Gagal mengubah password.");
 
       // The API bumps sessionVersion, so this session is already invalid. Send the
       // user to login and show a durable message there (toast would vanish on navigate).
@@ -47,7 +47,7 @@ export function ChangePasswordModal({
       router.replace("/login");
       router.refresh();
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Failed to change password.";
+      const message = e instanceof Error ? e.message : "Gagal mengubah password.";
       setError(message);
       onError(message);
     } finally {
@@ -59,28 +59,28 @@ export function ChangePasswordModal({
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Change my password</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3>Ubah password saya</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
-          Account <b>@{username}</b>. Enter the current password, then a new password of at least 8 characters.
-          You will need to sign in again after it succeeds.
+          Akun <b>@{username}</b>. Masukkan password saat ini, lalu password baru minimal 8 karakter.
+          Anda perlu masuk kembali setelah berhasil.
         </p>
         <form className="modal-form" style={{ display: "grid", gap: 10 }} onSubmit={submit}>
-          <label>Current password
+          <label>Password saat ini
             <input className="field" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
           </label>
-          <label>New password
+          <label>Password baru
             <input className="field" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={8} required />
           </label>
-          <label>Repeat new password
+          <label>Ulangi password baru
             <input className="field" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
           </label>
           {error && <div className="err" style={{ color: "var(--crit)", fontSize: 13 }}>{error}</div>}
           <div className="modal-foot" style={{ padding: 0 }}>
-            <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn sm" onClick={onClose}>Batal</button>
             <button type="submit" className="btn primary sm" disabled={busy || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}>
-              {busy ? "Saving…" : "Save password"}
+              {busy ? "Menyimpan…" : "Simpan password"}
             </button>
           </div>
         </form>

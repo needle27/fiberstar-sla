@@ -10,14 +10,14 @@ export function ConfirmSignOutModal({
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="alert-sheet" onClick={(e) => e.stopPropagation()}>
-        <h3>Sign out?</h3>
+        <h3>Keluar dari aplikasi?</h3>
         <p>
-          Your password is required to sign in again. Offline changes on this device remain
-          in the queue and will sync once connected.
+          Anda perlu memasukkan password lagi untuk masuk kembali. Perubahan offline di perangkat ini
+          tetap berada di antrean dan akan disinkronkan saat terhubung.
         </p>
         <div className="alert-actions">
-          <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
-          <button type="button" className="btn primary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn danger" onClick={onConfirm}>Keluar</button>
+          <button type="button" className="btn primary" onClick={onClose}>Batal</button>
         </div>
       </div>
     </div>

@@ -80,8 +80,8 @@ export function UsersPage() {
   const groups = [
     { title: "PIC JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
     { title: "PIC JAK2", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
-    { title: "Other area PIC", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
-    { title: "Managers", items: filtered.filter((u) => u.role !== "PIC_AREA") },
+    { title: "PIC area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
+    { title: "Leader & Superuser", items: filtered.filter((u) => u.role !== "PIC_AREA") },
   ].map((g) => ({
     ...g,
     items: [...g.items].sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name)),
@@ -90,33 +90,33 @@ export function UsersPage() {
   const pending = d.users.filter((u) => !u.active).length;
   const onlineCount = d.users.filter((u) => onlineIdSet.has(u.id)).length;
   const filters: { key: StatusFilter; label: string; count: number }[] = [
-    { key: "all", label: "All", count: d.users.length },
-    { key: "active", label: "Active", count: d.users.filter((u) => u.active).length },
-    { key: "pending", label: "Pending", count: pending },
+    { key: "all", label: "Semua", count: d.users.length },
+    { key: "active", label: "Aktif", count: d.users.filter((u) => u.active).length },
+    { key: "pending", label: "Menunggu", count: pending },
   ];
   if (canPresence) filters.push({ key: "online", label: "Online", count: onlineCount });
 
   if (!me || !d.canUsers) {
-    return <EmptyState title="Page unavailable" hint="This account does not have permission to manage users." />;
+    return <EmptyState title="Halaman tidak tersedia" hint="Akun ini tidak memiliki izin untuk mengelola pengguna." />;
   }
 
   return (
     <div className="page users-page">
       <div className="section-toolbar">
         <div>
-          <h2>Users & access</h2>
+          <h2>Pengguna & akses</h2>
           <p>
-            {d.users.length} registered users{pending ? ` · ${pending} pending activation` : ""}{canPresence ? ` · ${onlineCount} online now` : ""}. Only a Superuser can activate, reset, or deactivate accounts.
+            {d.users.length} pengguna terdaftar{pending ? ` · ${pending} menunggu aktivasi` : ""}{canPresence ? ` · ${onlineCount} online sekarang` : ""}. Hanya Superuser yang dapat mengaktifkan, mereset, atau menonaktifkan akun.
           </p>
         </div>
         {canAll && (
           <button className="btn primary sm" onClick={() => setAddOpen(true)}>
-            <Icon name="plus" size={15} /> Add user
+            <Icon name="plus" size={15} /> Tambah pengguna
           </button>
         )}
       </div>
 
-      <div className="filter-bar compact" role="tablist" aria-label="User status filter">
+      <div className="filter-bar compact" role="tablist" aria-label="Filter status pengguna">
         {filters.map((f) => (
           <button
             key={f.key}
@@ -135,22 +135,22 @@ export function UsersPage() {
             type="search"
             name="user-search"
             autoComplete="off"
-            placeholder="Search name / username…"
+            placeholder="Cari nama / username…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <select className="compact-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} aria-label="User area filter">
-          <option value="">All areas</option>
-          <option value="__all">No area (superuser)</option>
+        <select className="compact-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} aria-label="Filter area pengguna">
+          <option value="">Semua area</option>
+          <option value="__all">Tanpa area (superuser)</option>
           {d.areas.filter((a)=>{const id=String(a.id??'').toLowerCase(); const code=String(a.code??'').trim().toLowerCase(); const name=String(a.name??'').trim().toLowerCase(); return !(id==='all'||code==='all'||code==='all area'||name==='all area'||name==='all'||name==='semua area');}).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
         </select>
       </div>
 
       {groups.length === 0 ? (
         <EmptyState
-          title={status === "online" ? "No users online" : d.users.length ? "No matching users" : "No users yet"}
-          hint={status === "online" ? "Users appear here while active in the app." : d.users.length ? "Change the filter or search query." : "Add a new user."}
+          title={status === "online" ? "Tidak ada pengguna online" : d.users.length ? "Tidak ada pengguna yang cocok" : "Belum ada pengguna"}
+          hint={status === "online" ? "Pengguna akan muncul di sini saat aktif di aplikasi." : d.users.length ? "Ubah filter atau kata kunci pencarian." : "Tambah pengguna baru."}
         />
       ) : (
         <div className="user-groups">
@@ -171,12 +171,12 @@ export function UsersPage() {
                     )}
                   </div>
                   <span className={`pill ${!u.active ? "warn" : canPresence ? (isOnline ? "teal" : "muted") : "teal"}`}>
-                    {!u.active ? "Pending" : canPresence ? (isOnline ? "Online" : "Offline") : "Active"}
+                    {!u.active ? "Menunggu" : canPresence ? (isOnline ? "Online" : "Offline") : "Aktif"}
                   </span>
                   {canAll && u.id !== me.id && (
                     <div className="user-actions">
                       <button className="btn sm" onClick={() => setPwTarget(u)}>
-                        {u.active ? "Reset password" : "Set password"}
+                        {u.active ? "Reset password" : "Atur password"}
                       </button>
                       {u.active && <DeactivateButton user={u} meId={me.id} />}
                     </div>
@@ -202,7 +202,7 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
   const [busy, setBusy] = useState(false);
   async function run() {
     if (user.id === meId) return;
-    if (!window.confirm(`Deactivate user ${user.username}?`)) return;
+    if (!window.confirm(`Nonaktifkan pengguna ${user.username}?`)) return;
     setBusy(true);
     try {
       const r = await fetch("/api/users", {
@@ -211,16 +211,16 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
         body: JSON.stringify({ ids: [user.id] }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Failed to deactivate user");
+      if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan pengguna.");
       d.setUsers((prev) => prev.filter((x) => x.id !== user.id));
-      d.say(`User ${user.username} deactivated.`);
+      d.say(`Pengguna ${user.username} dinonaktifkan.`);
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Failed to deactivate user", true);
+      d.say(e instanceof Error ? e.message : "Gagal menonaktifkan pengguna.", true);
     } finally {
       setBusy(false);
     }
   }
-  return <button className="btn sm danger" onClick={() => void run()} disabled={busy}>Deactivate</button>;
+  return <button className="btn sm danger" onClick={() => void run()} disabled={busy}>Nonaktifkan</button>;
 }
 
 function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; name: string }[]; onClose: () => void }) {
@@ -244,12 +244,12 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
         body: JSON.stringify({ username: username.trim(), name: name.trim(), password, role, areaIds }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Failed to add user");
+      if (!r.ok) throw new Error(j.error || "Gagal menambahkan pengguna.");
       if (j.user) d.setUsers((prev) => [...prev, j.user as UserPublic]);
-      d.say(`User ${username.trim()} added.`);
+      d.say(`Pengguna ${username.trim()} ditambahkan.`);
       onClose();
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Failed to add user", true);
+      d.say(e instanceof Error ? e.message : "Gagal menambahkan pengguna.", true);
     } finally {
       setBusy(false);
     }
@@ -257,28 +257,28 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Add user">
+      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Tambah pengguna">
         <header className="modal-head">
           <div>
-            <h3>Add user</h3>
-            <p className="modal-sub">Default password: <b>fiberstar2026</b>. The user must change it on first sign in (except superadmin).</p>
+            <h3>Tambah pengguna</h3>
+            <p className="modal-sub">Password awal: <b>fiberstar2026</b>. Pengguna wajib mengganti password saat login pertama (kecuali Superuser).</p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
         </header>
         <div className="modal-body form-grid">
-          <label className="form-label">Full name
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="off" required />
+          <label className="form-label">Nama lengkap
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama lengkap" autoComplete="off" required />
           </label>
           <label className="form-label">Username
             <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="name.surname" autoCapitalize="none" autoComplete="off" required />
           </label>
-          <label className="form-label">Initial password (default)
+          <label className="form-label">Password awal (default)
             <input className="field" type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="fiberstar2026" autoComplete="off" minLength={8} required />
           </label>
           <label className="form-label">Role
             <select className="field" value={role} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="PIC_AREA">PIC Area</option>
-              <option value="LEADER_AREA">City Leader</option>
+              <option value="LEADER_AREA">Leader Area</option>
               <option value="SUPER_ADMIN">Superuser</option>
             </select>
           </label>
@@ -291,9 +291,9 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           )}
         </div>
         <footer className="modal-foot">
-          <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn sm" onClick={onClose}>Batal</button>
           <button type="submit" className="btn primary sm" disabled={busy || !name.trim() || !username.trim() || password.length < 8 || (role === "PIC_AREA" && !areaId)}>
-            {busy ? "Saving…" : "Add user"}
+            {busy ? "Menyimpan…" : "Tambah pengguna"}
           </button>
         </footer>
       </form>
@@ -318,15 +318,15 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
         body: JSON.stringify({ id: user.id, password, active: true }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Failed to set password");
+      if (!r.ok) throw new Error(j.error || "Gagal mengatur password.");
       if (j.user) {
         const updated = j.user as UserPublic;
         d.setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       }
-      d.say(`Password for ${user.username} updated and account activated.`);
+      d.say(`Password ${user.username} diperbarui dan akun diaktifkan.`);
       onClose();
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Failed to set password", true);
+      d.say(e instanceof Error ? e.message : "Gagal mengatur password.", true);
     } finally {
       setBusy(false);
     }
@@ -334,27 +334,27 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Set user password">
+      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Atur password pengguna">
         <header className="modal-head">
           <div>
-            <h3>{user.active ? "Reset password" : "Set password"}</h3>
-            <p className="modal-sub">Account <b>@{user.username}</b> will be activated after the password is saved.</p>
+            <h3>{user.active ? "Reset password" : "Atur password"}</h3>
+            <p className="modal-sub">Akun <b>@{user.username}</b> akan diaktifkan setelah password disimpan.</p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
         </header>
         <div className="modal-body form-grid">
-          <label className="form-label">New password
+          <label className="form-label">Password baru
             <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete="new-password" required />
           </label>
-          <label className="form-label">Repeat password
+          <label className="form-label">Ulangi password
             <input className="field" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} minLength={8} autoComplete="new-password" required />
           </label>
-          {password && confirm && password !== confirm && <p className="inline-warn">Password confirmation does not match.</p>}
+          {password && confirm && password !== confirm && <p className="inline-warn">Konfirmasi password tidak cocok.</p>}
         </div>
         <footer className="modal-foot">
-          <button type="button" className="btn sm" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn sm" onClick={onClose}>Batal</button>
           <button type="submit" className="btn primary sm" disabled={busy || password.length < 8 || password !== confirm}>
-            {busy ? "Saving…" : "Save & activate"}
+            {busy ? "Menyimpan…" : "Simpan & aktifkan"}
           </button>
         </footer>
       </form>

@@ -191,13 +191,13 @@
 .tj-team-ticket-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .tj-team-ticket-main small { color: var(--tj-muted); font-size: 11px; font-weight: 500; }
 .tj-team-ticket-status { max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 7px; border-radius: 99px; background: var(--tj-soft); color: var(--tj-muted); font-size: 10px; font-weight: 700; }
-.tj-team-ticket-status.status-aktif { background: #EAF1FF; color: #3156A6; }
-.tj-team-ticket-status.status-selesai { background: #E8F8EF; color: #187443; }
+.tj-team-ticket-status.status-running { background: #EAF1FF; color: #3156A6; }
+.tj-team-ticket-status.status-done { background: #E8F8EF; color: #187443; }
 .tj-team-ticket-status.status-hold { background: var(--tj-orange-soft); color: var(--tj-orange-text); }
-.tj-team-ticket-status.status-menunggu-rfo { background: #F0E9FF; color: #6941C6; }
-[data-theme="dark"] .tj-team-ticket-status.status-aktif { background: #202F4B; color: #A9C5FF; }
-[data-theme="dark"] .tj-team-ticket-status.status-selesai { background: #173B2A; color: #8BE0AE; }
-[data-theme="dark"] .tj-team-ticket-status.status-menunggu-rfo { background: #302448; color: #C5A9FF; }
+.tj-team-ticket-status.status-waiting-rfo { background: #F0E9FF; color: #6941C6; }
+[data-theme="dark"] .tj-team-ticket-status.status-running { background: #202F4B; color: #A9C5FF; }
+[data-theme="dark"] .tj-team-ticket-status.status-done { background: #173B2A; color: #8BE0AE; }
+[data-theme="dark"] .tj-team-ticket-status.status-waiting-rfo { background: #302448; color: #C5A9FF; }
 .tj-team-ticket > svg { color: #8593AC; }
 .tj-team-tickets-empty { padding: 16px 4px; color: var(--tj-muted); font-size: 12px; text-align: center; }
 .tj-team { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px; margin: -6px; border-radius: 12px; text-align: left; transition: background .15s; }

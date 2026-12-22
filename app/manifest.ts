@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "TRIDENT JKT · Fiber SLA Command",
+    name: "TRIDENT JKT · SLA Fiber",
     short_name: "TRIDENT JKT",
-    description: "West, north, center — do better. Track 95% SLA and field team KPI.",
+    description: "Pantau SLA tiket fiber dan KPI tim lapangan.",
     start_url: "/",
     display: "standalone",
     background_color: "#f2f2f7",

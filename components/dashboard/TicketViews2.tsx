@@ -12,7 +12,7 @@ import { useDashboard } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 
-/** Status untuk WARN warna: merah HANYA untuk tiket aktif yang breach. */
+/** Tone warna status: merah hanya untuk tiket running yang Over SLA. */
 export function ticketTone(i: Incident, now: number): "done" | "hold" | "over" | "warn" | "ok" {
   if (i.isArchived || i.isResolved) return "done";
   if (i.isPaused) return "hold";
@@ -26,7 +26,7 @@ function statusLabel(i: Incident, now: number) {
   if (i.isResolved) return "DONE";
   if (i.isPaused) return isOverdue(i, now) ? "HOLD · OVER SLA" : "HOLD";
   if (isOverdue(i, now)) return "OVER SLA";
-  if (isCritical(i, now)) return "≤1 HOUR";
+  if (isCritical(i, now)) return "≤1 JAM";
   return badge(i, now);
 }
 
@@ -56,18 +56,18 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
   return (
     <div className="overflow-menu" ref={ref} role="menu" onClick={(e) => e.stopPropagation()}>
       {!i.isResolved ? (
-        item(i.isPaused ? "Resume SLA" : "Hold ticket", i.isPaused ? "play" : "pause", () =>
+        item(i.isPaused ? "Lanjutkan SLA" : "Hold tiket", i.isPaused ? "play" : "pause", () =>
           i.isPaused ? d.resumeHold(i.id) : d.setHoldTarget(i)
         )
       ) : (
-        item("Reopen", "refresh", () => d.toggleResolve(i.id))
+        item("Buka kembali", "refresh", () => d.toggleResolve(i.id))
       )}
-      {item("Edit ticket", "edit", () => d.setEditTarget(i))}
-      {d.me && canDeleteTickets(d.me.role) && item("Delete permanently", "trash", () => d.setPermanentDeleteTarget(i), true)}
+      {item("Edit tiket", "edit", () => d.setEditTarget(i))}
+      {d.me && canDeleteTickets(d.me.role) && item("Hapus permanen", "trash", () => d.setPermanentDeleteTarget(i), true)}
       {i.isResolved || i.isArchived
-        ? item(i.isArchived ? "Restore from archive" : "Archive ticket", "archive", () => d.toggleArchive(i.id))
-        : item("Archive ticket", "archive", () => { d.setDeleteTarget(i); }, true)}
-      {i.isResolved && item("Remove from list", "trash", () => d.remove([i.id], `Ticket ${i.ticket} removed from list.`), true)}
+        ? item(i.isArchived ? "Pulihkan dari arsip" : "Arsipkan tiket", "archive", () => d.toggleArchive(i.id))
+        : item("Arsipkan tiket", "archive", () => { d.setDeleteTarget(i); }, true)}
+      {i.isResolved && item("Hapus dari daftar", "trash", () => d.remove([i.id], `Tiket ${i.ticket} dihapus dari daftar.`), true)}
     </div>
   );
 }
@@ -82,7 +82,7 @@ export function TicketRow({ i, onOpen }: Props) {
   const wa = toWaLink(i.contact);
   const maps = toMapsLink(i.address, i.location);
   const teamCodes = splitTeamCodes(i.tim);
-  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "No team";
+  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "Belum ada tim";
   const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
@@ -100,13 +100,13 @@ export function TicketRow({ i, onOpen }: Props) {
         <div className="tr-sub">
           <span>{i.location}</span><span className="sep">·</span>
           <span title={teamTitle}>{teamText}</span><span className="sep">·</span>
-          <span>{i.pic !== "-" ? i.pic : "No PIC"}</span><span className="sep">·</span>
-          <span>{i.areaId?.toUpperCase() ?? "No area"}</span>
+          <span>{i.pic !== "-" ? i.pic : "Belum ada PIC"}</span><span className="sep">·</span>
+          <span>{i.areaId?.toUpperCase() ?? "Belum ada area"}</span>
         </div>
         <div className="tr-sub muted">
-          <span>Opened {fmtWIB(i.openedAt)}</span><span className="sep">·</span>
-          <span>SLA {i.slaHours} hours</span><span className="sep">·</span>
-          <span>Elapsed {elapsedLabel(i, now)}</span>
+          <span>Dibuka {fmtWIB(i.openedAt)}</span><span className="sep">·</span>
+          <span>SLA {i.slaHours} jam</span><span className="sep">·</span>
+          <span>Berjalan {elapsedLabel(i, now)}</span>
           {i.isResolved && i.resolvedAt && <><span className="sep">·</span><span>Done {fmtWIB(i.resolvedAt)}</span></>}
         </div>
       </div>
@@ -116,20 +116,20 @@ export function TicketRow({ i, onOpen }: Props) {
           <button
             className="btn sm primary"
             onClick={() => d.copyFollowUp(i)}
-            title="Copy WhatsApp follow-up message"
+            title="Salin pesan follow-up WhatsApp"
           >
             <Icon name="chat" size={14} /> <span>FU WA</span>
           </button>
           <button
             className="btn sm"
             onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
-            title={i.isResolved ? (i.isArchived ? "Restore from archive" : "Archive") : "Mark Done"}
+            title={i.isResolved ? (i.isArchived ? "Pulihkan dari arsip" : "Arsipkan") : "Tandai Done"}
           >
             <Icon name={i.isResolved ? "archive" : "check"} size={14} />
-            <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
+            <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
           </button>
           <div className="menu-wrap">
-            <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
+            <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
               <Icon name="more" size={16} />
             </button>
             {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
@@ -168,24 +168,24 @@ export function TicketCard({ i, onOpen }: Props) {
       <div className={`tc-timer mono${done ? " is-done" : ""}`}>{countdown(i, now)}</div>
       <div className="tc-meter"><i style={{ width: `${Math.round(progress(i, now) * 100)}%` }} /></div>
       <div className="tc-meta">
-        <span>Location</span><b title={i.location}>{i.location}</b>
+        <span>Lokasi</span><b title={i.location}>{i.location}</b>
         <span>Device</span><b title={i.device}>{i.device}</b>
-        <span>Team / PIC</span><b title={teamTitle}>{teamText} · {i.pic !== "-" ? i.pic : "—"}</b>
+        <span>Tim / PIC</span><b title={teamTitle}>{teamText} · {i.pic !== "-" ? i.pic : "—"}</b>
         <span>Area</span><b>{i.areaId?.toUpperCase() ?? "—"}</b>
-        <span>Opened</span><b>{fmtWIB(i.openedAt)}</b>
+        <span>Dibuka</span><b>{fmtWIB(i.openedAt)}</b>
       </div>
-      {late && <div className="late-note block">Done over SLA (counted in KPI)</div>}
-      {i.isPaused && i.holdReason && <div className="tr-hold block" title={i.holdReason}>On hold: {i.holdReason}</div>}
+      {late && <div className="late-note block">Done over SLA (tetap dihitung di KPI)</div>}
+      {i.isPaused && i.holdReason && <div className="tr-hold block" title={i.holdReason}>Hold: {i.holdReason}</div>}
       <div className="tc-actions" onClick={(e) => e.stopPropagation()}>
         <button className="btn sm primary" onClick={() => d.copyFollowUp(i)}>
           <Icon name="chat" size={14} /> <span>FU WA</span>
         </button>
         <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}>
           <Icon name={i.isResolved ? "archive" : "check"} size={14} />
-          <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
+          <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
         </button>
         <div className="menu-wrap">
-          <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
+          <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
             <Icon name="more" size={16} />
           </button>
           {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}

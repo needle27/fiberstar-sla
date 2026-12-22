@@ -71,10 +71,10 @@ export function AddTicketModal() {
   async function fromClipboard() {
     try {
       const value = await navigator.clipboard.readText();
-      if (!value.trim()) return d.say("Clipboard is empty.", true);
+      if (!value.trim()) return d.say("Clipboard kosong.", true);
       setText(value);
     } catch {
-      d.say("Unable to read clipboard. Paste the text manually.", true);
+      d.say("Clipboard tidak dapat dibaca. Tempel teks secara manual.", true);
     }
   }
 
@@ -90,13 +90,13 @@ export function AddTicketModal() {
 
   return (
     <div className="overlay" onMouseDown={() => d.setAddOpen(false)}>
-      <div className="modal-sheet" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Add ticket">
+      <div className="modal-sheet" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Tambah tiket">
         <header className="modal-head">
           <div>
-            <h3>Add ticket</h3>
-            <p className="modal-sub">Paste a WhatsApp notification. Review the parsing result before saving.</p>
+            <h3>Tambah tiket</h3>
+            <p className="modal-sub">Tempel teks notifikasi dari WhatsApp. Periksa hasil parsing sebelum menyimpan.</p>
           </div>
-          <button className="icon-btn" onClick={() => d.setAddOpen(false)} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button className="icon-btn" onClick={() => d.setAddOpen(false)} aria-label="Tutup"><Icon name="close" size={18} /></button>
         </header>
 
         <div className="modal-body">
@@ -110,18 +110,18 @@ export function AddTicketModal() {
             const areas = d.areas.filter((a) => !isAll(a));
             if (areas.length <= 1) return null;
             return (
-              <label className="form-label">Ticket area
+              <label className="form-label">Area tiket
                 <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                  {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} — ${a.name}` : a.code}</option>)}
+                  {areas.map((a) => <option key={a.id} value={a.id}>{a.name && a.name !== a.code ? `${a.code} (${a.name})` : a.code}</option>)}
                 </select>
               </label>
             );
           })()}
 
-          <label className="form-label">Notification text
+          <label className="form-label">Teks notifikasi
             <textarea
               className="field mono paste-area"
-              placeholder="Paste ticket text from WhatsApp here…"
+              placeholder="Tempel teks tiket dari WhatsApp di sini…"
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={6}
@@ -130,18 +130,18 @@ export function AddTicketModal() {
           </label>
 
           <div className="preview-head">
-            <span>Parsing preview</span>
-            <span className="dim">{preview.length} tickets detected</span>
+            <span>Pratinjau parsing</span>
+            <span className="dim">{preview.length} tiket terdeteksi</span>
           </div>
           {missingTeams.length > 0 && (
             <div className="inline-warn">
-              Kode tim belum terdaftar di master Teams: <b>{missingTeams.join(", ")}</b>. Tiket tetap bisa disimpan, tapi nama tim belum bisa ditampilkan.
+              Kode tim belum terdaftar di master Tim: <b>{missingTeams.join(", ")}</b>. Tiket tetap bisa disimpan, tetapi nama tim belum dapat ditampilkan.
             </div>
           )}
           {text.trim() && preview.length === 0 ? (
-            <div className="inline-warn">No tickets detected. Check the notification format.</div>
+            <div className="inline-warn">Tidak ada tiket terdeteksi. Periksa format notifikasi.</div>
           ) : preview.length === 0 ? (
-            <div className="preview-empty">Enter text above to see the parsing result.</div>
+            <div className="preview-empty">Tempel teks di atas untuk melihat hasil parsing.</div>
           ) : (
             <div className="preview-list">
               {preview.map((p) => (
@@ -150,7 +150,7 @@ export function AddTicketModal() {
                     <span className="mono strong">{p.ticket}</span>
                     <span className="pill teal">{p.area}</span>
                   </div>
-                  <div className="preview-title">{p.title || "Untitled"}</div>
+                  <div className="preview-title">{p.title || "Tanpa judul"}</div>
                   <div className="preview-meta">
                     <span>Lokasi: <b>{p.location}</b></span>
                     <span>Device: <b>{p.device}</b></span>
@@ -164,10 +164,10 @@ export function AddTicketModal() {
         </div>
 
         <footer className="modal-foot">
-          <button className="btn sm" onClick={() => d.setAddOpen(false)}>Cancel</button>
-          <button className="btn sm" onClick={() => void fromClipboard()}><Icon name="copy" size={15} /> From clipboard</button>
+          <button className="btn sm" onClick={() => d.setAddOpen(false)}>Batal</button>
+          <button className="btn sm" onClick={() => void fromClipboard()}><Icon name="copy" size={15} /> Dari clipboard</button>
           <button className="btn sm primary" onClick={save} disabled={!text.trim() || !preview.length || !areaId}>
-            <Icon name="plus" size={15} /> Save {preview.length > 1 ? `${preview.length} tickets` : "ticket"}
+            <Icon name="plus" size={15} /> Simpan {preview.length > 1 ? `${preview.length} tiket` : "tiket"}
           </button>
         </footer>
       </div>

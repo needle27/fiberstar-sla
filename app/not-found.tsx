@@ -4,10 +4,10 @@ export default function NotFound() {
   return (
     <main className="login-page">
       <div className="login">
-        <h1>Page not found</h1>
-        <p>This address does not exist in the app.</p>
+        <h1>Halaman tidak ditemukan</h1>
+        <p>Alamat ini tidak tersedia di aplikasi.</p>
         <Link className="btn primary" href="/">
-          Back to dashboard
+          Kembali ke dashboard
         </Link>
       </div>
     </main>

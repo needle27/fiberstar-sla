@@ -45,15 +45,15 @@ export function DetailDrawer() {
 
   return (
     <div className="overlay" onMouseDown={() => d.setDetailId(null)}>
-      <aside className="drawer" onMouseDown={(e) => e.stopPropagation()} aria-label={`Ticket detail ${i.ticket}`}>
+      <aside className="drawer" onMouseDown={(e) => e.stopPropagation()} aria-label={`Detail tiket ${i.ticket}`}>
         <header className="drawer-head">
           <div className="drawer-head-main">
             <span className="mono dim">{i.ticket}</span>
             <span className={`status-badge b-${t}`}>{badge(i, now)}</span>
-            {i.isResolved && isLate(i, now) && <span className="late-note">over SLA</span>}
+            {i.isResolved && isLate(i, now) && <span className="late-note">OVER SLA</span>}
           </div>
           <div className="drawer-head-title">{i.title}</div>
-          <button className="icon-btn" onClick={() => d.setDetailId(null)} aria-label="Close detail">
+          <button className="icon-btn" onClick={() => d.setDetailId(null)} aria-label="Tutup detail">
             <Icon name="close" size={18} />
           </button>
         </header>
@@ -61,21 +61,21 @@ export function DetailDrawer() {
         <div className="drawer-body">
           <div className={`dd-timer mono${done ? " is-done" : ""}`}>
             {countdown(i, now)}
-            <span>{done ? "Countdown stopped when Done/Archived" : rem > 0 ? `Deadline ${fmtWIB(deadline)}` : "Over SLA"}</span>
+            <span>{done ? "Countdown berhenti saat Done/Archived" : rem > 0 ? `Deadline ${fmtWIB(deadline)}` : "Over SLA"}</span>
           </div>
 
-          <Section title="Identification">
+          <Section title="Identitas">
             <dl className="dd-grid">
               <div><dt>Area</dt><dd>{i.areaId?.toUpperCase() ?? "—"}</dd></div>
-              <div><dt>Type</dt><dd>{i.kind}</dd></div>
-              <div><dt>Team</dt><dd>{teamDisplay(i.tim)}</dd></div>
+              <div><dt>Jenis</dt><dd>{i.kind}</dd></div>
+              <div><dt>Tim</dt><dd>{teamDisplay(i.tim)}</dd></div>
               <div><dt>PIC</dt><dd>{i.pic !== "-" ? i.pic : "—"}</dd></div>
-              <div><dt>Location</dt><dd>{i.location}</dd></div>
-              <div><dt>Impact</dt><dd>{i.impact} users</dd></div>
+              <div><dt>Lokasi</dt><dd>{i.location}</dd></div>
+              <div><dt>Dampak</dt><dd>{i.impact} user</dd></div>
               <div><dt>Device</dt><dd>{i.device}</dd></div>
               <div><dt>Port / PON</dt><dd>{i.portPon || "—"}</dd></div>
               <div><dt>CRT</dt><dd>{i.crt || "—"}</dd></div>
-              <div><dt>Contact</dt><dd>
+              <div><dt>Kontak</dt><dd>
                 {i.contact || "—"}
                 {wa && <a className="ext-link" href={wa} target="_blank" rel="noreferrer">Chat WA ↗</a>}
               </dd></div>
@@ -88,39 +88,39 @@ export function DetailDrawer() {
             )}
           </Section>
 
-          <Section title="Time & SLA">
+          <Section title="Waktu & SLA">
             <dl className="dd-grid">
-              <div><dt>Opened</dt><dd>{fmtWIB(i.openedAt)}</dd></div>
-              <div><dt>Time source</dt><dd>{openTimeSourceLabel(i.openTimeSource)}</dd></div>
-              <div><dt>SLA target</dt><dd>{i.slaHours} hours</dd></div>
-              <div><dt>Elapsed</dt><dd>{elapsedLabel(i, now)}</dd></div>
+              <div><dt>Dibuka</dt><dd>{fmtWIB(i.openedAt)}</dd></div>
+              <div><dt>Sumber waktu</dt><dd>{openTimeSourceLabel(i.openTimeSource)}</dd></div>
+              <div><dt>Target SLA</dt><dd>{i.slaHours} jam</dd></div>
+              <div><dt>Berjalan</dt><dd>{elapsedLabel(i, now)}</dd></div>
               <div><dt>Total hold</dt><dd>{formatDurationShort(Math.round(totalPausedSec(i, now)))}</dd></div>
               <div><dt>Done</dt><dd>{i.resolvedAt ? fmtWIB(i.resolvedAt) : "—"}</dd></div>
             </dl>
           </Section>
 
           {(i.isResolved || i.restoredAt != null) && <RfoPanel incident={i} />}
-          {i.notes && <Section title="PIC notes"><p className="dd-note">{i.notes}</p></Section>}
-          {i.complaints.length > 0 && <Section title="Complaints"><ul className="dd-list">{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
+          {i.notes && <Section title="Catatan PIC"><p className="dd-note">{i.notes}</p></Section>}
+          {i.complaints.length > 0 && <Section title="Keluhan"><ul className="dd-list">{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
           {i.actionItems.length > 0 && <Section title="Follow-up"><ul className="dd-list">{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
           {i.holdHistory && i.holdHistory.length > 0 && (
-            <Section title="Hold history">
+            <Section title="Riwayat hold">
               <ul className="dd-list">{i.holdHistory.map((h, k) => (
-                <li key={k}>{fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "running"}: {h.reason}</li>
+                <li key={k}>{fmtWIB(h.startedAt)} – {h.endedAt ? fmtWIB(h.endedAt) : "berjalan"}: {h.reason}</li>
               ))}</ul>
             </Section>
           )}
           {i.activity && i.activity.length > 0 && (
-            <Section title="Change history">
+            <Section title="Riwayat perubahan">
               <ul className="dd-list">{[...i.activity].reverse().map((a) => (
                 <li key={a.id}>{fmtWIB(a.at)} · <b>{a.actorName}</b> · {a.summary}</li>
               ))}</ul>
             </Section>
           )}
           <p className="dd-audit">
-            Created by {i.createdByName ?? "—"}
-            {i.updatedByName && <> · Last updated by {i.updatedByName}</>}
-            {" · "}Version {i.version ?? 0}
+            Dibuat oleh {i.createdByName ?? "—"}
+            {i.updatedByName && <> · Terakhir diubah oleh {i.updatedByName}</>}
+            {" · "}Versi {i.version ?? 0}
           </p>
         </div>
 
@@ -129,7 +129,7 @@ export function DetailDrawer() {
           <button className="btn sm" onClick={() => { d.setDetailId(null); d.setEditTarget(i); }}><Icon name="edit" size={15} /> Edit</button>
           {d.me && canDeleteTickets(d.me.role) && (
             <button className="btn sm danger" onClick={() => { d.setDetailId(null); d.setPermanentDeleteTarget(i); }}>
-              <Icon name="trash" size={15} /> Delete
+              <Icon name="trash" size={15} /> Hapus
             </button>
           )}
           <button
@@ -137,7 +137,7 @@ export function DetailDrawer() {
             onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
           >
             <Icon name={i.isResolved ? "archive" : "check"} size={15} />
-            {i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}
+            {i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}
           </button>
         </footer>
       </aside>

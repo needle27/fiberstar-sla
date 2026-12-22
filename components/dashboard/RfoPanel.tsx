@@ -24,7 +24,7 @@ export function RfoPanel({ incident }: { incident: Incident }) {
     <section className="dd-section rfo-panel" aria-label="Analisis dan draft RFO">
       <h4>Analisis & draft RFO</h4>
       <p className="rfo-verdict">
-        <span className={`rfo-badge ${a.overSla ? "is-late" : "is-ok"}`}>{a.overSla ? "Lewat SLA" : "Dalam SLA"}</span>
+        <span className={`rfo-badge ${a.overSla ? "is-late" : "is-ok"}`}>{a.overSla ? "Over SLA" : "Dalam SLA"}</span>
         <span className="mono">{dur(a.totalMs)}</span>
         <span className="muted">dari {a.slaHours} jam SLA</span>
       </p>

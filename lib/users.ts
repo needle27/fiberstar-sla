@@ -92,7 +92,7 @@ export function canManageAllUsers(role: Role) {
 export function roleLabel(role: Role) {
   switch (role) {
     case "PIC_AREA": return "PIC Area";
-    case "LEADER_AREA": return "City Leader";
+    case "LEADER_AREA": return "Leader Area";
     case "SUPER_ADMIN": return "Superuser";
   }
 }

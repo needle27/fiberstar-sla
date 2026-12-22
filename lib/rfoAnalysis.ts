@@ -19,12 +19,12 @@ const TECH_RE = /joint|core|otdr|dpfo|\bjb\b|splice|repair|ukur|pengupasan|sambu
 export type Stage = "dispatch" | "travel" | "pause" | "hold" | "field" | "recovery";
 
 const STAGE_LABEL: Record<Stage, string> = {
-  dispatch: "Tunggu dispatch",
+  dispatch: "Menunggu dispatch",
   travel: "Perjalanan",
   pause: "Pause (menunggu pihak lain)",
   hold: "Hold",
   field: "Kerja lapangan",
-  recovery: "Pemulihan (link up → done)",
+  recovery: "Pemulihan (link up ke done)",
 };
 
 export type LogEntry = { at: number; msg: string };
@@ -74,7 +74,7 @@ const RFO_PATTERNS: { re: RegExp; label: string }[] = [
 export function detectRfo(entries: LogEntry[]): { label: string; evidence: string | null } {
   for (const r of RFO_PATTERNS) {
     const hit = entries.find((e) => r.re.test(e.msg));
-    if (hit) return { label: r.label, evidence: `${fmt(hit.at)} — ${hit.msg}` };
+    if (hit) return { label: r.label, evidence: `${fmt(hit.at)}: ${hit.msg}` };
   }
   return { label: "Link down, RFO belum terdeteksi dari log", evidence: null };
 }
@@ -87,9 +87,9 @@ const reasonText = (msg: string) => {
 export function holdCategory(reason: string): string {
   const r = reason.toLowerCase();
   if (/divisi|tim\s*lain|other|support|material|jalur|route/.test(r)) return "Lintas tim/divisi";
-  if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal – akses/izin";
-  if (/customer|pelanggan|user/.test(r)) return "Eksternal – pelanggan";
-  if (/pln|cuaca|weather|hujan/.test(r)) return "Eksternal – PLN/cuaca";
+  if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal: akses/izin";
+  if (/customer|pelanggan|user/.test(r)) return "Eksternal: pelanggan";
+  if (/pln|cuaca|weather|hujan/.test(r)) return "Eksternal: PLN/cuaca";
   if (FIELD_COND_RE.test(r) || /lalulintas|lalu\s*lintas|pedagang|macet/.test(r)) return "Kondisi lapangan";
   return "Lainnya";
 }
@@ -196,19 +196,19 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     const ctx = within.filter((e) => e.at >= p.start - PAUSE_CONTEXT_MS && e.at <= p.end);
     const ext = ctx.find((e) => EXTERNAL_RE.test(e.msg));
     causes.push({
-      category: ext ? "Eksternal – instansi/akses" : "Pause tanpa alasan terdeteksi",
+      category: ext ? "Eksternal: instansi/akses" : "Pause tanpa alasan terdeteksi",
       stage: "pause",
-      evidence: [...(ext ? [`${fmt(ext.at)} — ${ext.msg}`] : []), `${fmt(p.start)} — ${p.before}`, `${fmt(p.end)} — ${p.after}`],
+      evidence: [...(ext ? [`${fmt(ext.at)}: ${ext.msg}`] : []), `${fmt(p.start)}: ${p.before}`, `${fmt(p.end)}: ${p.after}`],
     });
   }
   for (const h of holds) {
-    causes.push({ category: holdCategory(h.reason), stage: "hold", evidence: [`${fmt(h.startedAt)} — ${h.reason} (${h.source === "field" ? "field hold" : "log"})`] });
+    causes.push({ category: holdCategory(h.reason), stage: "hold", evidence: [`${fmt(h.startedAt)}: ${h.reason} (${h.source === "field" ? "hold lapangan" : "log"})`] });
   }
   const cond = within.filter((e) => FIELD_COND_RE.test(e.msg));
-  if (cond.length) causes.push({ category: "Kondisi lapangan", stage: "field", evidence: cond.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+  if (cond.length) causes.push({ category: "Kondisi lapangan", stage: "field", evidence: cond.slice(0, 3).map((e) => `${fmt(e.at)}: ${e.msg}`) });
 
   const tech = within.filter((e) => TECH_RE.test(e.msg));
-  if (tech.length) causes.push({ category: "Teknis perbaikan", stage: "field", evidence: tech.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+  if (tech.length) causes.push({ category: "Teknis perbaikan", stage: "field", evidence: tech.slice(0, 3).map((e) => `${fmt(e.at)}: ${e.msg}`) });
 
   const slaSec = Math.max(60, i.slaHours * 3600);
   const logHoldSec = holds.filter((h) => h.source === "log").reduce((s, h) => s + (h.endedAt! - h.startedAt) / 1000, 0);
@@ -217,13 +217,13 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
 
   const root = detectRfo(within);
   const keyLines = within.filter((e) => e.msg && (DISPATCH_RE.test(e.msg) || ONSITE_RE.test(e.msg) || HOLD_START_RE.test(e.msg) || TECH_RE.test(e.msg) || LINK_UP_RE.test(e.msg))).slice(0, 8);
-  const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? ` — ${c.evidence[0]}` : ""}`);
+  const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? `: ${c.evidence[0]}` : ""}`);
   const draft = [
     `RFO: ${root.label}${root.evidence ? ` (bukti: ${root.evidence})` : ""}`,
-    "ACTION:",
-    ...keyLines.map((e) => `- ${fmt(e.at)} — ${e.msg}`),
-    `IMPACT: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Lewat SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
-    "MATERIAL: Tidak tercatat di data. Isi oleh tim.",
+    "TINDAKAN:",
+    ...keyLines.map((e) => `- ${fmt(e.at)}: ${e.msg}`),
+    `DAMPAK: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Over SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
+    "MATERIAL: Tidak tercatat di data. Diisi oleh tim.",
     "ANALISIS:",
     bottleneck ? `- Bottleneck: ${bottleneck.label} (${dur(bottleneck.ms)}, ${bottleneck.pct.toFixed(0)}%)` : "- Bottleneck: tidak terdeteksi",
     ...stages.filter((s) => s.ms > 0).map((s) => `- ${s.label}: ${dur(s.ms)}`),

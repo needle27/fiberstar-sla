@@ -26,10 +26,10 @@ function newTeam(): Team {
 
 function ticketStatus(i: Incident) {
   if (i.isArchived) return "Archived";
-  if (i.isResolved) return "Resolved";
-  if (i.isPaused) return "On hold";
-  if (i.restoredAt != null) return "Awaiting RFO";
-  return "Active";
+  if (i.isResolved) return "Done";
+  if (i.isPaused) return "Hold";
+  if (i.restoredAt != null) return "Waiting RFO";
+  return "Running";
 }
 
 type TeamSpotlightKind = "sla" | "productivity" | "combined" | "weak";
@@ -225,13 +225,13 @@ export function TeamsPage() {
 
   return (
     <div className="page teams-page">
-      <div className="tabs" role="tablist" aria-label="Teams page">
+      <div className="tabs" role="tablist" aria-label="Halaman tim">
         <button role="tab" aria-selected={tab === "ranking"} className={`tab${tab === "ranking" ? " on" : ""}`} onClick={() => setTab("ranking")}>
           Ranking
         </button>
         <button role="tab" aria-selected={tab === "kelola"} className={`tab${tab === "kelola" ? " on" : ""}`} onClick={() => setTab("kelola")}>
-          Manage teams
-          {duplicates.length > 0 && <span className="tab-alert" title="Duplicate team codes found" />}
+          Kelola tim
+          {duplicates.length > 0 && <span className="tab-alert" title="Kode tim duplikat ditemukan" />}
         </button>
       </div>
 
@@ -239,28 +239,28 @@ export function TeamsPage() {
         <>
           <div className="section-toolbar">
             <div>
-              <h2>Team performance ranking</h2>
+              <h2>Ranking performa tim</h2>
               <p>
-                Based on tickets opened in <b>{d.periodLabel}</b> · SLA target {SLA_TARGET}%.
+                Berdasarkan tiket yang dibuka pada periode <b>{d.periodLabel}</b> · target SLA {SLA_TARGET}%.
               </p>
             </div>
             <div className="toolbar-actions">
-              <select className="compact-select" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)} aria-label="Ranking period">
+              <select className="compact-select" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)} aria-label="Periode ranking">
                 {[
-                  { key: "today", label: "Today" },
-                  { key: "7d", label: "7 days" },
-                  { key: "month", label: "This month" },
-                  { key: "all", label: "All" },
+                  { key: "today", label: "Hari ini" },
+                  { key: "7d", label: "7 hari" },
+                  { key: "month", label: "Bulan ini" },
+                  { key: "all", label: "Semua" },
                 ].map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
               </select>
               <button className={`btn sm${showEmpty ? " primary" : ""}`} onClick={() => setShowEmpty((v) => !v)}>
-                {showEmpty ? "Hide teams with no tickets" : `Show teams with no tickets (${emptyCount})`}
+                {showEmpty ? "Sembunyikan tim tanpa tiket" : `Tampilkan tim tanpa tiket (${emptyCount})`}
               </button>
             </div>
           </div>
 
           {d.loaded && (
-            <section className="team-spotlights" aria-label="Team performance highlights for JKT and JK teams">
+            <section className="team-spotlights" aria-label="Sorotan performa tim JKT dan JK">
               <TeamSpotlightCard
                 title="3 SLA terbaik"
                 description="Persentase SLA tertinggi pada tiket yang dibuka dalam periode."
@@ -270,7 +270,7 @@ export function TeamsPage() {
               />
               <TeamSpotlightCard
                 title="3 paling produktif"
-                description="Jumlah tiket resolved terbanyak pada periode."
+                description="Jumlah tiket done terbanyak pada periode."
                 kind="productivity"
                 entries={teamSpotlights.productivity}
                 emptyText="Belum ada tiket selesai tim JKT/JK pada periode ini."
@@ -283,14 +283,14 @@ export function TeamsPage() {
                 emptyText="Belum ada tim yang mencapai SLA 95% dan menyelesaikan tiket pada periode ini."
               />
               <TeamSpotlightCard
-                title="3 kinerja gabungan terlemah"
+                title="3 kinerja terlemah"
                 description="Tim di bawah target didahulukan, lalu tiket selesai paling sedikit."
                 kind="weak"
                 entries={teamSpotlights.weak}
                 emptyText="Belum ada sampel SLA tim JKT/JK pada periode ini."
               />
               <p className="team-spotlights-note">
-                SLA memakai tanggal tiket dibuka; produktivitas memakai tanggal resolved. Tiket multi-tim dihitung pada tiap tim, arsip tetap dihitung, dan resolved tanpa tanggal selesai dikecualikan.
+                SLA memakai tanggal tiket dibuka; produktivitas memakai tanggal done. Tiket multi-tim dihitung pada setiap tim, tiket arsip tetap dihitung, dan tiket done tanpa tanggal selesai dikecualikan.
               </p>
             </section>
           )}
@@ -298,7 +298,7 @@ export function TeamsPage() {
           {!d.loaded ? (
             <Skeleton rows={4} />
           ) : ranking.length === 0 ? (
-            <EmptyState title="No ranking yet" hint="Tickets in the current period will appear here." />
+            <EmptyState title="Belum ada ranking" hint="Tiket pada periode ini akan tampil di sini." />
           ) : (
             <div className="rank-grid">
               {ranking.map((t, index) => {
@@ -317,7 +317,7 @@ export function TeamsPage() {
                     <div className="rank-meter"><i style={{ width: `${t.pct ?? 0}%` }} /></div>
                     <p className="rank-motivation">{t.motivation}</p>
                     <dl className="rank-stats">
-                      <div><dt>On time</dt><dd>{t.met}</dd></div>
+                      <div><dt>Tepat waktu</dt><dd>{t.met}</dd></div>
                       <div><dt>Over SLA</dt><dd>{t.breached}</dd></div>
                       <div><dt>MTTR</dt><dd>{formatDurationShort(t.mttrSeconds)}</dd></div>
                       <div><dt>Total</dt><dd>{t.total}</dd></div>
@@ -328,17 +328,17 @@ export function TeamsPage() {
                       aria-controls={ticketListId}
                       onClick={() => setExpandedTeamCode(expanded ? null : t.code)}
                     >
-                      <span>{expanded ? "Hide handled tickets" : "View handled tickets"}</span>
+                      <span>{expanded ? "Sembunyikan tiket" : "Lihat tiket yang ditangani"}</span>
                       <b>{tickets.length}</b>
                     </button>
                     {expanded && (
-                      <section className="rank-ticket-panel" id={ticketListId} aria-label={`Tickets handled by ${t.team}`}>
+                      <section className="rank-ticket-panel" id={ticketListId} aria-label={`Tiket yang ditangani ${t.team}`}>
                         <div className="rank-ticket-panel-head">
-                          <b>Tickets in {d.periodLabel.toLowerCase()}</b>
+                          <b>Tiket periode {d.periodLabel.toLowerCase()}</b>
                           <span>{tickets.length}</span>
                         </div>
                         {tickets.length === 0 ? (
-                          <p className="rank-ticket-empty">No tickets for this team in the selected period.</p>
+                          <p className="rank-ticket-empty">Tidak ada tiket untuk tim ini pada periode yang dipilih.</p>
                         ) : (
                           <ul className="rank-ticket-list">
                             {tickets.map((ticket) => (
@@ -346,7 +346,7 @@ export function TeamsPage() {
                                 <button className="rank-ticket-row" onClick={() => d.setDetailId(ticket.id)}>
                                   <span className="rank-ticket-main">
                                     <b>{ticket.title || ticket.location || "—"}</b>
-                                    <small>{ticket.ticket || "No ticket number"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
+                                    <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
                                   </span>
                                   <span className={`rank-ticket-status status-${ticketStatus(ticket).toLowerCase().replace(/\s+/g, "-")}`}>{ticketStatus(ticket)}</span>
                                 </button>
@@ -357,7 +357,7 @@ export function TeamsPage() {
                       </section>
                     )}
                     <button className="btn sm" onClick={() => void d.copyTeamWA(t)}>
-                      <Icon name="chat" size={14} /> Copy WA recap
+                      <Icon name="chat" size={14} /> Salin rekap WA
                     </button>
                   </article>
                 );
@@ -369,8 +369,8 @@ export function TeamsPage() {
         <>
           <div className="section-toolbar">
             <div>
-              <h2>Manage field teams</h2>
-              <p>Tim bersifat global (tidak terkait area). Kode tim dipakai sebagai acuan tiket.</p>
+              <h2>Kelola tim lapangan</h2>
+              <p>Tim bersifat global (tidak terikat area). Kode tim menjadi acuan tiket.</p>
             </div>
             <div className="toolbar-actions">
               <label className="search-box compact">
@@ -379,7 +379,7 @@ export function TeamsPage() {
                   type="search"
                   name="team-search"
                   autoComplete="off"
-                  placeholder="Search team code / name…"
+                  placeholder="Cari kode / nama tim…"
                   value={teamQuery}
                   onChange={(e) => setTeamQuery(e.target.value)}
                 />
@@ -387,11 +387,11 @@ export function TeamsPage() {
 
               <label className="check-line">
                 <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-                Show inactive
+                Tampilkan nonaktif
               </label>
               {d.canTeam && (
                 <button className="btn primary sm" onClick={() => setEditing(newTeam())}>
-                  <Icon name="plus" size={15} /> New team
+                  <Icon name="plus" size={15} /> Tim baru
                 </button>
               )}
             </div>
@@ -402,7 +402,7 @@ export function TeamsPage() {
               <div>
                 <b>{duplicates.length} kode tim duplikat</b>
                 <p>
-                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Record duplikat akan dinonaktifkan; tiket tidak berubah.
+                  {duplicates.map((g) => `${g.code} (${g.items.length})`).join(", ")}. Data duplikat akan dinonaktifkan. Tiket tidak berubah.
                 </p>
               </div>
               <button
@@ -417,7 +417,7 @@ export function TeamsPage() {
           {!d.loaded ? (
             <Skeleton rows={5} />
           ) : managed.length === 0 ? (
-            <EmptyState title="No registered teams yet" hint="Add a new team or paste a ticket to auto-detect teams." />
+            <EmptyState title="Belum ada tim terdaftar" hint="Tambah tim baru atau tempel tiket untuk mendeteksi tim secara otomatis." />
           ) : (
             <div className="manage-list">
               {managed.map(({ team: t, duplicate }) => {
@@ -428,21 +428,21 @@ export function TeamsPage() {
                       <div className="manage-line">
                         <b>{teamLabel(t)}</b>
                         <span className="pill mono">{t.code || "—"}</span>
-                        {!active && <span className="pill muted">Inactive</span>}
-                        {duplicate && <span className="pill warn">Duplicate</span>}
+                        {!active && <span className="pill muted">Nonaktif</span>}
+                        {duplicate && <span className="pill warn">Duplikat</span>}
                       </div>
                       <div className="manage-sub">
-                        {t.members ? `${t.members} members` : "No members yet"}
+                        {t.members ? `${t.members} anggota` : "Belum ada anggota"}
                       </div>
                     </div>
                     {d.canTeam && (
                       <div className="manage-actions">
                         <button className="btn sm" onClick={() => setEditing({ ...t })}><Icon name="edit" size={14} /> Edit</button>
                         {active ? (
-                          <button className="btn sm" onClick={() => d.deactivateTeams([t.id])}><Icon name="close" size={14} /> Deactivate</button>
+                          <button className="btn sm" onClick={() => d.deactivateTeams([t.id])}><Icon name="close" size={14} /> Nonaktifkan</button>
                         ) : (
-                          <button className="btn sm" onClick={() => d.saveTeam({ ...t, isActive: true }, `Team ${teamLabel(t)} reactivated.`)}>
-                            <Icon name="check" size={14} /> Activate
+                          <button className="btn sm" onClick={() => d.saveTeam({ ...t, isActive: true }, `Tim ${teamLabel(t)} diaktifkan kembali.`)}>
+                            <Icon name="check" size={14} /> Aktifkan
                           </button>
                         )}
                       </div>
@@ -484,35 +484,35 @@ function TeamEditor({
     if (!code.trim()) return;
     onSave(
       { ...team, code: code.trim().toUpperCase(), name: name.trim(), members, areaId: undefined, area: "" },
-      isNew ? `Team ${name || code} added.` : `Team ${name || code} updated.`,
+      isNew ? `Tim ${name || code} ditambahkan.` : `Tim ${name || code} diperbarui.`,
     );
   }
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <div className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Edit team">
+      <div className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Edit tim">
         <header className="modal-head">
           <div>
-            <h3>{isNew ? "New team" : "Edit team"}</h3>
-            <p className="modal-sub">The team code links tickets to this team.</p>
+            <h3>{isNew ? "Tim baru" : "Edit tim"}</h3>
+            <p className="modal-sub">Kode tim menghubungkan tiket dengan tim ini.</p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
         </header>
         <div className="modal-body form-grid">
-          <label className="form-label">Team code
-            <input className="field" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Example: JKT-1" autoComplete="off" />
+          <label className="form-label">Kode tim
+            <input className="field" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Contoh: JKT-1" autoComplete="off" />
           </label>
-          <label className="form-label">Team name
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="A recognizable name" autoComplete="off" />
+          <label className="form-label">Nama tim
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama yang mudah dikenali" autoComplete="off" />
           </label>
-          <label className="form-label">Members
-            <input className="field" value={members} onChange={(e) => setMembers(e.target.value)} placeholder="Member / PIC list" autoComplete="off" />
+          <label className="form-label">Anggota
+            <input className="field" value={members} onChange={(e) => setMembers(e.target.value)} placeholder="Daftar anggota / PIC" autoComplete="off" />
           </label>
 
         </div>
         <footer className="modal-foot">
-          <button className="btn sm" onClick={onClose}>Cancel</button>
-          <button className="btn primary sm" onClick={submit} disabled={!code.trim()}>Save</button>
+          <button className="btn sm" onClick={onClose}>Batal</button>
+          <button className="btn primary sm" onClick={submit} disabled={!code.trim()}>Simpan</button>
         </footer>
       </div>
     </div>

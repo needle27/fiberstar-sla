@@ -172,7 +172,7 @@ export function useDashboardSync({
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setOnline(false);
       enqueue(method, body);
-      say("Offline — perubahan disimpan di perangkat ini dan disinkronkan saat online.");
+      say("Offline. Perubahan disimpan di perangkat ini dan akan disinkronkan saat online.");
       return;
     }
 
