@@ -200,3 +200,38 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     stages, bottleneck, holds, causes, draft,
   };
 }
+
+export type BottleneckSummary = {
+  count: number;
+  overSla: number;
+  byStage: { key: Stage; label: string; count: number; totalMs: number }[];
+  byCategory: { category: string; count: number }[];
+};
+
+/** Ringkasan bottleneck dan penyebab untuk sekumpulan tiket yang sudah link up / selesai. */
+export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
+  const stageMap = new Map<Stage, { count: number; totalMs: number }>();
+  const catMap = new Map<string, number>();
+  let count = 0, overSla = 0;
+  for (const i of list) {
+    const a = analyzeIncident(i);
+    if (!a) continue;
+    count++;
+    if (a.overSla) overSla++;
+    if (a.bottleneck) {
+      const s = stageMap.get(a.bottleneck.key) ?? { count: 0, totalMs: 0 };
+      s.count++;
+      s.totalMs += a.bottleneck.ms;
+      stageMap.set(a.bottleneck.key, s);
+    }
+    for (const c of new Set(a.causes.map((x) => x.category))) catMap.set(c, (catMap.get(c) ?? 0) + 1);
+  }
+  return {
+    count,
+    overSla,
+    byStage: [...stageMap.entries()]
+      .map(([key, v]) => ({ key, label: STAGE_LABEL[key], count: v.count, totalMs: v.totalMs }))
+      .sort((a, b) => b.count - a.count),
+    byCategory: [...catMap.entries()].map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count),
+  };
+}
