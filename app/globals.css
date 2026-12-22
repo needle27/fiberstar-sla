@@ -774,6 +774,44 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .overlay, .modal-bg { animation: glass-fade 160ms ease-out; }
 .drawer, .modal-sheet, .modal, .alert-sheet, .overflow-menu { animation: glass-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 
+/* ---------- Motion: transisi halus antar halaman & interaksi ---------- */
+/* Easing bersama: keluar lambat, tidak memantul. */
+:root { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-soft: cubic-bezier(0.4, 0, 0.2, 1); }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.content > .page { animation: page-in 420ms var(--ease-out) both; }
+.content > .page > * { animation: row-in 480ms var(--ease-out) both; }
+.content > .page > *:nth-child(2) { animation-delay: 40ms; }
+.content > .page > *:nth-child(3) { animation-delay: 80ms; }
+.content > .page > *:nth-child(n+4) { animation-delay: 120ms; }
+.ticket-row, .manage-row, .rank-card, .ticket-card { animation: row-in 360ms var(--ease-out) both; }
+.ticket-row:nth-child(n+2), .manage-row:nth-child(n+2), .rank-card:nth-child(n+2), .ticket-card:nth-child(n+2) { animation-delay: 30ms; }
+.ticket-row:nth-child(n+6), .manage-row:nth-child(n+6), .rank-card:nth-child(n+6), .ticket-card:nth-child(n+6) { animation-delay: 60ms; }
+.toast { animation: toast-in 280ms var(--ease-out) both; }
+.overlay, .modal-bg { animation-duration: 220ms; }
+.drawer, .modal-sheet, .modal, .alert-sheet, .overflow-menu { animation-duration: 320ms; }
+
+/* Interaksi: sentuhan terasa responsif dan permukaan naik halus saat hover. */
+button, a, .btn, .icon-btn, .chip, .filter-chip, .seg-btn, .tab, .side-item, .bn-item {
+  transition: background-color 180ms var(--ease-soft), color 180ms var(--ease-soft), border-color 180ms var(--ease-soft), box-shadow 220ms var(--ease-soft), transform 180ms var(--ease-out), opacity 180ms var(--ease-soft);
+}
+.btn:active, .icon-btn:active, .chip:active, .seg-btn:active, .bn-item:active, .tj-icon-btn:active { transform: scale(.96); }
+.btn.primary:hover { box-shadow: 0 8px 20px -10px var(--brand); }
+.ticket-row, .ticket-card, .manage-row, .rank-card, .tj-card, .tj-risk, .tj-qrow {
+  transition: background-color 200ms var(--ease-soft), box-shadow 280ms var(--ease-out), transform 280ms var(--ease-out), border-color 200ms var(--ease-soft);
+}
+.ticket-card:hover, .rank-card:hover, .manage-row:hover { box-shadow: 0 14px 30px -22px rgba(28, 24, 18, .35); }
+
+/* Indikator & bar bergerak, bukan loncat. */
+.dash-gauge-fill, .rank-meter i, .tj-bar i, .dash-funnel-fill, .tj-team-list .tj-bar i { transition: width 700ms var(--ease-out), background-color 300ms var(--ease-soft); }
+.side-active { transition: transform 360ms var(--ease-out); }
+.tj-seg button.is-on, .tj-chips button.is-on { transition: background-color 240ms var(--ease-soft), color 240ms var(--ease-soft), box-shadow 240ms var(--ease-soft); }
+.sync-state .dot { transition: background-color 300ms var(--ease-soft), box-shadow 300ms var(--ease-soft); }
+
 /* Tanpa backdrop-filter, glass jadi latar solid agar teks tetap terbaca. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mobile-header, .topbar, .bottom-nav { background: var(--surface); }
