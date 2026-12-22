@@ -1217,3 +1217,19 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 /* Logo TRIDENT JKT sekarang tautan ke Dashboard */
 .side-brand, .mh-brand { text-decoration: none; color: inherit; }
 .side-brand:hover, .mh-brand:hover { opacity: 0.85; }
+
+/* ---------- Analisis & draft RFO (drawer tiket) ---------- */
+.rfo-panel .rfo-verdict { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.rfo-badge { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.rfo-badge.is-late { background: var(--crit-tint); color: var(--crit); }
+.rfo-badge.is-ok { background: var(--ok-tint); color: var(--ok); }
+.rfo-bottleneck { font-size: 13px; margin-bottom: 10px; }
+.rfo-stages { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 7px; }
+.rfo-stages li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+.rfo-bar { height: 6px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.rfo-bar i { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+.rfo-causes { margin-bottom: 10px; }
+.rfo-causes li { display: grid; gap: 2px; }
+.rfo-causes small { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.rfo-draft summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.rfo-draft pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--hover); padding: 10px; border-radius: 10px; margin: 0 0 8px; }

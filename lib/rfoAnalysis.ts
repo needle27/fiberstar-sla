@@ -1,0 +1,202 @@
+import type { Incident } from "./types";
+import { fmtWIB, formatDurationShort } from "./sla";
+
+const H = 3600_000;
+const DAY = 24 * H;
+const PAUSE_GAP_MS = 8 * H;
+const DISPATCH_FLAG_MS = 2 * H;
+const PAUSE_CONTEXT_MS = 6 * H;
+
+const DISPATCH_RE = /menuju\s*lokasi|berangkat|\botw\b|meluncur/i;
+const ONSITE_RE = /\bonsite\b|on\s*site|sampai\s*(di\s*)?lokasi|tiba\s*(di\s*)?lokasi|dilokasi/i;
+const HOLD_START_RE = /\btt\s*sc\b|stop\s*clock|req\s*hold|\bhold\b/i;
+const HOLD_END_RE = /\blanjut|resume|unhold|continue|tt\s*cont\b/i;
+const LINK_UP_RE = /link\s*up/i;
+const EXTERNAL_RE = /\bPU\b|bina\s*marga|dinas|instansi|izin|warga|polisi|satpol|pemerintah/i;
+const FIELD_COND_RE = /keras|ramai|macet|lalu\s*lintas|pedagang|hujan|banjir|sulit/i;
+const TECH_RE = /joint|core|otdr|dpfo|\bjb\b|splice|repair|ukur|pengupasan|sambung/i;
+
+export type Stage = "dispatch" | "travel" | "pause" | "hold" | "field" | "recovery";
+
+const STAGE_LABEL: Record<Stage, string> = {
+  dispatch: "Tunggu dispatch",
+  travel: "Perjalanan",
+  pause: "Pause (menunggu pihak lain)",
+  hold: "Hold",
+  field: "Kerja lapangan",
+  recovery: "Pemulihan (link up → done)",
+};
+
+export type LogEntry = { at: number; msg: string };
+export type HoldPeriod = { startedAt: number; endedAt: number | null; reason: string; source: "field" | "log" };
+export type Cause = { category: string; stage: Stage; evidence: string[] };
+
+export type RfoAnalysis = {
+  startAt: number;
+  stopAt: number;
+  totalMs: number;
+  slaHours: number;
+  slaSec: number;
+  overSla: boolean;
+  stages: { key: Stage; label: string; ms: number }[];
+  bottleneck: { key: Stage; label: string; ms: number; pct: number } | null;
+  holds: HoldPeriod[];
+  causes: Cause[];
+  draft: string;
+};
+
+/** Baris log dari actionItems: "DD/MM HH:MM — pesan". Tahun diambil dari tanggal buka tiket. */
+export function parseLog(i: Incident): LogEntry[] {
+  const out: LogEntry[] = [];
+  const anchorYear = new Date(i.openedAt + 7 * H).getUTCFullYear();
+  for (const item of i.actionItems ?? []) {
+    const m = String(item).match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})(?:\s+[—-]\s+(.*))?$/);
+    if (!m) continue;
+    const d = +m[1], mo = +m[2], hh = +m[3], mi = +m[4];
+    let at = Date.UTC(anchorYear, mo - 1, d, hh - 7, mi);
+    if (at < i.openedAt - 180 * DAY) at = Date.UTC(anchorYear + 1, mo - 1, d, hh - 7, mi);
+    else if (at > i.openedAt + 180 * DAY) at = Date.UTC(anchorYear - 1, mo - 1, d, hh - 7, mi);
+    out.push({ at, msg: (m[5] ?? "").trim() });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+const reasonText = (msg: string) => {
+  const m = msg.match(/(?:dikarenakan|dikarena|karena|krn|alasan)\s*[:\-]?\s*(.+)$/i);
+  return (m ? m[1] : msg).trim() || "Tidak tercatat";
+};
+
+export function holdCategory(reason: string): string {
+  const r = reason.toLowerCase();
+  if (/divisi|tim\s*lain|other|support|material|jalur|route/.test(r)) return "Lintas tim/divisi";
+  if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal – akses/izin";
+  if (/customer|pelanggan|user/.test(r)) return "Eksternal – pelanggan";
+  if (/pln|cuaca|weather|hujan/.test(r)) return "Eksternal – PLN/cuaca";
+  if (FIELD_COND_RE.test(r) || /lalulintas|lalu\s*lintas|pedagang|macet/.test(r)) return "Kondisi lapangan";
+  return "Lainnya";
+}
+
+function holdPeriods(i: Incident, entries: LogEntry[]): HoldPeriod[] {
+  if (i.holdHistory?.length) {
+    return i.holdHistory.map((h) => ({ startedAt: h.startedAt, endedAt: h.endedAt ?? null, reason: h.reason || "Tidak tercatat", source: "field" as const }));
+  }
+  const out: HoldPeriod[] = [];
+  let k = 0;
+  while (k < entries.length) {
+    const e = entries[k];
+    if (!HOLD_START_RE.test(e.msg)) { k++; continue; }
+    const markerIdx = entries.findIndex((x, j) => j > k && HOLD_END_RE.test(x.msg));
+    const endIdx = markerIdx !== -1 ? markerIdx : k + 1;
+    out.push({
+      startedAt: e.at,
+      endedAt: endIdx < entries.length ? entries[endIdx].at : null,
+      reason: reasonText(e.msg),
+      source: "log",
+    });
+    k = endIdx + 1;
+  }
+  return out;
+}
+
+const fmt = (t: number) => fmtWIB(t);
+const dur = (ms: number) => formatDurationShort(Math.max(0, Math.round(ms / 1000)));
+
+/** Analisis tahap, bottleneck, dan penyebab untuk tiket yang sudah link up / selesai. Null jika belum ada link up. */
+export function analyzeIncident(i: Incident): RfoAnalysis | null {
+  const stopAt = i.restoredAt ?? i.resolvedAt ?? null;
+  if (stopAt == null) return null;
+  const startAt = i.openedAt;
+  const entries = parseLog(i);
+  const within = entries.filter((e) => e.at >= startAt && e.at <= stopAt + DAY);
+
+  const holds = holdPeriods(i, within).map((h) => ({ ...h, startedAt: Math.max(h.startedAt, startAt), endedAt: h.endedAt == null ? stopAt : Math.min(h.endedAt, stopAt) }))
+    .filter((h) => h.endedAt > h.startedAt);
+  const holdMs = holds.reduce((s, h) => s + (h.endedAt! - h.startedAt), 0);
+  const inHold = (t: number) => holds.some((h) => t >= h.startedAt && t < h.endedAt!);
+
+  const dispatchEntry = within.find((e) => DISPATCH_RE.test(e.msg));
+  const dispatchAt = dispatchEntry?.at ?? null;
+  const onsiteEntry = within.find((e) => ONSITE_RE.test(e.msg) && (dispatchAt == null || e.at >= dispatchAt));
+  const dispatchMs = dispatchAt != null ? dispatchAt - startAt : 0;
+  const travelMs = dispatchAt != null && onsiteEntry ? onsiteEntry.at - dispatchAt : 0;
+
+  const pauses: { start: number; end: number; before: string; after: string }[] = [];
+  const nonHold = within.filter((e) => !inHold(e.at));
+  for (let k = 1; k < nonHold.length; k++) {
+    const prev = nonHold[k - 1], cur = nonHold[k];
+    if (cur.at - prev.at >= PAUSE_GAP_MS && !holds.some((h) => h.startedAt < cur.at && h.endedAt! > prev.at)) {
+      pauses.push({ start: prev.at, end: cur.at, before: prev.msg, after: cur.msg });
+    }
+  }
+  const pauseMs = pauses.reduce((s, p) => s + (p.end - p.start), 0);
+  const recoveryMs = i.resolvedAt != null && i.restoredAt != null ? Math.max(0, i.resolvedAt - i.restoredAt) : 0;
+  const totalMs = stopAt - startAt;
+  const fieldMs = Math.max(0, totalMs - dispatchMs - travelMs - pauseMs - holdMs);
+
+  const stages = [
+    { key: "dispatch" as Stage, label: STAGE_LABEL.dispatch, ms: dispatchMs },
+    { key: "travel" as Stage, label: STAGE_LABEL.travel, ms: travelMs },
+    { key: "pause" as Stage, label: STAGE_LABEL.pause, ms: pauseMs },
+    { key: "hold" as Stage, label: STAGE_LABEL.hold, ms: holdMs },
+    { key: "field" as Stage, label: STAGE_LABEL.field, ms: fieldMs },
+    { key: "recovery" as Stage, label: STAGE_LABEL.recovery, ms: recoveryMs },
+  ];
+  const top = [...stages].sort((a, b) => b.ms - a.ms)[0];
+  const bottleneck = top && top.ms > 0 ? { key: top.key, label: top.label, ms: top.ms, pct: (top.ms / totalMs) * 100 } : null;
+
+  const causes: Cause[] = [];
+  if (dispatchMs > DISPATCH_FLAG_MS) {
+    causes.push({
+      category: "Dispatch internal",
+      stage: "dispatch",
+      evidence: [
+        `TT release ${fmt(startAt)}`,
+        dispatchAt != null ? `Berangkat ${fmt(dispatchAt)}` : "Tidak ada log berangkat",
+        "Alasan tidak tercatat di log",
+      ],
+    });
+  }
+  for (const p of pauses) {
+    const ctx = within.filter((e) => e.at >= p.start - PAUSE_CONTEXT_MS && e.at <= p.end);
+    const ext = ctx.find((e) => EXTERNAL_RE.test(e.msg));
+    causes.push({
+      category: ext ? "Eksternal – instansi/akses" : "Pause tanpa alasan terdeteksi",
+      stage: "pause",
+      evidence: [...(ext ? [`${fmt(ext.at)} — ${ext.msg}`] : []), `${fmt(p.start)} — ${p.before}`, `${fmt(p.end)} — ${p.after}`],
+    });
+  }
+  for (const h of holds) {
+    causes.push({ category: holdCategory(h.reason), stage: "hold", evidence: [`${fmt(h.startedAt)} — ${h.reason} (${h.source === "field" ? "field hold" : "log"})`] });
+  }
+  const cond = within.filter((e) => FIELD_COND_RE.test(e.msg));
+  if (cond.length) causes.push({ category: "Kondisi lapangan", stage: "field", evidence: cond.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+
+  const tech = within.filter((e) => TECH_RE.test(e.msg));
+  if (tech.length) causes.push({ category: "Teknis perbaikan", stage: "field", evidence: tech.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+
+  const slaSec = Math.max(60, i.slaHours * 3600);
+  const logHoldSec = holds.filter((h) => h.source === "log").reduce((s, h) => s + (h.endedAt! - h.startedAt) / 1000, 0);
+  const effectiveSec = totalMs / 1000 - (i.pausedSeconds ?? 0) - logHoldSec;
+  const overSla = effectiveSec > slaSec;
+
+  const problem = i.notes?.startsWith("RFO:") ? i.notes.slice(4).trim() : (i.title || i.location || "-");
+  const keyLines = within.filter((e) => e.msg && (DISPATCH_RE.test(e.msg) || ONSITE_RE.test(e.msg) || HOLD_START_RE.test(e.msg) || TECH_RE.test(e.msg) || LINK_UP_RE.test(e.msg))).slice(0, 8);
+  const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? ` — ${c.evidence[0]}` : ""}`);
+  const draft = [
+    `PROBLEM: ${problem}`,
+    "ACTION:",
+    ...keyLines.map((e) => `- ${fmt(e.at)} — ${e.msg}`),
+    `IMPACT: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Lewat SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
+    "MATERIAL: Tidak tercatat di data. Isi oleh tim.",
+    "ANALISIS:",
+    bottleneck ? `- Bottleneck: ${bottleneck.label} (${dur(bottleneck.ms)}, ${bottleneck.pct.toFixed(0)}%)` : "- Bottleneck: tidak terdeteksi",
+    ...stages.filter((s) => s.ms > 0).map((s) => `- ${s.label}: ${dur(s.ms)}`),
+    "PENYEBAB:",
+    ...(causeLines.length ? causeLines : ["- Tidak terdeteksi dari log"]),
+  ].join("\n");
+
+  return {
+    startAt, stopAt, totalMs, slaHours: i.slaHours, slaSec, overSla,
+    stages, bottleneck, holds, causes, draft,
+  };
+}
