@@ -29,8 +29,8 @@ export function RfoPanel({ incident }: { incident: Incident }) {
         <span className="muted">dari {a.slaHours} jam SLA</span>
       </p>
       <p className="rfo-bottleneck">
-        Akar masalah: <b>{a.rootCause.label}</b>
-        {a.rootCause.evidence && <small className="muted"> · {a.rootCause.evidence}</small>}
+        RFO: <b>{a.rfo.label}</b>
+        {a.rfo.evidence && <small className="muted"> · {a.rfo.evidence}</small>}
       </p>
       {a.bottleneck && (
         <p className="rfo-bottleneck">
