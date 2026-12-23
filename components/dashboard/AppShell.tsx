@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboard } from "./DashboardContext";
 import { Icon, type IconName } from "./ui";
@@ -30,6 +30,7 @@ const PULL_TRIGGER = 48;
 export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
   const pathname = usePathname();
+  const router = useRouter();
   const isSuper = d.me?.role === "SUPER_ADMIN";
   const canDashboard = isSuper || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
@@ -64,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         const search = document.querySelector<HTMLInputElement>("[data-global-search]");
         if (search) { search.focus(); search.select(); }
-        else window.location.href = "/tickets";
+        else router.push("/tickets");
       } else if (e.key.toLowerCase() === "n" && d.canTicket) {
         e.preventDefault();
         d.setAddOpen(true);
@@ -72,13 +73,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [d, pathname]);
+  }, [d, pathname, router]);
 
   useEffect(() => {
     let startY: number | null = null;
     const reset = () => { startY = null; pullPx.current = 0; setPullHeight(0); };
     const onStart = (e: TouchEvent) => {
       if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (document.querySelector(".overlay, [role=\"dialog\"]")) return;
+      for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
+        const oy = getComputedStyle(el).overflowY;
+        if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return;
+      }
       startY = e.touches[0].clientY;
     };
     const onMove = (e: TouchEvent) => {
@@ -133,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="sidebar">
         <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard">{logo}<span>TRIDENT <b>JKT</b></span></Link>
         <nav className="side-nav" aria-label="Navigasi utama">
-          {navItems.filter((n) => n.href !== "/users").map((n) => {
+          {navItems.map((n) => {
             const active = pathname === n.href;
             return (
               <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
@@ -164,9 +170,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <small className="mh-motto">Jakarta Raya — Do Better</small>
             </span>
           </Link>
-          <span className="sync-state" title={d.me?.username}>
+          <button type="button" className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
             <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
-          </span>
+          </button>
         </header>
 
         <header className="topbar">
@@ -204,6 +210,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>{d.toast.err ? "Gagal" : "Berhasil"}</span>
             </div>
             <span className="toast-msg">{d.toast.msg}</span>
+            {d.toast.action && (
+              <span className="toast-actions">
+                <button onClick={() => { d.toast?.action?.run(); d.dismissToast(); }}>{d.toast.action.label}</button>
+              </span>
+            )}
             {d.toast.err && d.pendingCount > 0 && (
               <span className="toast-actions">
                 <button onClick={() => void d.flushQueue()}>Coba lagi</button>
@@ -215,15 +226,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <nav className="bottom-nav" aria-label="Navigasi bawah">
-        {canDashboard ? (
+      <nav className={`bottom-nav${canDashboard ? "" : " no-dashboard"}`} aria-label="Navigasi bawah">
+        {canDashboard && (
           <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
             <Icon name="dashboard" size={21} /><span>Dashboard</span>
           </Link>
-        ) : (
-          <button className="bn-item bn-denied" onClick={() => d.say("Anda tidak memiliki izin.", true)} aria-label="Dashboard, Anda tidak memiliki izin">
-            <Icon name="dashboard" size={21} /><span>Dashboard</span>
-          </button>
         )}
         <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
           <Icon name="ticket" size={21} /><span>Tiket</span>

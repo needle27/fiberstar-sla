@@ -84,11 +84,11 @@ export function TicketsPage() {
           <option value="newest">Terbaru</option>
           <option value="ticket">Nomor tiket</option>
         </select>
-        <div className="seg" role="tablist" aria-label="Mode tampilan">
-          <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} onClick={() => d.switchView("compact")} title="Daftar ringkas">
+        <div className="seg" role="group" aria-label="Mode tampilan">
+          <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} aria-pressed={d.viewMode === "compact"} onClick={() => d.switchView("compact")} title="Daftar ringkas">
             <Icon name="list" size={15} /> <span>Daftar</span>
           </button>
-          <button className={`seg-btn${d.viewMode === "card" ? " on" : ""}`} onClick={() => d.switchView("card")} title="Kartu ringkas">
+          <button className={`seg-btn${d.viewMode === "card" ? " on" : ""}`} aria-pressed={d.viewMode === "card"} onClick={() => d.switchView("card")} title="Kartu ringkas">
             <Icon name="grid" size={15} /> <span>Kartu</span>
           </button>
         </div>
@@ -112,9 +112,11 @@ export function TicketsPage() {
         <EmptyState
           title={d.items.length ? "Tidak ada tiket yang cocok" : "Belum ada tiket"}
           hint={d.items.length ? "Ubah filter atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
-          action={!d.items.length && d.canTicket
-            ? <button className="btn primary sm" onClick={d.loadSample}>Muat contoh tiket</button>
-            : undefined}
+          action={d.items.length
+            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); }}>Reset filter</button>
+            : d.canTicket
+              ? <button className="btn primary sm" onClick={d.loadSample}>Muat contoh tiket</button>
+              : undefined}
         />
       ) : d.viewMode === "compact" ? (
         <div className="ticket-list">

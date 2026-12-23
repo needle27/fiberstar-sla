@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useDialog } from "../useDialog";
 
 export function ChangePasswordModal({
   username,
@@ -13,6 +14,7 @@ export function ChangePasswordModal({
   onError: (msg: string) => void;
 }) {
   const router = useRouter();
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -57,9 +59,9 @@ export function ChangePasswordModal({
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Ubah password saya</h3>
+          <h3 id={titleId}>Ubah password saya</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">

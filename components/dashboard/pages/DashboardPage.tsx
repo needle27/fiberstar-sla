@@ -14,6 +14,8 @@ import {
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 import { parseLog, summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import { repairDurationSec } from "@/lib/sla";
+import { areaLabel } from "@/lib/areas";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
@@ -171,8 +173,24 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
   const hp = hover != null ? points[hover] : null;
 
   return (
-    <div className="tj-chart" ref={wrapRef}>
-      <svg width={w} height={H} role="img" aria-label={`Tren capaian SLA, ${defined.length} titik data, target ${target}%`}>
+    <div
+      className="tj-chart"
+      ref={wrapRef}
+      tabIndex={0}
+      role="group"
+      aria-label={`Tren capaian SLA, ${defined.length} titik data, target ${target}%. Gunakan panah kiri dan kanan untuk memilih titik.`}
+      onFocus={() => { if (hover == null && lastIdx >= 0) setHover(lastIdx); }}
+      onBlur={() => setHover(null)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const cur = hover ?? lastIdx;
+        const step = e.key === "ArrowLeft" ? -1 : 1;
+        setHover(Math.max(0, Math.min(points.length - 1, cur + step)));
+      }}
+    >
+      <p className="sr-only" aria-live="polite">{hp ? `${hp.full}: capaian ${pctText(hp.pct)}, target ${target}%, ${nf0.format(hp.done)} tiket selesai` : ""}</p>
+      <svg width={w} height={H} aria-hidden="true">
         <defs>
           <linearGradient id="tjArea" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#68FAD5" stopOpacity=".49" />
@@ -352,8 +370,15 @@ export function DashboardPage() {
       else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
       else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
-      const updated = parseLog(i).some((e) => now - e.at <= UPDATE_WINDOW_MS);
-      const kendala = i.isPaused || wait || nt || updated ? reason : "Need update status terbaru";
+      const entries = parseLog(i);
+      const updated = entries.some((e) => now - e.at <= UPDATE_WINDOW_MS);
+      const lastMsg = entries.length ? entries[entries.length - 1].msg : "";
+      const kendala = i.isPaused
+        ? i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"
+        : wait ? "Waiting RFO"
+        : nt ? "Tetapkan tim/PIC"
+        : !updated ? "Need update status terbaru"
+        : lastMsg || "Tidak ada keterangan kendala";
       rows.push({
         id: i.id,
         ticket: i.ticket || "-",
@@ -443,6 +468,14 @@ export function DashboardPage() {
       critical: count((i) => !i.isResolved && isCritical(i, d.now)),
       rfo: count((i) => i.restoredAt != null),
       hold: count((i) => totalPausedSec(i, d.now) > 0),
+      mttr: Array.from({ length: 7 }, (_, k) => {
+        const s = today - (6 - k) * day;
+        const durs = d.items
+          .filter((i) => i.isResolved && i.resolvedAt != null && i.resolvedAt >= s && i.resolvedAt < s + day)
+          .map((i) => repairDurationSec(i))
+          .filter((x): x is number => x != null);
+        return durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length / 60) : 0;
+      }),
     };
   }, [d.items, d.now]);
 
@@ -466,13 +499,14 @@ export function DashboardPage() {
   const teamRows = d.kTeams.filter((t) => t.code !== "Unassigned").slice(0, 6);
   const maxTeamRank = Math.max(1, ...teamRows.map((team) => team.rank ?? 0));
   const onTarget = teamRows.filter((t) => t.pct != null && t.pct >= SLA_TARGET).length;
+  const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
   const risks = [
     { key: "overdue" as RiskKey, label: "Over SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
     { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", c: "#EA870F", b: "#FFF0D6", spark: riskSpark.critical },
     { key: "waiting_rfo" as RiskKey, label: "Waiting RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
-    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.hold },
+    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.mttr },
   ];
 
   const chips: { key: RiskKey; label: string; count: number }[] = [
@@ -489,7 +523,7 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
+          <p className="tj-sub">{scopeLabel} · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
           <div className="tj-seg" role="tablist" aria-label="Periode">
@@ -558,8 +592,9 @@ export function DashboardPage() {
         <div className="tj-risks">
           {risks.map((r) => {
             const max = Math.max(1, ...r.spark);
+            const Tag = r.key === "all" ? "article" : "button";
             return (
-              <button key={r.label} className="tj-card tj-risk" onClick={() => r.key !== "all" && goQueue(r.key)} disabled={r.key === "all"}>
+              <Tag key={r.label} className="tj-card tj-risk" onClick={r.key === "all" ? undefined : () => goQueue(r.key)}>
                 <span className="tj-risk-top">
                   <span className="tj-risk-icon" style={{ background: r.b }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -572,7 +607,7 @@ export function DashboardPage() {
                     {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
                   </span>
                 </span>
-              </button>
+              </Tag>
             );
           })}
         </div>

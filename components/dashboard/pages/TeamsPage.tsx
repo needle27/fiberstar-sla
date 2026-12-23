@@ -7,6 +7,7 @@ import type { TeamKpi } from "@/lib/sla";
 import type { Incident, Team } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon, Skeleton } from "../ui";
+import { useDialog } from "../useDialog";
 
 type Tab = "ranking" | "kelola";
 
@@ -432,7 +433,7 @@ export function TeamsPage() {
                         {duplicate && <span className="pill warn">Duplikat</span>}
                       </div>
                       <div className="manage-sub">
-                        {t.members ? `${t.members} anggota` : "Belum ada anggota"}
+                        {t.members ? `Anggota: ${t.members}` : "Belum ada anggota"}
                       </div>
                     </div>
                     {d.canTeam && (
@@ -478,6 +479,7 @@ function TeamEditor({
   const [code, setCode] = useState(team.code);
   const [name, setName] = useState(team.name);
   const [members, setMembers] = useState(team.members ?? "");
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
 
 
   function submit() {
@@ -490,10 +492,10 @@ function TeamEditor({
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <div className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Edit tim">
+      <div ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="modal-head">
           <div>
-            <h3>{isNew ? "Tim baru" : "Edit tim"}</h3>
+            <h3 id={titleId}>{isNew ? "Tim baru" : "Edit tim"}</h3>
             <p className="modal-sub">Kode tim menghubungkan tiket dengan tim ini.</p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>

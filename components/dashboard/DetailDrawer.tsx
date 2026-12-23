@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
 import { useLiveNow } from "./useLiveNow";
 import { useDashboard } from "./DashboardContext";
+import { useDialog } from "./useDialog";
 import { canDeleteTickets } from "@/lib/permissions";
 import { Icon } from "./ui";
 import { formatTeamDisplay } from "@/lib/teams";
@@ -19,14 +19,7 @@ export function DetailDrawer() {
   const i = d.items.find((x) => x.id === d.detailId) ?? null;
   const teamDisplay = (code: string) => formatTeamDisplay(code, d.teams);
 
-  useEffect(() => {
-    if (!i) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); d.setDetailId(null); }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [i, d]);
+  const { ref, titleId } = useDialog<HTMLElement>(() => d.setDetailId(null), Boolean(i));
 
   if (!i) return null;
   const t = ticketTone(i, now);
@@ -45,14 +38,14 @@ export function DetailDrawer() {
 
   return (
     <div className="overlay" onMouseDown={() => d.setDetailId(null)}>
-      <aside className="drawer" onMouseDown={(e) => e.stopPropagation()} aria-label={`Detail tiket ${i.ticket}`}>
+      <aside ref={ref} className="drawer" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="drawer-head">
           <div className="drawer-head-main">
             <span className="mono dim">{i.ticket}</span>
             <span className={`status-badge b-${t}`}>{badge(i, now)}</span>
             {i.isResolved && isLate(i, now) && <span className="late-note">OVER SLA</span>}
           </div>
-          <div className="drawer-head-title">{i.title}</div>
+          <div className="drawer-head-title" id={titleId}>{i.title}</div>
           <button className="icon-btn" onClick={() => d.setDetailId(null)} aria-label="Tutup detail">
             <Icon name="close" size={18} />
           </button>
@@ -126,19 +119,23 @@ export function DetailDrawer() {
 
         <footer className="drawer-foot">
           <button className="btn sm" onClick={() => d.copyFollowUp(i)}><Icon name="chat" size={15} /> FU WA</button>
-          <button className="btn sm" onClick={() => { d.setDetailId(null); d.setEditTarget(i); }}><Icon name="edit" size={15} /> Edit</button>
-          {d.me && canDeleteTickets(d.me.role) && (
+          {d.canTicket && (
+            <button className="btn sm" onClick={() => { d.setDetailId(null); d.setEditTarget(i); }}><Icon name="edit" size={15} /> Edit</button>
+          )}
+          {d.canTicket && d.me && canDeleteTickets(d.me.role) && (
             <button className="btn sm danger" onClick={() => { d.setDetailId(null); d.setPermanentDeleteTarget(i); }}>
               <Icon name="trash" size={15} /> Hapus
             </button>
           )}
-          <button
-            className="btn sm primary"
-            onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
-          >
-            <Icon name={i.isResolved ? "archive" : "check"} size={15} />
-            {i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}
-          </button>
+          {d.canTicket && (
+            <button
+              className="btn sm primary"
+              onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
+            >
+              <Icon name={i.isResolved ? "archive" : "check"} size={15} />
+              {i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}
+            </button>
+          )}
         </footer>
       </aside>
     </div>

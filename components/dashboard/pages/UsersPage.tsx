@@ -6,6 +6,8 @@ import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
+import { useDialog } from "../useDialog";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 function fmtLastSeen(ts: number | null | undefined): string {
   if (ts == null || !Number.isFinite(ts) || ts <= 0) return "Belum pernah online";
@@ -200,9 +202,10 @@ export function UsersPage() {
 function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
   const d = useDashboard();
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   async function run() {
     if (user.id === meId) return;
-    if (!window.confirm(`Nonaktifkan pengguna ${user.username}?`)) return;
+    setConfirming(false);
     setBusy(true);
     try {
       const r = await fetch("/api/users", {
@@ -220,7 +223,22 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
       setBusy(false);
     }
   }
-  return <button className="btn sm danger" onClick={() => void run()} disabled={busy}>Nonaktifkan</button>;
+  return (
+    <>
+      <button className="btn sm danger" onClick={() => setConfirming(true)} disabled={busy}>Nonaktifkan</button>
+      {confirming && (
+        <ConfirmDialog
+          title={`Nonaktifkan ${user.username}?`}
+          message="Pengguna tidak bisa masuk sampai diaktifkan lagi lewat Atur password."
+          confirmLabel="Nonaktifkan"
+          danger
+          busy={busy}
+          onConfirm={() => void run()}
+          onClose={() => setConfirming(false)}
+        />
+      )}
+    </>
+  );
 }
 
 function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; name: string }[]; onClose: () => void }) {
@@ -231,6 +249,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
   const [role, setRole] = useState<Role>("PIC_AREA");
   const [areaId, setAreaId] = useState(d.me?.areaIds[0] || areas[0]?.id || "");
   const [busy, setBusy] = useState(false);
+  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -257,10 +276,10 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Tambah pengguna">
+      <form ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="modal-head">
           <div>
-            <h3>Tambah pengguna</h3>
+            <h3 id={titleId}>Tambah pengguna</h3>
             <p className="modal-sub">Password awal: <b>fiberstar2026</b>. Pengguna wajib mengganti password saat login pertama (kecuali Superuser).</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
@@ -306,6 +325,7 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -334,10 +354,10 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
 
   return (
     <div className="overlay" onMouseDown={onClose}>
-      <form className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-label="Atur password pengguna">
+      <form ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="modal-head">
           <div>
-            <h3>{user.active ? "Reset password" : "Atur password"}</h3>
+            <h3 id={titleId}>{user.active ? "Reset password" : "Atur password"}</h3>
             <p className="modal-sub">Akun <b>@{user.username}</b> akan diaktifkan setelah password disimpan.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>

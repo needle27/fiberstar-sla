@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Area, Incident, Team } from "@/lib/types";
 import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
+import { useDialog } from "../useDialog";
 
 const HOLD_PRESETS = [
   "Menunggu akses gedung",
@@ -23,11 +24,12 @@ export function HoldModal({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hold tiket · {incident.ticket}</h3>
+          <h3 id={titleId}>Hold tiket · {incident.ticket}</h3>
           <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">Isi alasan hold untuk riwayat SLA.</p>
@@ -74,6 +76,7 @@ export function EditModal({
   onClose: () => void;
   onSave: (updated: Incident) => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
   const [title, setTitle] = useState(incident.title);
   const [tim, setTim] = useState(incident.tim === "-" ? "" : incident.tim);
   const [pic, setPic] = useState(incident.pic === "-" ? "" : incident.pic);
@@ -130,9 +133,9 @@ export function EditModal({
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+      <form ref={ref} className="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Edit tiket · {incident.ticket}</h3>
+          <h3 id={titleId}>Edit tiket · {incident.ticket}</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <div className="form-grid">
@@ -207,14 +210,10 @@ export function EditModal({
           </label>
           <label>
             <span>Status tiket</span>
-            <button
-              type="button"
-              className={`btn ${isResolved ? "wa" : ""}`}
-              style={{ height: 40 }}
-              onClick={() => setIsResolved((v) => !v)}
-            >
-              {isResolved ? "Done" : "Running"}
-            </button>
+            <div className="seg" role="group" aria-label="Status tiket">
+              <button type="button" className={`seg-btn${!isResolved ? " on" : ""}`} aria-pressed={!isResolved} onClick={() => setIsResolved(false)}>Running</button>
+              <button type="button" className={`seg-btn${isResolved ? " on" : ""}`} aria-pressed={isResolved} onClick={() => setIsResolved(true)}>Done</button>
+            </div>
           </label>
           {isResolved && (
             <label className="full">
@@ -245,11 +244,12 @@ export function ConfirmArchiveModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Arsipkan tiket {incident.ticket}?</h3>
+          <h3 id={titleId}>Arsipkan tiket {incident.ticket}?</h3>
           <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
@@ -273,11 +273,12 @@ export function ConfirmDeleteModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hapus tiket {incident.ticket} secara permanen?</h3>
+          <h3 id={titleId}>Hapus tiket {incident.ticket} secara permanen?</h3>
           <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">

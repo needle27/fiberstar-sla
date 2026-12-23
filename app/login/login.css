@@ -355,7 +355,7 @@
   position: relative;
   width: min(352px, 100%);
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
-  overflow: hidden;
+  overflow-y: auto;
   padding: clamp(18px, 3vh, 24px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 22px;
@@ -380,6 +380,9 @@
   transition: transform 240ms var(--spring), color 200ms ease, border-color 200ms ease;
 }
 .fo-modal-close:hover { color: var(--ink); border-color: rgba(243, 112, 33, 0.5); transform: rotate(90deg); }
+@media (pointer: coarse) {
+  .fo-modal-close { width: 44px; height: 44px; }
+}
 .fo-modal-head {
   display: flex;
   align-items: center;
@@ -686,3 +689,5 @@
   background: rgba(220, 38, 38, 0.08);
   color: #a91f1f;
 }
+
+.fo-badge, .fo-metric-label { font-size: 11px; }

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { parseAll } from "@/lib/parser";
 import { useDashboard } from "./DashboardContext";
 import { Icon } from "./ui";
+import { useDialog } from "./useDialog";
 
 export function AddTicketModal() {
   const d = useDashboard();
@@ -23,14 +24,7 @@ export function AddTicketModal() {
     router.replace("/");
   }, [searchParams, router, d]);
 
-  useEffect(() => {
-    if (!d.addOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); d.setAddOpen(false); }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [d]);
+  const { ref, titleId } = useDialog<HTMLDivElement>(() => d.setAddOpen(false), d.addOpen);
 
   const preview = useMemo(() => {
     if (!text.trim()) return [];
@@ -101,10 +95,10 @@ export function AddTicketModal() {
 
   return (
     <div className="overlay" onMouseDown={() => d.setAddOpen(false)}>
-      <div className="modal-sheet" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Tambah tiket">
+      <div ref={ref} className="modal-sheet" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="modal-head">
           <div>
-            <h3>Tambah tiket</h3>
+            <h3 id={titleId}>Tambah tiket</h3>
             <p className="modal-sub">Tempel teks notifikasi dari WhatsApp. Periksa hasil parsing sebelum menyimpan.</p>
           </div>
           <button className="icon-btn" onClick={() => d.setAddOpen(false)} aria-label="Tutup"><Icon name="close" size={18} /></button>

@@ -49,7 +49,7 @@ function isStandalone() {
   const nav = window.navigator as Navigator & { standalone?: boolean };
   return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
 }
-type Toast = { msg: string; err: boolean };
+type Toast = { msg: string; err: boolean; action?: { label: string; run: () => void } };
 
 export async function copyText(str: string): Promise<boolean> {
   try {
@@ -220,6 +220,11 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     setToast({ msg, err });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), err ? 8000 : 4000);
+  }, []);
+  const sayAction = useCallback((msg: string, action: NonNullable<Toast["action"]>) => {
+    setToast({ msg, err: false, action });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 8000);
   }, []);
   const dismissToast = useCallback(() => {
     clearTimeout(toastTimer.current);
@@ -546,6 +551,8 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }, [mutate, say]);
 
   const toggleResolve = useCallback((id: string) => {
+    const before = itemsRef.current.find((x) => x.id === id);
+    const closing = !!before && !before.isResolved;
     mutate(id, (i, ts) => {
       if (i.isResolved) {
         i.isResolved = false;
@@ -573,7 +580,17 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       }
       return i;
     });
-  }, [mutate]);
+    if (closing && before) {
+      const snapshot = { ...before };
+      sayAction("Tiket ditandai Done.", {
+        label: "Urungkan",
+        run: () => {
+          mutate(id, () => ({ ...snapshot }));
+          say("Tiket dikembalikan ke Running.");
+        },
+      });
+    }
+  }, [mutate, itemsRef, sayAction, say]);
 
   const toggleArchive = useCallback((id: string) => {
     const cur = itemsRef.current.find((x) => x.id === id);

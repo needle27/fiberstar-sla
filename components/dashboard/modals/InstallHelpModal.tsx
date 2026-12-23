@@ -1,19 +1,22 @@
 "use client";
 
 import { Icon } from "../ui";
+import { useDialog } from "../useDialog";
 
 export function InstallHelpModal({ onClose }: { onClose: () => void }) {
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
       <div
+        ref={ref}
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="install-help-title"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <h3 id="install-help-title">Pasang TRIDENT JKT</h3>
+          <h3 id={titleId}>Pasang TRIDENT JKT</h3>
           <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">Akses lebih cepat dari layar utama, seperti aplikasi native.</p>

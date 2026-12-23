@@ -487,7 +487,7 @@ function LoginForm() {
             ref={modalRef}
           >
             {!mustChange && (
-              <button type="button" className="fo-modal-close" onClick={closeLogin} aria-label="Tutup form login" data-modal-initial-focus>
+              <button type="button" className="fo-modal-close" onClick={closeLogin} aria-label="Tutup form login">
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
               </button>
             )}
@@ -508,7 +508,7 @@ function LoginForm() {
                 <>
                   <label className="fo-field">
                     <span>Nama pengguna</span>
-                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required />
+                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required data-modal-initial-focus />
                   </label>
                   <label className="fo-field">
                     <span>Password</span>
