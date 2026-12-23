@@ -374,6 +374,9 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .tr-main, .tc-title, .tc-meta b, .user-main, .manage-main { min-width: 0; }
 .ticket-row:hover, .ticket-card:hover { border-color: var(--line-strong); background: var(--hover); }
 .ticket-row:focus-visible, .ticket-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.tr-stretch { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.tr-stretch:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.tr-actions, .tc-actions, .menu-wrap { position: relative; z-index: 1; }
 .tr-rail { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line-solid); border-radius: var(--radius) 0 0 var(--radius); }
 .t-ok .tr-rail { background: var(--brand); }
 .t-warn .tr-rail, .t-hold .tr-rail { background: var(--warn); }
@@ -408,7 +411,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .t-warn .tr-timer, .t-hold .tr-timer { color: var(--warn); }
 .tr-timer.is-done { color: var(--ink-3); }
 .tr-actions, .tc-actions, .manage-actions, .user-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tr-links { position: absolute; right: 12px; bottom: 4px; display: flex; gap: 8px; }
+.tr-links { position: absolute; right: 12px; bottom: 4px; z-index: 1; display: flex; gap: 8px; }
 .ext-link { color: var(--brand); font-size: 10.5px; font-weight: 700; text-decoration: none; }
 .ext-link:hover { text-decoration: underline; }
 .menu-wrap { position: relative; }

@@ -86,9 +86,9 @@ export function TicketRow({ i, onOpen }: Props) {
   const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
-    <div className={`ticket-row t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}>
+    <div className={`ticket-row t-${t}${done ? " is-done" : ""}`}>
       <span className="tr-rail" aria-hidden="true" />
+      <button type="button" className="tr-stretch" onClick={onOpen} aria-label={`Open ticket details ${i.ticket}`} />
       <div className="tr-main">
         <div className="tr-line1">
           <span className="tr-ticket mono">{i.ticket}</span>
@@ -120,20 +120,24 @@ export function TicketRow({ i, onOpen }: Props) {
           >
             <Icon name="chat" size={14} /> <span>FU WA</span>
           </button>
-          <button
-            className="btn sm"
-            onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
-            title={i.isResolved ? (i.isArchived ? "Restore from archive" : "Archive") : "Mark Done"}
-          >
-            <Icon name={i.isResolved ? "archive" : "check"} size={14} />
-            <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
-          </button>
-          <div className="menu-wrap">
-            <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
-              <Icon name="more" size={16} />
-            </button>
-            {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
-          </div>
+          {d.canTicket && (
+            <>
+              <button
+                className="btn sm"
+                onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
+                title={i.isResolved ? (i.isArchived ? "Restore from archive" : "Archive") : "Mark Done"}
+              >
+                <Icon name={i.isResolved ? "archive" : "check"} size={14} />
+                <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
+              </button>
+              <div className="menu-wrap">
+                <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
+                  <Icon name="more" size={16} />
+                </button>
+                {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
+              </div>
+            </>
+          )}
         </div>
       </div>
       {(wa || maps) && (
@@ -158,8 +162,9 @@ export function TicketCard({ i, onOpen }: Props) {
   const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
 
   return (
-    <div className={`ticket-card t-${t}${done ? " is-done" : ""}`} onClick={onOpen} role="button" tabIndex={0}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}>
+    <div className={`ticket-card t-${t}${done ? " is-done" : ""}`}>
+      <span className="tr-rail" aria-hidden="true" />
+      <button type="button" className="tr-stretch" onClick={onOpen} aria-label={`Open ticket details ${i.ticket}`} />
       <div className="tc-head">
         <span className="tr-ticket mono">{i.ticket}</span>
         <span className={`status-badge b-${t}`}>{statusLabel(i, now)}</span>
@@ -180,16 +185,20 @@ export function TicketCard({ i, onOpen }: Props) {
         <button className="btn sm primary" onClick={() => d.copyFollowUp(i)}>
           <Icon name="chat" size={14} /> <span>FU WA</span>
         </button>
-        <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}>
-          <Icon name={i.isResolved ? "archive" : "check"} size={14} />
-          <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
-        </button>
-        <div className="menu-wrap">
-          <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
-            <Icon name="more" size={16} />
-          </button>
-          {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
-        </div>
+        {d.canTicket && (
+          <>
+            <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}>
+              <Icon name={i.isResolved ? "archive" : "check"} size={14} />
+              <span>{i.isResolved ? (i.isArchived ? "Restore" : "Archive") : "Done"}</span>
+            </button>
+            <div className="menu-wrap">
+              <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="More actions" aria-expanded={menu}>
+                <Icon name="more" size={16} />
+              </button>
+              {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
