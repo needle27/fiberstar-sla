@@ -40,6 +40,7 @@ export function useDashboardSync({
   const flushing = useRef(false);
   const pulling = useRef(false);
   const lastSyncError = useRef("");
+  const refreshAfterMutation = useRef(false);
   const lastEtag = useRef<string>("");
   const itemsRef = useRef<Incident[]>([]);
   itemsRef.current = items;
@@ -198,7 +199,7 @@ export function useDashboardSync({
       const payload = await response.json().catch(() => ({})) as { conflicts?: Incident[] };
       if (method === "POST" && payload.conflicts?.length) {
         setOnline(true);
-        void pull();
+        refreshAfterMutation.current = true;
         say(`${payload.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
         return;
       }
@@ -210,6 +211,10 @@ export function useDashboardSync({
       say(`Perubahan masuk antrean: ${message}`, true);
     } finally {
       inflight.current--;
+      if (inflight.current === 0 && refreshAfterMutation.current) {
+        refreshAfterMutation.current = false;
+        void pull();
+      }
     }
   }, [enqueue, pull, say, unauth]);
 
