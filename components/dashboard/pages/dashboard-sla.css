@@ -116,8 +116,8 @@
 .tj-risks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .tj-risk { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 118px; padding: 16px; border: 1px solid var(--tj-line); text-align: left; }
 .tj-risk:nth-child(2) { animation-delay: 60ms; } .tj-risk:nth-child(3) { animation-delay: 120ms; } .tj-risk:nth-child(4) { animation-delay: 180ms; }
-.tj-risk:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 12px 26px -22px rgba(19, 31, 58, .45); }
-.tj-risk:disabled { cursor: default; }
+button.tj-risk:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -22px rgba(19, 31, 58, .45); }
+article.tj-risk { cursor: default; }
 .tj-risk-top { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 14px; line-height: 1.25; font-weight: 600; color: var(--tj-muted); }
 .tj-risk-icon { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; }
 .tj-risk-line { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
@@ -170,8 +170,8 @@
 .tj-q-mlabel { display: none; }
 .tj-pill { justify-self: start; align-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .tj-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
-.tj-pill.is-crit { background: #FFE8ED; color: #C31D44; }
-.tj-pill.is-warn { background: #FFF1D9; color: #965104; }
+.tj-pill.is-crit { color: #C31D44; }
+.tj-pill.is-warn { color: #965104; }
 .tj-empty { padding: 28px 24px; text-align: center; color: var(--tj-muted); font-size: 14px; }
 
 /* teams */
@@ -191,13 +191,13 @@
 .tj-team-ticket-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .tj-team-ticket-main small { color: var(--tj-muted); font-size: 11px; font-weight: 500; }
 .tj-team-ticket-status { max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 7px; border-radius: 99px; background: var(--tj-soft); color: var(--tj-muted); font-size: 10px; font-weight: 700; }
-.tj-team-ticket-status.status-aktif { background: #EAF1FF; color: #3156A6; }
-.tj-team-ticket-status.status-selesai { background: #E8F8EF; color: #187443; }
+.tj-team-ticket-status.status-running { background: #EAF1FF; color: #3156A6; }
+.tj-team-ticket-status.status-done { background: #E8F8EF; color: #187443; }
 .tj-team-ticket-status.status-hold { background: var(--tj-orange-soft); color: var(--tj-orange-text); }
-.tj-team-ticket-status.status-menunggu-rfo { background: #F0E9FF; color: #6941C6; }
-[data-theme="dark"] .tj-team-ticket-status.status-aktif { background: #202F4B; color: #A9C5FF; }
-[data-theme="dark"] .tj-team-ticket-status.status-selesai { background: #173B2A; color: #8BE0AE; }
-[data-theme="dark"] .tj-team-ticket-status.status-menunggu-rfo { background: #302448; color: #C5A9FF; }
+.tj-team-ticket-status.status-waiting-rfo { background: #F0E9FF; color: #6941C6; }
+[data-theme="dark"] .tj-team-ticket-status.status-running { background: #202F4B; color: #A9C5FF; }
+[data-theme="dark"] .tj-team-ticket-status.status-done { background: #173B2A; color: #8BE0AE; }
+[data-theme="dark"] .tj-team-ticket-status.status-waiting-rfo { background: #302448; color: #C5A9FF; }
 .tj-team-ticket > svg { color: #8593AC; }
 .tj-team-tickets-empty { padding: 16px 4px; color: var(--tj-muted); font-size: 12px; text-align: center; }
 .tj-team { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px; margin: -6px; border-radius: 12px; text-align: left; transition: background .15s; }
@@ -310,3 +310,16 @@
 .tj-cols { background: transparent; border-bottom: 0.5px solid var(--tj-line); }
 [data-theme="dark"] .tj-cols { background: transparent; }
 .tj-rows li + li, .tj-team-ticket-list li + li { border-top: 0.5px solid var(--tj-line); }
+
+/* Kontras status dan indikator di tema gelap (WCAG AA). */
+.tj-pill.is-crit { background: #FFE7EC; color: #B0173C; }
+.tj-pill.is-warn { background: #FFF1D9; color: #7A3E00; }
+[data-theme="dark"] .tj-pill.is-crit { background: rgba(243, 71, 99, 0.2); color: #FF9AAD; }
+[data-theme="dark"] .tj-pill.is-warn { background: rgba(239, 149, 11, 0.2); color: #FFC772; }
+[data-theme="dark"] .tj-bar s { background: rgba(238, 242, 250, 0.7); }
+[data-theme="dark"] .tj-signal.tone-crit i { box-shadow: 0 0 0 4px rgba(243, 71, 99, 0.25); }
+[data-theme="dark"] .tj-signal.tone-warn i { box-shadow: 0 0 0 4px rgba(239, 149, 11, 0.25); }
+[data-theme="dark"] .tj-signal.tone-info i { box-shadow: 0 0 0 4px rgba(128, 83, 233, 0.3); }
+[data-theme="dark"] .tj-signal.tone-good i { box-shadow: 0 0 0 4px rgba(0, 157, 137, 0.25); }
+[data-theme="dark"] .tj-risk-icon { background: rgba(255, 255, 255, 0.08) !important; }
+[data-theme="dark"] .tj-team-line em { filter: brightness(1.35); }

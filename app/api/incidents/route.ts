@@ -6,18 +6,18 @@ import { canDeleteTickets } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
+const unauthorized = () => NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
+const forbidden = () => NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
 const fail = (e: unknown) => {
   const message = e instanceof Error ? e.message : "Server error";
   // Validation problems are client-correctable: 400, not 500. The sync hook treats
   // 4xx as permanent rejections instead of retrying forever via the offline queue.
   if (e instanceof ValidationError) {
     const status = message === "Forbidden" ? 403 : 400;
-    return NextResponse.json({ error: status === 403 ? "Forbidden" : message }, { status });
+    return NextResponse.json({ error: status === 403 ? "Akses ditolak." : message }, { status });
   }
   const status = message === "Forbidden" ? 403 : 500;
-  return NextResponse.json({ error: status === 403 ? "Forbidden" : message }, { status });
+  return NextResponse.json({ error: status === 403 ? "Akses ditolak." : message }, { status });
 };
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -64,9 +64,9 @@ export async function POST(req: Request) {
   if (!session) return unauthorized();
   try {
     const body = (await req.json()) as { incidents?: unknown; targetAreaId?: string };
-    if (!Array.isArray(body.incidents) || body.incidents.length > 500) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    if (!Array.isArray(body.incidents) || body.incidents.length > 500) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
     const valid = body.incidents.filter(isValidIncident);
-    if (!valid.length) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    if (!valid.length) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
 
     const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));
@@ -98,9 +98,9 @@ export async function POST(req: Request) {
         const sameArea = !!(existingArea && x.areaId && existingArea === x.areaId);
         const knownToUser = !!(existingArea && canAccessArea(session, existingArea));
         if (sameArea || knownToUser) {
-          return NextResponse.json({ error: "Conflict: nomor tiket sudah ada", conflicts: [existing] }, { status: 409 });
+          return NextResponse.json({ error: "Konflik: nomor tiket sudah ada.", conflicts: [existing] }, { status: 409 });
         }
-        return NextResponse.json({ error: "Nomor tiket/INC sudah terdaftar (mungkin di area lain). Gunakan nomor yang berbeda atau minta admin cek.", code: "DUPLICATE_TICKET" }, { status: 409 });
+        return NextResponse.json({ error: "Nomor tiket/INC sudah terdaftar (mungkin di area lain). Gunakan nomor lain atau minta admin memeriksa.", code: "DUPLICATE_TICKET" }, { status: 409 });
       }
       if (k && k !== "-") byTicket.set(k, x);
     }
@@ -141,7 +141,7 @@ export async function DELETE(req: Request) {
   if (!session) return unauthorized();
   try {
     const body = (await req.json()) as { ids?: unknown; permanent?: unknown };
-    if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
 
     const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));

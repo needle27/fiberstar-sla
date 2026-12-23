@@ -221,7 +221,7 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
         type="button"
         className="fo-password-toggle"
         onClick={() => setShow((v) => !v)}
-        aria-label={show ? "Sembunyikan password" : "Lihat password"}
+        aria-label={show ? "Sembunyikan password" : "Tampilkan password"}
         aria-pressed={show}
       >
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -273,7 +273,7 @@ function LoginForm() {
       setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
       setLoginOpen(true);
     } else if (search.get("force") === "1") {
-      setNotice("Akun Anda wajib ganti password sebelum melanjutkan. Masuk dengan password saat ini, lalu buat password baru.");
+      setNotice("Akun Anda wajib mengganti password sebelum melanjutkan. Masuk dengan password saat ini, lalu buat password baru.");
       setLoginOpen(true);
     }
   }, [search]);
@@ -432,21 +432,21 @@ function LoginForm() {
 
           <p className="fo-badge">
             <span className="fo-badge-dot" aria-hidden="true" />
-            FIBERSTAR · CONNECTING INDONESIA
+            FIBERSTAR
           </p>
 
           <h1 className="fo-title">
-            <span>Field Operation</span>
+            <span>Operasi Lapangan</span>
             <span>Jakarta Raya</span>
           </h1>
 
           <p className="fo-moto">Do Better.</p>
-          <p className="fo-tagline">Connecting the future with field operations Jakarta Raya.</p>
+          <p className="fo-tagline">Pantau tiket, SLA, dan KPI tim lapangan dalam satu layar.</p>
 
           <div className="fo-metrics">
             <div className="fo-metric">
               <span className="fo-metric-label">SLA</span>
-              <span className="fo-metric-value">6 <small>Jam</small></span>
+              <span className="fo-metric-value">6 <small>jam</small></span>
             </div>
             <div className="fo-metric">
               <span className="fo-metric-label">KPI</span>
@@ -468,7 +468,7 @@ function LoginForm() {
       </main>
 
       <footer className="fo-foot">
-        Akses dibuat oleh Superuser. Login pertama wajib ganti password.
+        Akun dibuat oleh Superuser. Login pertama wajib mengganti password.
       </footer>
 
       {loginOpen && (
@@ -487,7 +487,7 @@ function LoginForm() {
             ref={modalRef}
           >
             {!mustChange && (
-              <button type="button" className="fo-modal-close" onClick={closeLogin} aria-label="Tutup login" data-modal-initial-focus>
+              <button type="button" className="fo-modal-close" onClick={closeLogin} aria-label="Tutup form login">
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
               </button>
             )}
@@ -499,7 +499,7 @@ function LoginForm() {
             <h2 id="login-dialog-title">{mustChange ? "Buat password baru" : "Masuk"}</h2>
             <p id="login-dialog-description">
               {mustChange
-                ? "Password lama tidak dipakai lagi setelah ini. Minimal delapan karakter."
+                ? "Password lama tidak berlaku lagi setelah ini. Minimal 8 karakter."
                 : "Gunakan akun yang diberikan administrator."}
             </p>
 
@@ -508,7 +508,7 @@ function LoginForm() {
                 <>
                   <label className="fo-field">
                     <span>Nama pengguna</span>
-                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required />
+                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required data-modal-initial-focus />
                   </label>
                   <label className="fo-field">
                     <span>Password</span>
@@ -523,7 +523,7 @@ function LoginForm() {
                   </label>
                   <label className="fo-field">
                     <span>Ulangi password baru</span>
-                    <PasswordInput className="fo-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" placeholder="Ketik ulang" minLength={8} required />
+                    <PasswordInput className="fo-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" placeholder="Ulangi password" minLength={8} required />
                   </label>
                 </>
               )}

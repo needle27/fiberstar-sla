@@ -10,10 +10,10 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <main className="login-page">
       <div className="login">
-        <h1>Something went wrong</h1>
-        <p>The page could not be loaded. Try again, then reload if it keeps happening.</p>
+        <h1>Terjadi kesalahan</h1>
+        <p>Halaman tidak dapat dimuat. Coba lagi, lalu muat ulang jika masalah berlanjut.</p>
         <button className="btn primary" onClick={reset}>
-          Try again
+          Coba lagi
         </button>
       </div>
     </main>

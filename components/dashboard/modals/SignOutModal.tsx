@@ -1,5 +1,7 @@
 "use client";
 
+import { ConfirmDialog } from "../ConfirmDialog";
+
 export function ConfirmSignOutModal({
   onClose,
   onConfirm,
@@ -8,18 +10,13 @@ export function ConfirmSignOutModal({
   onConfirm: () => void;
 }) {
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="alert-sheet" onClick={(e) => e.stopPropagation()}>
-        <h3>Sign out?</h3>
-        <p>
-          Your password is required to sign in again. Offline changes on this device remain
-          in the queue and will sync once connected.
-        </p>
-        <div className="alert-actions">
-          <button type="button" className="btn danger" onClick={onConfirm}>Sign out</button>
-          <button type="button" className="btn primary" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      title="Keluar dari aplikasi?"
+      message="Anda perlu memasukkan password lagi untuk masuk kembali. Perubahan offline di perangkat ini tetap berada di antrean dan akan disinkronkan saat terhubung."
+      confirmLabel="Keluar"
+      danger
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
   );
 }

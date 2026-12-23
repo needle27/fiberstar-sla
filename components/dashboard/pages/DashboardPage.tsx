@@ -13,7 +13,9 @@ import {
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
-import { summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import { parseLog, summarizeBottlenecks } from "@/lib/rfoAnalysis";
+import { repairDurationSec } from "@/lib/sla";
+import { areaLabel } from "@/lib/areas";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
@@ -84,11 +86,11 @@ function waitingRfo(i: Incident) {
   return !i.isResolved && i.restoredAt != null && !i.isArchived;
 }
 function ticketStatus(i: Incident) {
-  if (i.isArchived) return "Diarsipkan";
-  if (i.isResolved) return "Selesai";
+  if (i.isArchived) return "Archived";
+  if (i.isResolved) return "Done";
   if (i.isPaused) return "Hold";
-  if (i.restoredAt != null) return "Menunggu RFO";
-  return "Aktif";
+  if (i.restoredAt != null) return "Waiting RFO";
+  return "Running";
 }
 
 /* ---------- trend ---------- */
@@ -171,8 +173,24 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
   const hp = hover != null ? points[hover] : null;
 
   return (
-    <div className="tj-chart" ref={wrapRef}>
-      <svg width={w} height={H} role="img" aria-label={`Tren capaian SLA, ${defined.length} titik data, target ${target}%`}>
+    <div
+      className="tj-chart"
+      ref={wrapRef}
+      tabIndex={0}
+      role="group"
+      aria-label={`Tren capaian SLA, ${defined.length} titik data, target ${target}%. Gunakan panah kiri dan kanan untuk memilih titik.`}
+      onFocus={() => { if (hover == null && lastIdx >= 0) setHover(lastIdx); }}
+      onBlur={() => setHover(null)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const cur = hover ?? lastIdx;
+        const step = e.key === "ArrowLeft" ? -1 : 1;
+        setHover(Math.max(0, Math.min(points.length - 1, cur + step)));
+      }}
+    >
+      <p className="sr-only" aria-live="polite">{hp ? `${hp.full}: capaian ${pctText(hp.pct)}, target ${target}%, ${nf0.format(hp.done)} tiket selesai` : ""}</p>
+      <svg width={w} height={H} aria-hidden="true">
         <defs>
           <linearGradient id="tjArea" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#68FAD5" stopOpacity=".49" />
@@ -216,7 +234,7 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
           <span><i>Capaian SLA</i>{pctText(hp.pct)}</span>
           <span><i>Target</i>{target}%</span>
           {hp.pct != null && <span><i>Selisih</i>{hp.pct >= target ? "+" : "−"}{nf1.format(Math.abs(hp.pct - target))} poin</span>}
-          <span><i>Tiket final</i>{nf0.format(hp.done)}</span>
+          <span><i>Tiket selesai</i>{nf0.format(hp.done)}</span>
         </div>
       )}
     </div>
@@ -246,6 +264,8 @@ function useCountUp(value: number | null, ms = 900) {
   return value == null ? null : v;
 }
 
+const UPDATE_WINDOW_MS = 30 * 60_000;
+
 const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
 
 function BottleneckSummaryItem({
@@ -267,9 +287,7 @@ function BottleneckSummaryItem({
         <ul className="dash-bn-ticket-list">
           {tickets.map((ticket) => {
             const location = ticket.location && ticket.location !== ticket.title ? ticket.location : null;
-            const detail = [location, ticket.bottleneck && `${ticket.bottleneck.label}: ${dur(ticket.bottleneck.ms / 1000)}`]
-              .filter(Boolean)
-              .join(" · ");
+            const detail = [location, ticket.detail].filter(Boolean).join(" · ");
             return (
               <li key={ticket.id}>
                 <button type="button" className="dash-bn-ticket" onClick={() => onOpen(ticket.id)}>
@@ -336,7 +354,7 @@ export function DashboardPage() {
     return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
   }, [activeItems, d.now]);
 
-  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
+  type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; kendala: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
   const queue = useMemo<QueueRow[]>(() => {
     const now = d.now;
     const rows: QueueRow[] = [];
@@ -347,18 +365,27 @@ export function DashboardPage() {
       let rank = 99, reason = "", tone: Tone = "info", kind: RiskKey = "all";
       if (isOverdue(i, now) && !wait) { rank = 0; reason = "Over SLA"; tone = "crit"; kind = "overdue"; }
       else if (isCritical(i, now)) { rank = 1; reason = hasUpdate(i) ? "≤1 jam tersisa" : "Belum ada update"; tone = "warn"; kind = "critical"; }
-      else if (wait) { rank = 2; reason = "Menunggu RFO"; tone = "warn"; kind = "waiting_rfo"; }
-      else if (nt) { rank = 3; reason = "Assign tim/PIC"; tone = "warn"; kind = "no_team"; }
+      else if (wait) { rank = 2; reason = "Waiting RFO"; tone = "warn"; kind = "waiting_rfo"; }
+      else if (nt) { rank = 3; reason = "Tetapkan tim/PIC"; tone = "warn"; kind = "no_team"; }
       else if (!hasUpdate(i) && !i.isPaused) { rank = 4; reason = "Belum ada update"; tone = "info"; kind = "no_update"; }
       else if (i.isPaused) { rank = 5; reason = i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"; tone = "info"; kind = "hold"; }
       else continue;
+      const entries = parseLog(i);
+      const updated = entries.some((e) => now - e.at <= UPDATE_WINDOW_MS);
+      const lastMsg = entries.length ? entries[entries.length - 1].msg : "";
+      const kendala = i.isPaused
+        ? i.holdReason ? `Hold: ${i.holdReason}` : "Ditahan (hold)"
+        : wait ? "Waiting RFO"
+        : nt ? "Tetapkan tim/PIC"
+        : !updated ? "Need update status terbaru"
+        : lastMsg || "Tidak ada keterangan kendala";
       rows.push({
         id: i.id,
         ticket: i.ticket || "-",
         site: i.title || i.location || "—",
         team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
         codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
-        reason, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
+        reason, kendala, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
@@ -382,7 +409,7 @@ export function DashboardPage() {
     }
     if (d.kAll.pct != null && d.kAll.pct < SLA_TARGET) {
       const worst = [...d.kTeams].filter((t) => t.pct != null).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101))[0];
-      return { tone: "warn" as Tone, title: `SLA masih ${nf1.format(SLA_TARGET - d.kAll.pct)} poin di bawah target`, desc: `Perlu +${gap} tiket selesai tepat waktu tanpa breach baru.${worst ? ` Capaian terendah ada di ${worst.team} (${pctText(worst.pct)}).` : ""}`, cta: "Lihat semua tiket" };
+      return { tone: "warn" as Tone, title: `SLA masih ${nf1.format(SLA_TARGET - d.kAll.pct)} poin di bawah target`, desc: `Perlu +${gap} tiket selesai tepat waktu tanpa Over SLA baru.${worst ? ` Capaian terendah ada di ${worst.team} (${pctText(worst.pct)}).` : ""}`, cta: "Lihat semua tiket" };
     }
     return { tone: "good" as Tone, title: "Seluruh tiket prioritas terkendali", desc: "Tidak ada tiket berstatus Over SLA atau mendekati batas waktu dalam satu jam ke depan.", cta: "Lihat semua tiket" };
   }, [focusRows, metrics.oldestOverdue, d.kAll.pct, d.kTeams, gap]);
@@ -390,16 +417,16 @@ export function DashboardPage() {
   const insights = useMemo<Insight[]>(() => {
     const m = metrics;
     const out: Insight[] = [];
-    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala + ETA, eskalasi koordinator.", filter: "overdue" });
+    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala dan ETA, lalu eskalasi ke koordinator.", filter: "overdue" });
     if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", filter: "critical" });
-    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa owner`, action: "Assign tim/PIC segera.", filter: "no_team" });
+    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa penanggung jawab`, action: "Tetapkan tim/PIC segera.", filter: "no_team" });
     if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", filter: "no_update" });
-    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Menunggu RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan close tiket.", filter: "waiting_rfo" });
-    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Review alasan hold dan resume.", filter: "hold" });
+    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Waiting RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan tutup tiket.", filter: "waiting_rfo" });
+    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Tinjau alasan hold dan lanjutkan.", filter: "hold" });
     const weak = d.kTeams.filter((t) => t.code !== "Unassigned" && (t.breached > 0 || (t.pct != null && t.pct < SLA_TARGET)));
     if (weak.length) {
       const worst = [...weak].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.breached - a.breached)[0];
-      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} breach`, action: "Cek beban dan kendala lapangan.", teamCode: worst.code });
+      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} over SLA`, action: "Cek beban dan kendala lapangan.", teamCode: worst.code });
     }
     const rank = { crit: 0, warn: 1, info: 2, good: 3 } as const;
     return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, 6);
@@ -441,6 +468,14 @@ export function DashboardPage() {
       critical: count((i) => !i.isResolved && isCritical(i, d.now)),
       rfo: count((i) => i.restoredAt != null),
       hold: count((i) => totalPausedSec(i, d.now) > 0),
+      mttr: Array.from({ length: 7 }, (_, k) => {
+        const s = today - (6 - k) * day;
+        const durs = d.items
+          .filter((i) => i.isResolved && i.resolvedAt != null && i.resolvedAt >= s && i.resolvedAt < s + day)
+          .map((i) => repairDurationSec(i))
+          .filter((x): x is number => x != null);
+        return durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length / 60) : 0;
+      }),
     };
   }, [d.items, d.now]);
 
@@ -464,13 +499,14 @@ export function DashboardPage() {
   const teamRows = d.kTeams.filter((t) => t.code !== "Unassigned").slice(0, 6);
   const maxTeamRank = Math.max(1, ...teamRows.map((team) => team.rank ?? 0));
   const onTarget = teamRows.filter((t) => t.pct != null && t.pct >= SLA_TARGET).length;
+  const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
   const risks = [
     { key: "overdue" as RiskKey, label: "Over SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
     { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", c: "#EA870F", b: "#FFF0D6", spark: riskSpark.critical },
-    { key: "waiting_rfo" as RiskKey, label: "Menunggu RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
-    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.hold },
+    { key: "waiting_rfo" as RiskKey, label: "Waiting RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
+    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.mttr },
   ];
 
   const chips: { key: RiskKey; label: string; count: number }[] = [
@@ -479,7 +515,7 @@ export function DashboardPage() {
     { key: "overdue", label: "Over SLA", count: metrics.overdue },
     { key: "critical", label: "Kritis", count: metrics.critical },
     { key: "no_team", label: "Belum ada tim", count: metrics.noTeamCount },
-    { key: "waiting_rfo", label: "Menunggu RFO", count: metrics.waiting },
+    { key: "waiting_rfo", label: "Waiting RFO", count: metrics.waiting },
     { key: "hold", label: "Hold", count: metrics.hold },
   ];
 
@@ -487,7 +523,7 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <p className="tj-sub">Jakarta · Diperbarui {updated} WIB</p>
+          <p className="tj-sub">{scopeLabel} · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
           <div className="tj-seg" role="tablist" aria-label="Periode">
@@ -514,7 +550,7 @@ export function DashboardPage() {
                 </span>
               )}
             </div>
-            <p className="tj-hero-meta">Target {SLA_TARGET}% · {nf0.format(totalFinal)} tiket final{gap > 0 ? ` · perlu +${gap} tepat waktu` : ""}</p>
+            <p className="tj-hero-meta">Target {SLA_TARGET}% · {nf0.format(totalFinal)} tiket selesai{gap > 0 ? ` · perlu +${gap} tepat waktu` : ""}</p>
             <div className="tj-dist">
               <div><span><i style={{ background: "#87FFCB" }} />Tepat waktu</span><b>{nf0.format(d.kAll.met)}</b></div>
               <div><span><i style={{ background: "#FFBEA7" }} />Over SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
@@ -556,8 +592,9 @@ export function DashboardPage() {
         <div className="tj-risks">
           {risks.map((r) => {
             const max = Math.max(1, ...r.spark);
+            const Tag = r.key === "all" ? "article" : "button";
             return (
-              <button key={r.label} className="tj-card tj-risk" onClick={() => r.key !== "all" && goQueue(r.key)} disabled={r.key === "all"}>
+              <Tag key={r.label} className="tj-card tj-risk" onClick={r.key === "all" ? undefined : () => goQueue(r.key)}>
                 <span className="tj-risk-top">
                   <span className="tj-risk-icon" style={{ background: r.b }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -570,7 +607,7 @@ export function DashboardPage() {
                     {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
                   </span>
                 </span>
-              </button>
+              </Tag>
             );
           })}
         </div>
@@ -602,9 +639,9 @@ export function DashboardPage() {
           <div className="dash-bn-head">
             <div className="dash-bn-title">
               <h3>Bottleneck tiket selesai</h3>
-              <small>Berdasarkan tanggal tiket selesai pada periode terpilih</small>
+              <small>Tiket selesai pada periode terpilih</small>
             </div>
-            <span>{bottleneck.count} tiket · {bottleneck.overSla} lewat SLA</span>
+            <span>{bottleneck.count} tiket · {bottleneck.overSla} over SLA</span>
           </div>
           {bottleneck.count === 0 ? (
             <p className="dash-bn-empty">Belum ada tiket selesai pada periode ini.</p>
@@ -629,7 +666,7 @@ export function DashboardPage() {
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
-                <small className="dash-bn-note">Satu tiket dapat masuk ke beberapa kategori penyebab.</small>
+                <small className="dash-bn-note">Satu tiket bisa masuk lebih dari satu kategori.</small>
               </section>
             </div>
           )}
@@ -652,7 +689,7 @@ export function DashboardPage() {
               <button onClick={() => { setRiskFilter("all"); setTeamFocus("all"); }}>Hapus filter</button>
             </div>
           )}
-          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Hambatan</span><span>Waktu SLA</span></div>
+          <div className="tj-cols" aria-hidden="true"><span>Tiket &amp; lokasi</span><span>Tim</span><span>Kendala</span><span>Waktu SLA</span></div>
           {!d.loaded ? <Skeleton rows={4} /> : filteredQueue.length === 0 ? (
             <div className="tj-empty">Tidak ada tiket prioritas untuk filter ini.</div>
           ) : (
@@ -665,7 +702,7 @@ export function DashboardPage() {
                       <small className="tj-q-ticket">{x.ticket}</small>
                     </span>
                     <span className="tj-q-team" title={x.team}><span className="tj-q-mlabel">Tim</span>{x.team}</span>
-                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}><span className="tj-q-mlabel">Hambatan</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.reason}` : x.reason}</span>
+                    <span className="tj-q-reason" title={riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.kendala}` : x.kendala}><span className="tj-q-mlabel">Kendala</span>{riskFilter === "hold" && x.isHold && x.kind !== "hold" ? `Hold · ${x.kendala}` : x.kendala}</span>
                     <span className={`tj-pill ${x.rem < 0 ? "is-crit" : "is-warn"}`}><i />{remLabel(x.rem)}</span>
                     <Icon name="chevron" size={16} />
                   </button>

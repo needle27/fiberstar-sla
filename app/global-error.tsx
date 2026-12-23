@@ -2,7 +2,7 @@
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <html lang="en">
+    <html lang="id">
       <body
         style={{
           margin: 0,
@@ -16,9 +16,9 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         }}
       >
         <div style={{ maxWidth: 360, textAlign: "center" }}>
-          <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Something went wrong</h1>
+          <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Terjadi kesalahan</h1>
           <p style={{ margin: "0 0 16px", color: "#57504a", fontSize: 14 }}>
-            The app failed to load. Reload the page or try again.
+            Aplikasi gagal dimuat. Muat ulang halaman atau coba lagi.
           </p>
           <button
             onClick={reset}
@@ -32,10 +32,10 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
               cursor: "pointer",
             }}
           >
-            Try again
+            Coba lagi
           </button>
           {error.digest && (
-            <p style={{ marginTop: 12, fontSize: 12, color: "#948c82" }}>Reference: {error.digest}</p>
+            <p style={{ marginTop: 12, fontSize: 12, color: "#948c82" }}>Kode referensi: {error.digest}</p>
           )}
         </div>
       </body>

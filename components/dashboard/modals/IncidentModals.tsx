@@ -4,13 +4,14 @@ import { useState } from "react";
 import type { Area, Incident, Team } from "@/lib/types";
 import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
+import { useDialog } from "../useDialog";
 
 const HOLD_PRESETS = [
-  "Waiting for building access",
-  "Waiting for customer",
-  "PLN / weather disruption",
-  "Site / security clearance",
-  "Waiting for materials / support team",
+  "Menunggu akses gedung",
+  "Menunggu pelanggan",
+  "Gangguan PLN / cuaca",
+  "Menunggu izin site / security",
+  "Menunggu material / tim pendukung",
 ];
 
 export function HoldModal({
@@ -23,14 +24,15 @@ export function HoldModal({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Hold ticket · {incident.ticket}</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3 id={titleId}>Hold tiket · {incident.ticket}</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
-        <p className="modal-sub">Add a hold reason for the SLA history.</p>
+        <p className="modal-sub">Isi alasan hold untuk riwayat SLA.</p>
         <div className="chips">
           {HOLD_PRESETS.map((p) => (
             <button
@@ -45,14 +47,14 @@ export function HoldModal({
         </div>
         <input
           className="field"
-          placeholder="Or enter another reason…"
+          placeholder="Atau isi alasan lain…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           autoFocus
         />
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={() => onConfirm(reason)}>Start hold</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai hold</button>
         </div>
       </div>
     </div>
@@ -74,6 +76,7 @@ export function EditModal({
   onClose: () => void;
   onSave: (updated: Incident) => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
   const [title, setTitle] = useState(incident.title);
   const [tim, setTim] = useState(incident.tim === "-" ? "" : incident.tim);
   const [pic, setPic] = useState(incident.pic === "-" ? "" : incident.pic);
@@ -130,10 +133,10 @@ export function EditModal({
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <form className="modal modal-lg" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+      <form ref={ref} className="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Edit ticket · {incident.ticket}</h3>
-          <button type="button" className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3 id={titleId}>Edit tiket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <div className="form-grid">
           {(() => {
@@ -147,26 +150,26 @@ export function EditModal({
             if (visibleAreas.length <= 1 && !canReassignArea) return null;
             return (
               <label>
-                <span>Ticket area</span>
+                <span>Area tiket</span>
                 {canReassignArea && visibleAreas.length > 1 ? (
                   <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
-                    <option value="">Select area</option>
+                    <option value="">Pilih area</option>
                     {visibleAreas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
                   </select>
-                ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Unmapped"} readOnly />}
+                ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Belum dipetakan"} readOnly />}
               </label>
             );
           })()}
           <label className="full">
-            <span>Title / location</span>
+            <span>Judul / lokasi</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="full">
-            <span>Team code(s)</span>
+            <span>Kode tim</span>
             <input
               className="field"
               list="team-options"
-              placeholder="Pilih/ketik kode tim, pisahkan dengan koma"
+              placeholder="Pilih atau ketik kode tim, pisahkan dengan koma"
               value={tim}
               onChange={(e) => setTim(e.target.value)}
             />
@@ -175,14 +178,14 @@ export function EditModal({
                 <option key={t.id} value={t.code}>{teamLabel(t)}</option>
               ))}
             </datalist>
-            <small className="muted">Bisa lebih dari 1 tim. Contoh: <span className="mono">JK1-FO1, JK2-FO3</span></small>
+            <small className="muted">Bisa lebih dari satu tim. Contoh: <span className="mono">JK1-FO1, JK2-FO3</span></small>
           </label>
           <label>
             <span>PIC</span>
             <input className="field" value={pic} onChange={(e) => setPic(e.target.value)} />
           </label>
           <label>
-            <span>Location</span>
+            <span>Lokasi</span>
             <input className="field" value={location} onChange={(e) => setLocation(e.target.value)} />
           </label>
           <label>
@@ -194,42 +197,38 @@ export function EditModal({
             <input className="field" value={portPon} onChange={(e) => setPortPon(e.target.value)} />
           </label>
           <label>
-            <span>Open time (WIB)</span>
+            <span>Waktu buka (WIB)</span>
             <input type="datetime-local" className="field" value={openWib} onChange={(e) => setOpenWib(e.target.value)} />
           </label>
           <label>
-            <span>SLA target (hours)</span>
+            <span>Target SLA (jam)</span>
             <input type="number" step="0.5" min="0.5" max="168" className="field" value={slaHours} onChange={(e) => setSlaHours(e.target.value)} />
           </label>
           <label>
-            <span>Total hold (minutes)</span>
+            <span>Total hold (menit)</span>
             <input type="number" min="0" max="10080" className="field" value={holdMins} onChange={(e) => setHoldMins(e.target.value)} />
           </label>
           <label>
-            <span>Ticket status</span>
-            <button
-              type="button"
-              className={`btn ${isResolved ? "wa" : ""}`}
-              style={{ height: 40 }}
-              onClick={() => setIsResolved((v) => !v)}
-            >
-              {isResolved ? "Done" : "Active"}
-            </button>
+            <span>Status tiket</span>
+            <div className="seg" role="group" aria-label="Status tiket">
+              <button type="button" className={`seg-btn${!isResolved ? " on" : ""}`} aria-pressed={!isResolved} onClick={() => setIsResolved(false)}>Running</button>
+              <button type="button" className={`seg-btn${isResolved ? " on" : ""}`} aria-pressed={isResolved} onClick={() => setIsResolved(true)}>Done</button>
+            </div>
           </label>
           {isResolved && (
             <label className="full">
-              <span>Done time (WIB)</span>
+              <span>Waktu done (WIB)</span>
               <input type="datetime-local" className="field" value={closeWib} onChange={(e) => setCloseWib(e.target.value)} />
             </label>
           )}
           <label className="full">
-            <span>PIC notes</span>
-            <textarea className="field" rows={3} placeholder="Coordination, access, constraints…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <span>Catatan PIC</span>
+            <textarea className="field" rows={3} placeholder="Koordinasi, akses, kendala…" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </label>
         </div>
         <div className="modal-foot">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary">Save changes</button>
+          <button type="button" className="btn" onClick={onClose}>Batal</button>
+          <button type="submit" className="btn primary">Simpan perubahan</button>
         </div>
       </form>
     </div>
@@ -245,19 +244,20 @@ export function ConfirmArchiveModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Archive ticket {incident.ticket}?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3 id={titleId}>Arsipkan tiket {incident.ticket}?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
-          The ticket will be hidden from the active list, but change history and KPI remain stored.
+          Tiket akan disembunyikan dari daftar aktif. Riwayat perubahan dan KPI tetap tersimpan.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn danger" onClick={onConfirm}>Archive ticket</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn danger" onClick={onConfirm}>Arsipkan tiket</button>
         </div>
       </div>
     </div>
@@ -273,19 +273,20 @@ export function ConfirmDeleteModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h3>Delete ticket {incident.ticket} permanently?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Close">×</button>
+          <h3 id={titleId}>Hapus tiket {incident.ticket} secara permanen?</h3>
+          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
-          This permanently deletes the ticket and its history. It will no longer count toward KPI, and this action cannot be undone.
+          Tiket beserta riwayatnya akan dihapus permanen dan tidak lagi dihitung dalam KPI. Tindakan ini tidak dapat dibatalkan.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn danger" onClick={onConfirm}>Delete permanently</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+          <button className="btn danger" onClick={onConfirm}>Hapus permanen</button>
         </div>
       </div>
     </div>

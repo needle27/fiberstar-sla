@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "TRIDENT JKT · Fiber SLA Command",
+  title: "TRIDENT JKT · SLA Fiber",
   description:
-    "West, north, center — do better. Fiber SLA command for JAK1, JAK2, and Pusat: ticket countdowns and the 95% KPI.",
+    "West, north, center — do better. Pantau countdown tiket dan KPI SLA 95% untuk tim lapangan JAK1, JAK2, dan Pusat.",
   applicationName: "TRIDENT JKT",
   appleWebApp: {
     capable: true,
@@ -21,13 +21,13 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   // Warna area status bar disetel mengikuti tema aplikasi (localStorage),
-  // bukan prefers-color-sistem — lihat skrip boot dan DashboardContext.
+  // bukan prefers-color-scheme. Lihat skrip boot dan DashboardContext.
   viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-      <html lang="id" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning>
       <body>
         <script
           // Terapkan tema sebelum render agar tidak berkedip terang saat mode gelap,

@@ -5,9 +5,9 @@ import type { Team } from "@/lib/types";
 import { canManageTeams } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
-const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
-const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Server error" }, { status: 500 });
+const unauthorized = () => NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
+const forbidden = () => NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+const fail = (e: unknown) => NextResponse.json({ error: e instanceof Error ? e.message : "Terjadi kesalahan server." }, { status: 500 });
 
 export async function GET() {
   const session = await getSession();
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   if (!canManageTeams(session.role)) return forbidden();
   try {
     const { teams: input } = (await req.json()) as { teams?: unknown };
-    if (!Array.isArray(input) || input.length > 200) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    if (!Array.isArray(input) || input.length > 200) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
     const existing = await listTeams(null);
     const valid: Team[] = [];
     for (const raw of input) {
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       if (typeof t.id !== "string" || !t.id || typeof t.code !== "string" || !t.code.trim()) continue;
       valid.push({ ...t, areaId: undefined, area: "", code: t.code.trim(), name: (t.name ?? "").trim(), members: (t.members ?? "").trim() });
     }
-    if (!valid.length) return NextResponse.json({ error: "No valid team data." }, { status: 400 });
+    if (!valid.length) return NextResponse.json({ error: "Tidak ada data tim yang valid." }, { status: 400 });
 
     const replacing = new Set(valid.map((team) => team.id));
     const codeOwner = new Map<string, string>();
@@ -55,7 +55,7 @@ export async function DELETE(req: Request) {
   if (!canManageTeams(session.role)) return forbidden();
   try {
     const body = (await req.json()) as { ids?: unknown };
-    if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
     const teams = await listTeams(null);
     const ids = body.ids.map(String);
     const selected = teams.filter((t) => ids.includes(t.id));

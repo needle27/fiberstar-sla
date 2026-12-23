@@ -10,9 +10,9 @@ export type FilterSpec = {
 };
 
 export const FILTER_SPECS: FilterSpec[] = [
-  { key: "all", label: "All", tone: "all" },
-  { key: "active", label: "Active", tone: "active" },
-  { key: "critical", label: "≤1 Hour", tone: "critical", alert: true },
+  { key: "all", label: "Semua", tone: "all" },
+  { key: "active", label: "Running", tone: "active" },
+  { key: "critical", label: "≤1 Jam", tone: "critical", alert: true },
   { key: "overdue", label: "Over SLA", tone: "overdue", alert: true },
   { key: "late", label: "Done Over SLA", tone: "late", alert: true },
   { key: "paused", label: "Hold", tone: "paused" },

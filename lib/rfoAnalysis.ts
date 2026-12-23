@@ -3,7 +3,7 @@ import { fmtWIB, formatDurationShort } from "./sla";
 
 const H = 3600_000;
 const DAY = 24 * H;
-const PAUSE_GAP_MS = 8 * H;
+const PAUSE_GAP_MS = H / 2;
 const DISPATCH_FLAG_MS = 2 * H;
 const PAUSE_CONTEXT_MS = 6 * H;
 
@@ -12,19 +12,19 @@ const ONSITE_RE = /\bonsite\b|on\s*site|sampai\s*(di\s*)?lokasi|tiba\s*(di\s*)?l
 const HOLD_START_RE = /\btt\s*sc\b|stop\s*clock|req\s*hold|\bhold\b/i;
 const HOLD_END_RE = /\blanjut|resume|unhold|continue|tt\s*cont\b/i;
 const LINK_UP_RE = /link\s*up/i;
-const EXTERNAL_RE = /\bPU\b|bina\s*marga|dinas|instansi|izin|warga|polisi|satpol|pemerintah/i;
-const FIELD_COND_RE = /keras|ramai|macet|lalu\s*lintas|pedagang|hujan|banjir|sulit/i;
-const TECH_RE = /joint|core|otdr|dpfo|\bjb\b|splice|repair|ukur|pengupasan|sambung/i;
+const EXTERNAL_RE = /\bPU\b|\bbina\s*marga|\bdinas|\binstansi|\bizin|\bwarga|\bpolisi|\bsatpol|\bpemerintah/i;
+const FIELD_COND_RE = /\bkeras|\bramai|\bmacet|\blalu\s*lintas|\bpedagang|\bhujan|\bbanjir|\bsulit/i;
+const TECH_RE = /\bjoint|\bcore\b|\botdr|\bdpfo|\bjb\b|\bsplice|\brepair|\b(peng)?ukur|\bpengupasan|\bsambung/i;
 
 export type Stage = "dispatch" | "travel" | "pause" | "hold" | "field" | "recovery";
 
 const STAGE_LABEL: Record<Stage, string> = {
-  dispatch: "Tunggu dispatch",
+  dispatch: "Menunggu dispatch",
   travel: "Perjalanan",
-  pause: "Pause (menunggu pihak lain)",
+  pause: "Jeda tanpa update",
   hold: "Hold",
-  field: "Kerja lapangan",
-  recovery: "Pemulihan (link up → done)",
+  field: "Kerja lapangan (sisa waktu)",
+  recovery: "Pemulihan (link up ke done)",
 };
 
 export type LogEntry = { at: number; msg: string };
@@ -74,7 +74,7 @@ const RFO_PATTERNS: { re: RegExp; label: string }[] = [
 export function detectRfo(entries: LogEntry[]): { label: string; evidence: string | null } {
   for (const r of RFO_PATTERNS) {
     const hit = entries.find((e) => r.re.test(e.msg));
-    if (hit) return { label: r.label, evidence: `${fmt(hit.at)} — ${hit.msg}` };
+    if (hit) return { label: r.label, evidence: `${fmt(hit.at)}: ${hit.msg}` };
   }
   return { label: "Link down, RFO belum terdeteksi dari log", evidence: null };
 }
@@ -87,9 +87,9 @@ const reasonText = (msg: string) => {
 export function holdCategory(reason: string): string {
   const r = reason.toLowerCase();
   if (/divisi|tim\s*lain|other|support|material|jalur|route/.test(r)) return "Lintas tim/divisi";
-  if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal – akses/izin";
-  if (/customer|pelanggan|user/.test(r)) return "Eksternal – pelanggan";
-  if (/pln|cuaca|weather|hujan/.test(r)) return "Eksternal – PLN/cuaca";
+  if (/akses|gedung|building|izin|security|clearance|site|instansi/.test(r)) return "Eksternal: akses/izin";
+  if (/customer|pelanggan|user/.test(r)) return "Eksternal: pelanggan";
+  if (/\bpln\b|\bcuaca|weather|\bhujan/.test(r)) return "Eksternal: PLN/cuaca";
   if (FIELD_COND_RE.test(r) || /lalulintas|lalu\s*lintas|pedagang|macet/.test(r)) return "Kondisi lapangan";
   return "Lainnya";
 }
@@ -163,7 +163,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     }
   }
   const stageMs: Record<Stage, number> = { dispatch: 0, travel: 0, pause: 0, hold: 0, field: 0, recovery: recoveryMs };
-  const priority: Stage[] = ["hold", "dispatch", "travel", "pause"];
+  const priority: Stage[] = ["hold", "pause", "dispatch", "travel"];
   const points = [...boundaries].sort((a, b) => a - b);
   for (let k = 1; k < points.length; k++) {
     const start = points[k - 1], end = points[k];
@@ -175,7 +175,8 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
 
   const stages = (Object.keys(STAGE_LABEL) as Stage[]).map((key) => ({ key, label: STAGE_LABEL[key], ms: stageMs[key] }));
   const stageTotalMs = stages.reduce((sum, stage) => sum + stage.ms, 0);
-  const top = [...stages].sort((a, b) => b.ms - a.ms)[0];
+  const measured = stages.filter((s) => s.key !== "field" && s.ms > 0).sort((a, b) => b.ms - a.ms);
+  const top = measured[0] ?? stages.find((s) => s.key === "field");
   const bottleneck = top && top.ms > 0 && stageTotalMs > 0
     ? { key: top.key, label: top.label, ms: top.ms, pct: (top.ms / stageTotalMs) * 100 }
     : null;
@@ -183,7 +184,7 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
   const causes: Cause[] = [];
   if (stageMs.dispatch > DISPATCH_FLAG_MS) {
     causes.push({
-      category: "Dispatch internal",
+      category: "Dispatch lambat",
       stage: "dispatch",
       evidence: [
         `TT release ${fmt(startAt)}`,
@@ -196,19 +197,19 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
     const ctx = within.filter((e) => e.at >= p.start - PAUSE_CONTEXT_MS && e.at <= p.end);
     const ext = ctx.find((e) => EXTERNAL_RE.test(e.msg));
     causes.push({
-      category: ext ? "Eksternal – instansi/akses" : "Pause tanpa alasan terdeteksi",
+      category: ext ? "Eksternal: instansi/akses" : "Jeda tanpa alasan terdeteksi",
       stage: "pause",
-      evidence: [...(ext ? [`${fmt(ext.at)} — ${ext.msg}`] : []), `${fmt(p.start)} — ${p.before}`, `${fmt(p.end)} — ${p.after}`],
+      evidence: [...(ext ? [`${fmt(ext.at)}: ${ext.msg}`] : []), `${fmt(p.start)}: ${p.before}`, `${fmt(p.end)}: ${p.after}`],
     });
   }
   for (const h of holds) {
-    causes.push({ category: holdCategory(h.reason), stage: "hold", evidence: [`${fmt(h.startedAt)} — ${h.reason} (${h.source === "field" ? "field hold" : "log"})`] });
+    causes.push({ category: holdCategory(h.reason), stage: "hold", evidence: [`${fmt(h.startedAt)}: ${h.reason} (${h.source === "field" ? "hold lapangan" : "log"})`] });
   }
   const cond = within.filter((e) => FIELD_COND_RE.test(e.msg));
-  if (cond.length) causes.push({ category: "Kondisi lapangan", stage: "field", evidence: cond.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+  if (cond.length) causes.push({ category: "Kondisi lapangan", stage: "field", evidence: cond.slice(0, 3).map((e) => `${fmt(e.at)}: ${e.msg}`) });
 
   const tech = within.filter((e) => TECH_RE.test(e.msg));
-  if (tech.length) causes.push({ category: "Teknis perbaikan", stage: "field", evidence: tech.slice(0, 3).map((e) => `${fmt(e.at)} — ${e.msg}`) });
+  if (tech.length) causes.push({ category: "Teknis perbaikan", stage: "field", evidence: tech.slice(0, 3).map((e) => `${fmt(e.at)}: ${e.msg}`) });
 
   const slaSec = Math.max(60, i.slaHours * 3600);
   const logHoldSec = holds.filter((h) => h.source === "log").reduce((s, h) => s + (h.endedAt! - h.startedAt) / 1000, 0);
@@ -217,13 +218,13 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
 
   const root = detectRfo(within);
   const keyLines = within.filter((e) => e.msg && (DISPATCH_RE.test(e.msg) || ONSITE_RE.test(e.msg) || HOLD_START_RE.test(e.msg) || TECH_RE.test(e.msg) || LINK_UP_RE.test(e.msg))).slice(0, 8);
-  const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? ` — ${c.evidence[0]}` : ""}`);
+  const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? `: ${c.evidence[0]}` : ""}`);
   const draft = [
     `RFO: ${root.label}${root.evidence ? ` (bukti: ${root.evidence})` : ""}`,
-    "ACTION:",
-    ...keyLines.map((e) => `- ${fmt(e.at)} — ${e.msg}`),
-    `IMPACT: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Lewat SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
-    "MATERIAL: Tidak tercatat di data. Isi oleh tim.",
+    "TINDAKAN:",
+    ...keyLines.map((e) => `- ${fmt(e.at)}: ${e.msg}`),
+    `DAMPAK: Down ${fmt(startAt)} s/d ${fmt(stopAt)} (${dur(totalMs)}). SLA ${i.slaHours} jam: ${overSla ? "Over SLA" : "Dalam SLA"} (${dur(effectiveSec * 1000)}).`,
+    "MATERIAL: Tidak tercatat di data. Diisi oleh tim.",
     "ANALISIS:",
     bottleneck ? `- Bottleneck: ${bottleneck.label} (${dur(bottleneck.ms)}, ${bottleneck.pct.toFixed(0)}%)` : "- Bottleneck: tidak terdeteksi",
     ...stages.filter((s) => s.ms > 0).map((s) => `- ${s.label}: ${dur(s.ms)}`),
@@ -243,6 +244,7 @@ export type BottleneckTicket = {
   title: string;
   location: string;
   bottleneck: { label: string; ms: number } | null;
+  detail: string;
 };
 
 export type BottleneckSummary = {
@@ -251,6 +253,14 @@ export type BottleneckSummary = {
   byStage: { key: Stage; label: string; count: number; totalMs: number; tickets: BottleneckTicket[] }[];
   byCategory: { category: string; count: number; tickets: BottleneckTicket[] }[];
 };
+
+function causeDetail(c: Cause, a: RfoAnalysis): string {
+  if (c.stage === "dispatch") {
+    const ms = a.stages.find((s) => s.key === "dispatch")?.ms ?? 0;
+    return `Dispatch ${dur(ms)}, alasan tidak tercatat`;
+  }
+  return c.evidence[0] ?? c.category;
+}
 
 /** Ringkasan bottleneck dan penyebab untuk sekumpulan tiket yang sudah link up / selesai. */
 export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
@@ -262,7 +272,7 @@ export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
     if (!a) continue;
     count++;
     if (a.overSla) overSla++;
-    const ticket: BottleneckTicket = {
+    const base = {
       id: i.id,
       ticket: i.ticket,
       title: i.title,
@@ -273,13 +283,14 @@ export function summarizeBottlenecks(list: Incident[]): BottleneckSummary {
       const s = stageMap.get(a.bottleneck.key) ?? { count: 0, totalMs: 0, tickets: [] };
       s.count++;
       s.totalMs += a.bottleneck.ms;
-      s.tickets.push(ticket);
+      s.tickets.push({ ...base, detail: `${a.bottleneck.label}: ${dur(a.bottleneck.ms)}` });
       stageMap.set(a.bottleneck.key, s);
     }
     for (const category of new Set(a.causes.map((x) => x.category))) {
+      const related = a.causes.filter((x) => x.category === category);
       const c = catMap.get(category) ?? { count: 0, tickets: [] };
       c.count++;
-      c.tickets.push(ticket);
+      c.tickets.push({ ...base, detail: causeDetail(related[0], a) + (related.length > 1 ? ` (+${related.length - 1})` : "") });
       catMap.set(category, c);
     }
   }

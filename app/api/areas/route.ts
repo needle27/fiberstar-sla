@@ -13,7 +13,7 @@ const isAllAreaPlaceholder = (area: { id?: string; code?: string; name?: string 
 
 export async function GET() {
   const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
   await ensureBootstrapUsers();
   const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
   const areas = await listAreas(areaScope);

@@ -12,13 +12,13 @@ export async function POST(req: Request) {
   try {
     if (await tooManyAttempts(ip)) {
       return NextResponse.json(
-        { error: "Too many attempts. Try again in a few minutes." },
+        { error: "Terlalu banyak percobaan. Coba lagi beberapa menit." },
         { status: 429 },
       );
     }
   } catch {
     return NextResponse.json(
-      { error: "Login temporarily unavailable. Please try again." },
+      { error: "Login sementara tidak tersedia. Coba lagi." },
       { status: 503 },
     );
   }
@@ -29,31 +29,31 @@ export async function POST(req: Request) {
 
   if (!process.env.SESSION_SECRET) {
     return NextResponse.json(
-      { error: "Server not configured: set SESSION_SECRET." },
+      { error: "Server belum dikonfigurasi: SESSION_SECRET belum diisi." },
       { status: 500 },
     );
   }
 
   if (!username || !password) {
-    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
-    return NextResponse.json({ error: "Username and password required" }, { status: 400 });
+    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login sementara tidak tersedia. Coba lagi." }, { status: 503 }); }
+    return NextResponse.json({ error: "Username dan password wajib diisi." }, { status: 400 });
   }
 
   try {
     await ensureBootstrapUsers();
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Account store is not configured" },
+      { error: e instanceof Error ? e.message : "Penyimpanan akun belum dikonfigurasi." },
       { status: 500 },
     );
   }
   const user = await getUserByUsername(username);
   if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
-    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
-    return NextResponse.json({ error: "Wrong username or password" }, { status: 401 });
+    try { await recordFailure(ip); } catch { return NextResponse.json({ error: "Login sementara tidak tersedia. Coba lagi." }, { status: 503 }); }
+    return NextResponse.json({ error: "Username atau password salah." }, { status: 401 });
   }
 
-  try { await clearFailures(ip); } catch { return NextResponse.json({ error: "Login temporarily unavailable. Please try again." }, { status: 503 }); }
+  try { await clearFailures(ip); } catch { return NextResponse.json({ error: "Login sementara tidak tersedia. Coba lagi." }, { status: 503 }); }
   const mustSetPassword = user.mustSetPassword === true && user.role !== "SUPER_ADMIN";
   const sessionUser = {
     id: user.id, username: user.username, name: user.name, role: user.role,

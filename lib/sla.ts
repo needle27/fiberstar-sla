@@ -9,9 +9,9 @@ const WIB_OFFSET_MS = 7 * 3600_000;
 const OPEN_TIME_SOURCE_LABELS: Record<string, string> = {
   "Open Date/Time": "Open Date/Time",
   "TT Release": "TT Release",
-  "Log Awal": "Initial Log",
-  "ID Tiket": "Ticket ID",
-  "Waktu Paste": "Paste Time",
+  "Log Awal": "Log awal",
+  "ID Tiket": "ID tiket",
+  "Waktu Paste": "Waktu paste",
   Manual: "Manual",
 };
 
@@ -95,7 +95,7 @@ export function formatDurationShort(sec: number | null) {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+  return m === 0 ? `${h}j` : `${h}j ${m}m`;
 }
 
 export function countdown(i: Incident, now: number) {
@@ -140,7 +140,7 @@ export function tone(i: Incident, now: number): Tone {
 export function normalizeIncident(input: Incident): Incident {
   const i = { ...input };
   i.kind = i.kind ?? "TIKET";
-  if (!i.title) i.title = "Untitled incident";
+  if (!i.title) i.title = "Tiket tanpa judul";
   if (!i.ticket) i.ticket = "-";
   i.secondaryTicket = i.secondaryTicket ?? "";
   i.crt = i.crt ?? "";
@@ -357,10 +357,10 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
 }
 
 export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
-  { key: "today", label: "Today" },
-  { key: "7d", label: "7 days" },
-  { key: "month", label: "This month" },
-  { key: "all", label: "All" },
+  { key: "today", label: "Hari ini" },
+  { key: "7d", label: "7 hari" },
+  { key: "month", label: "Bulan ini" },
+  { key: "all", label: "Semua" },
 ];
 
 /** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
@@ -444,8 +444,9 @@ function emptyKpi(): KpiAcc {
   return { total: 0, met: 0, breached: 0, running: 0, paused: 0, pct: null, mttrSeconds: null, _durSum: 0, _durCnt: 0 };
 }
 
-function addKpi(k: KpiAcc, i: Incident, now: number) {
+function addKpi(k: KpiAcc, i: Incident, now: number, support = false) {
   k.total++;
+  if (support) return;
   if (i.isResolved) {
     if (signedRemaining(i, now) >= 0) k.met++;
     else k.breached++;
@@ -504,41 +505,49 @@ function classifyTeam(k: Kpi): { tier: TeamTier; tierLabel: string; motivation: 
   const needed = neededForSlaTarget(k.met, k.breached);
   if (k.pct == null) {
     const active = k.running + k.paused;
+    if (k.total > 0 && active === 0) {
+      return {
+        tier: "standby",
+        tierLabel: "Support",
+        motivation: `Membantu ${k.total} tiket. SLA dihitung di tim utama.`,
+        neededForTarget: 0,
+      };
+    }
     return {
       tier: "standby",
-      tierLabel: "RUNNING",
-      motivation: active > 0 ? `${active} active tickets` : "No tickets in this period yet.",
+      tierLabel: "Running",
+      motivation: active > 0 ? `${active} tiket running` : "Belum ada tiket pada periode ini.",
       neededForTarget: 0,
     };
   }
   if (k.pct === 100) {
     return {
       tier: "elite",
-      tierLabel: "100% ON TIME",
-      motivation: "Target achieved.",
+      tierLabel: "100% tepat waktu",
+      motivation: "Target tercapai.",
       neededForTarget: 0,
     };
   }
   if (k.pct >= SLA_TARGET) {
     return {
       tier: "target",
-      tierLabel: "ON TARGET",
-      motivation: "Target achieved.",
+      tierLabel: "Target tercapai",
+      motivation: "Target tercapai.",
       neededForTarget: 0,
     };
   }
   if (k.pct >= 85) {
     return {
       tier: "chase",
-      tierLabel: "BELOW TARGET",
-      motivation: `Need ${needed} more on-time tickets`,
+      tierLabel: "Di bawah target",
+      motivation: `Perlu +${needed} tiket tepat waktu lagi.`,
       neededForTarget: needed,
     };
   }
   return {
     tier: "focus",
-    tierLabel: "BELOW TARGET",
-    motivation: `Need ${needed} more on-time tickets`,
+    tierLabel: "Di bawah target",
+    motivation: `Perlu +${needed} tiket tepat waktu lagi.`,
     neededForTarget: needed,
   };
 }
@@ -557,10 +566,11 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
   for (const i of list) {
     const codes = splitTeamCodes(i.tim);
     const assigned = codes.length ? codes : ["Unassigned"];
-    for (const code of assigned) {
+    assigned.forEach((code, index) => {
       if (!m.has(code)) m.set(code, emptyKpi());
-      addKpi(m.get(code)!, i, now); // 1A: tiket dihitung ke semua tim yang terlibat
-    }
+      // Tim pertama menanggung SLA. Tim support hanya tercatat sebagai tiket yang ditangani.
+      addKpi(m.get(code)!, i, now, index > 0);
+    });
   }
   const sorted = [...m.entries()]
     .map(([code, acc]) => {
@@ -593,14 +603,14 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
 export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: number): string {
   const pctStr = t.pct == null ? "-" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`;
   return [
-    `SLA RECAP — TRIDENT JKT`,
-    `Period: ${periodLabel} (${fmtWIB(now)})`,
-    `Team: ${t.team}${t.team !== t.code ? ` (${t.code})` : ""}`,
+    `REKAP SLA: TRIDENT JKT`,
+    `Periode: ${periodLabel} (${fmtWIB(now)})`,
+    `Tim: ${t.team}${t.team !== t.code ? ` (${t.code})` : ""}`,
     `SLA: ${pctStr} (${t.tierLabel})`,
-    `On time: ${t.met} | Over SLA: ${t.breached} | MTTR: ${formatDurationShort(t.mttrSeconds)}`,
+    `Tepat waktu: ${t.met} | Over SLA: ${t.breached} | MTTR: ${formatDurationShort(t.mttrSeconds)}`,
     t.neededForTarget > 0
-      ? `Target ${SLA_TARGET}%: need +${t.neededForTarget} on-time tickets.`
-      : `Target ${SLA_TARGET}%: achieved.`,
+      ? `Target ${SLA_TARGET}%: perlu +${t.neededForTarget} tiket tepat waktu.`
+      : `Target ${SLA_TARGET}%: tercapai.`,
   ].join("\n");
 }
 
@@ -649,7 +659,7 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
 
   const noteLine = overSla
     ? `Over SLA ${formatDurationShort(Math.abs(rem))}`
-    : `Sisa SLA ${formatDurationShort(Math.max(0, rem))}`;
+    : `Sisa ${formatDurationShort(Math.max(0, rem))}`;
   const deadlineLine = i.isResolved
     ? `Selesai ${i.resolvedAt != null ? fmtWIB(i.resolvedAt) : "-"} (deadline ${fmtWIB(deadline)})`
     : waitingRfo
@@ -658,81 +668,81 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
 
   // Pilih kondisi utama (prioritas tabrakan)
   let statusLabel = "RUNNING";
-  let cta = "Mohon update progres berikutnya & ETR selesai.";
+  let cta = "Mohon update progres berikutnya dan ETR penyelesaian.";
 
   const missingResolvedTime = i.isResolved && i.resolvedAt == null;
   const archivedUnresolved = i.isArchived && !i.isResolved;
-  const holdSpecific = i.isPaused && holdReason && /akses|izin|material|pln|cuaca|customer|gedung|site|security|support|divisi|tim lain|jalur|tt\s*sc|stop\s*clock/i.test(holdReason);
+  const holdSpecific = i.isPaused && holdReason && /akses|izin|material|pln|cuaca|customer|pelanggan|gedung|site|security|support|divisi|tim lain|jalur|tt\s*sc|stop\s*clock/i.test(holdReason);
   const reopened = Number((i as any).reopenedCount ?? 0) > 0 || !!(i as any).reopenedAt;
   const needEscalation = /eskala|escalat|butuh bantuan|koordinasi|leader/i.test(`${i.status} ${notes} ${holdReason}`);
   const staleNoUpdate = activeRunning && !hasProgress && (now - i.createdAt) >= 60 * 60 * 1000;
   if (!teamCode && activeRunning && (critical || overSla)) {
-    statusLabel = "PRIORITAS — Belum Ada Tim";
-    cta = "Prioritas tinggi: belum ada tim & sudah kritis/over SLA. Mohon arahan Leader untuk penugasan & ETA tim sekarang.";
+    statusLabel = "PRIORITAS: Belum Ada Tim";
+    cta = "Prioritas tinggi: belum ada tim dan sudah kritis atau over SLA. Mohon arahan Leader untuk penugasan dan ETA tim sekarang.";
   } else if (needEscalation && !i.isResolved) {
     statusLabel = "BUTUH ESKALASI";
-    cta = "Perlu koordinasi leader/area lain. Mohon arahan atau pendampingan tim sesuai kendala pada catatan di atas.";
+    cta = "Perlu koordinasi leader atau area lain. Mohon arahan atau pendampingan tim sesuai kendala pada catatan di atas.";
   } else if (archivedUnresolved) {
-    statusLabel = "ARCHIVED — Belum Resolved";
-    cta = "Tercatat Archived tapi belum Resolved. Mohon info: duplikat (sebut tiket induk), sudah normal, atau perlu dibuka lagi?";
+    statusLabel = "ARCHIVED: Belum Done";
+    cta = "Tercatat Archived, tetapi belum Done. Mohon info: duplikat (sebutkan tiket induk), sudah normal, atau perlu dibuka kembali?";
   } else if (missingResolvedTime) {
-    statusLabel = "RESOLVED — Jam Belum Lengkap";
-    cta = "Terima kasih sudah normal. Mohon konfirmasi jam pasti link up/selesai agar hitungan SLA akurat.";
+    statusLabel = "DONE: Jam Belum Lengkap";
+    cta = "Terima kasih, layanan sudah normal. Mohon konfirmasi jam pasti link up dan selesai agar perhitungan SLA akurat.";
   } else if (waitingRfo && i.isPaused && overSla) {
-    statusLabel = "WAITING RFO + HOLD — OVER SLA";
-    cta = "Terima kasih link sudah up. Karena tiket berstatus Over SLA dan masih ada hold, mohon kirim RFO singkat, konfirmasi status hold, dan jadwal close/perapian.";
+    statusLabel = "WAITING RFO + HOLD: OVER SLA";
+    cta = "Terima kasih, link sudah up. Karena tiket berstatus Over SLA dan masih dalam hold, mohon kirim RFO singkat, konfirmasi status hold, dan jadwal close atau perapian.";
   } else if (waitingRfo && i.isPaused) {
     statusLabel = "WAITING RFO + HOLD";
-    cta = "Terima kasih link sudah up. Terkait hold kelengkapan/perapian, mohon jadwal lanjutan & kapan RFO bisa masuk.";
+    cta = "Terima kasih, link sudah up. Terkait hold kelengkapan atau perapian, mohon jadwal lanjutan dan kapan RFO dapat dikirim.";
   } else if (waitingRfo && overSla) {
-    statusLabel = "WAITING RFO — OVER SLA";
-    cta = "Terima kasih link sudah up. Karena tiket berstatus Over SLA, mohon segera kirim RFO singkat & report close agar tiket bisa ditutup dan tercatat.";
+    statusLabel = "WAITING RFO: OVER SLA";
+    cta = "Terima kasih, link sudah up. Karena tiket berstatus Over SLA, mohon segera kirim RFO singkat dan laporan close agar tiket dapat ditutup dan tercatat.";
   } else if (i.isResolved && overSla) {
-    statusLabel = "DONE — Over SLA";
-    cta = "Terima kasih layanan sudah tuntas. Mohon catatan singkat kendala utama (atau info jika ada hold yang belum tercatat).";
+    statusLabel = "DONE: Over SLA";
+    cta = "Terima kasih, layanan sudah tuntas. Mohon catatan singkat kendala utama, atau info jika ada hold yang belum tercatat.";
   } else if (i.isPaused && overSla) {
-    statusLabel = "HOLD — Over SLA Awal";
-    cta = "Status HOLD tetapi tiket berstatus Over SLA awal. Mohon validasi jam mulai hold & estimasi pasti kapan bisa resume.";
+    statusLabel = "HOLD: Over SLA Awal";
+    cta = "Status HOLD, tetapi tiket sudah berstatus Over SLA sejak awal. Mohon validasi jam mulai hold dan estimasi pasti kapan bisa dilanjutkan.";
   } else if (overSla && activeRunning) {
     statusLabel = "OVER SLA";
-    cta = "Tiket berstatus Over SLA. Fokus pemulihan dulu—mohon info progres terakhir, kendala utama, dan ETR realistis.";
+    cta = "Tiket berstatus Over SLA. Fokus pemulihan terlebih dahulu. Mohon info progres terakhir, kendala utama, dan ETR yang realistis.";
   } else if (waitingRfo) {
     statusLabel = "WAITING RFO (Link Up)";
-    cta = "Terima kasih link sudah up. Mohon kirim RFO singkat & report close agar tiket bisa segera ditutup.";
+    cta = "Terima kasih, link sudah up. Mohon kirim RFO singkat dan laporan close agar tiket dapat segera ditutup.";
   } else if (i.isPaused) {
-    statusLabel = holdSpecific ? `HOLD — ${holdReason}` : "HOLD / PAUSE";
-    cta = "Mohon update status kendala hold & perkiraan kapan pengerjaan bisa dilanjutkan (resume). Jika perlu bantuan follow up, mohon info.";
+    statusLabel = holdSpecific ? `HOLD: ${holdReason}` : "HOLD";
+    cta = "Mohon update status kendala hold dan perkiraan kapan pengerjaan dapat dilanjutkan (resume). Jika perlu bantuan, mohon info.";
   } else if (i.isResolved && rem >= 0) {
     // close SLA; minta bukti/RFO jika belum ada jejak jelas
     const hasProof = /rfo|report|bukti|close|selesai|up normal/i.test(`${notes} ${i.actionItems.join(" ")} ${i.complaints.join(" ")}`);
     if (!hasProof && (i.actionItems.length === 0 && !notes)) {
-      statusLabel = "DONE — Kurang Bukti/RFO";
-      cta = "Terima kasih sudah selesai sesuai SLA. Mohon lengkapi bukti/RFO yang kurang di atas agar penutupan tiket rapi.";
+      statusLabel = "DONE: Kurang Bukti/RFO";
+      cta = "Terima kasih, pekerjaan selesai sesuai SLA. Mohon lengkapi bukti atau RFO yang masih kurang agar penutupan tiket tertata rapi.";
     } else {
-      statusLabel = "DONE — Sesuai SLA";
-      cta = "Tiket resmi ditutup sesuai SLA. Terima kasih atas respons cepat dan kolaborasinya, rekan-rekan.";
+      statusLabel = "DONE: Sesuai SLA";
+      cta = "Tiket resmi ditutup sesuai SLA. Terima kasih atas respons cepat dan kolaborasinya.";
     }
   } else if (reopened && activeRunning) {
     statusLabel = "REOPEN";
-    cta = "Tiket dibuka kembali karena gejala berulang. Mohon cek menyeluruh titik sebelumnya agar tuntas, beserta ETR ya.";
+    cta = "Tiket dibuka kembali karena gejala berulang. Mohon pemeriksaan menyeluruh pada titik sebelumnya hingga tuntas, beserta ETR.";
   } else if (!teamCode && activeRunning) {
-    statusLabel = "RUNNING — Belum Ada Tim";
-    cta = "Tiket belum ada tim/PIC. Mohon bantu penunjukan tim yang tersedia di area terdekat ya.";
+    statusLabel = "RUNNING: Belum Ada Tim";
+    cta = "Tiket belum memiliki tim atau PIC. Mohon bantu penunjukan tim yang tersedia di area terdekat.";
   } else if (critical) {
-    statusLabel = "KRITIS — Sisa ≤ 1 Jam";
-    cta = "Sisa waktu SLA terbatas. Mohon progres terbaru, ETR pasti, dan kabari sekarang jika butuh bantuan.";
+    statusLabel = "KRITIS: Sisa ≤ 1 Jam";
+    cta = "Sisa waktu SLA terbatas. Mohon progres terbaru, ETR pasti, dan kabari segera jika butuh bantuan.";
   } else if (staleNoUpdate) {
-    statusLabel = "RUNNING — Perlu Update";
-    cta = `Belum ada update sejak ${fmtWIB(i.createdAt)}. Mohon info posisi terkini & apakah ada kendala di lapangan ya.`;
+    statusLabel = "RUNNING: Perlu Update";
+    cta = `Belum ada update sejak ${fmtWIB(i.createdAt)}. Mohon info posisi terkini dan apakah ada kendala di lapangan.`;
   } else if (activeRunning && !hasProgress) {
-    statusLabel = "RUNNING — Belum Ada Update";
-    cta = "Mohon konfirmasi tiket sudah diterima, status tim (persiapan/jalan/on-site), dan progres awal ya.";
+    statusLabel = "RUNNING: Belum Ada Update";
+    cta = "Mohon konfirmasi tiket sudah diterima, status tim (persiapan, jalan, atau on-site), dan progres awal.";
   } else if (activeRunning && hasProgress) {
     statusLabel = "RUNNING";
-    cta = "Terima kasih updatenya. Mohon lanjutkan info setelah tahap ini selesai & ETR jika ada perubahan.";
+    cta = "Terima kasih atas update-nya. Mohon lanjutkan info setelah tahap ini selesai, serta ETR jika ada perubahan.";
   } else if (activeRunning) {
-    statusLabel = "RUNNING — Minta ETR";
-    cta = "Untuk info ke user, mohon perkiraan ETR paling realistis (boleh rentang jam) sesuai kondisi lapangan.";
+    statusLabel = "RUNNING: Minta ETR";
+    cta = "Untuk info ke pelanggan, mohon perkiraan ETR yang paling realistis (boleh rentang jam) sesuai kondisi lapangan.";
   }
 
   const address = i.address?.trim() || "-";
@@ -740,17 +750,17 @@ export function buildFollowUpWA(i: Incident, now: number, teams: Team[] = []): s
   const timPicLine = [timPic === "—" ? "" : timPic].filter(Boolean).join("") || "-";
 
   const lines: string[] = [];
-  lines.push(`*FU SLA — ${i.ticket}*`);
+  lines.push(`*FU SLA: ${i.ticket}*`);
   lines.push(`Status: *${statusLabel}*`);
   lines.push("");
   lines.push(`• Site: ${siteLine}`);
   lines.push(`• Device: ${deviceLine}`);
-  lines.push(`• Address: ${address}`);
-  lines.push(`• Team: ${timPicLine}${i.impact > 0 ? ` | Impact: ${i.impact} user` : ""}`);
-  lines.push(`• SLA: ${i.slaHours} jam (Open ${fmtWIB(i.openedAt)})`);
+  lines.push(`• Alamat: ${address}`);
+  lines.push(`• Tim: ${timPicLine}${i.impact > 0 ? ` | Dampak: ${i.impact} user` : ""}`);
+  lines.push(`• SLA: ${i.slaHours} jam (Dibuka ${fmtWIB(i.openedAt)})`);
   lines.push(`• Deadline: ${deadlineLine}`);
   lines.push(`• Hold: ${holdLine || "-"}`);
-  lines.push(`• Note: ${noteLine}`);
+  lines.push(`• Waktu SLA: ${noteLine}`);
   lines.push(`• Update: ${lastUpdate}`);
   if (i.actionItems.length > 1) lines.push(`  (+${i.actionItems.length - 1} update sebelumnya)`);
   if (notes) lines.push(`• Catatan: ${notes}`);
@@ -770,25 +780,25 @@ export function buildKpiRecapWA(
   const neededArea = neededForSlaTarget(all.met, all.breached);
   const status =
     all.pct == null
-      ? "no final tickets yet"
+      ? "belum ada tiket selesai"
       : all.pct >= SLA_TARGET
-        ? "target achieved"
-        : `need +${neededArea} on-time tickets`;
+        ? "target tercapai"
+        : `perlu +${neededArea} tiket tepat waktu`;
 
   const lines = [
-    `SLA RECAP — TRIDENT JKT`,
-    `Period: ${periodLabel}`,
-    `Updated: ${fmtWIB(now)}`,
-    `Areas: JAK1 · JAK2 · Central`,
+    `REKAP SLA: TRIDENT JKT`,
+    `Periode: ${periodLabel}`,
+    `Diperbarui: ${fmtWIB(now)}`,
+    `Area: JAK1 · JAK2 · Pusat`,
     `SLA: ${pctStr(all.pct)} (${status})`,
     `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
-    `Tickets: ${all.total} total | ${all.met} on time | ${all.breached} over SLA | ${all.running} running | ${all.paused} hold`,
+    `Tiket: ${all.total} total | ${all.met} tepat waktu | ${all.breached} over SLA | ${all.running} running | ${all.paused} hold`,
   ];
   if (teams.length) {
-    lines.push("", "Per team:");
+    lines.push("", "Per tim:");
     for (const t of teams) {
       lines.push(
-        `${t.team}: ${pctStr(t.pct)} (${t.met} on time, ${t.breached} over SLA, MTTR ${formatDurationShort(t.mttrSeconds)})`,
+        `${t.team}: ${pctStr(t.pct)} (${t.met} tepat waktu, ${t.breached} over SLA, MTTR ${formatDurationShort(t.mttrSeconds)})`,
       );
     }
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboard } from "./DashboardContext";
 import { Icon, type IconName } from "./ui";
@@ -17,11 +17,11 @@ import { areaLabel } from "@/lib/areas";
 type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard", title: "Dashboard", sub: "SLA overview & action priorities" },
-  { href: "/tickets", label: "Tickets", icon: "ticket", title: "Tickets", sub: "Daily SLA operations" },
-  { href: "/teams", label: "Teams", icon: "team", title: "Teams", sub: "Field team ranking & management" },
-  { href: "/users", label: "Users", icon: "users", title: "Users", sub: "Users and access rights" },
-  { href: "/settings", label: "Settings", icon: "settings", title: "Settings", sub: "Theme, alerts, and session" },
+  { href: "/", label: "Dashboard", icon: "dashboard", title: "Dashboard", sub: "Ringkasan SLA dan prioritas tindakan" },
+  { href: "/tickets", label: "Tiket", icon: "ticket", title: "Tiket", sub: "Operasi SLA harian" },
+  { href: "/teams", label: "Tim", icon: "team", title: "Tim", sub: "Ranking dan pengelolaan tim lapangan" },
+  { href: "/users", label: "Pengguna", icon: "users", title: "Pengguna", sub: "Pengguna dan hak akses" },
+  { href: "/settings", label: "Pengaturan", icon: "settings", title: "Pengaturan", sub: "Tema, alert, dan sesi" },
 ];
 
 const PULL_MAX = 96;
@@ -30,6 +30,7 @@ const PULL_TRIGGER = 48;
 export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
   const pathname = usePathname();
+  const router = useRouter();
   const isSuper = d.me?.role === "SUPER_ADMIN";
   const canDashboard = isSuper || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
@@ -38,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pullPx = useRef(0);
 
   const sync = d.pendingCount > 0
-    ? { label: d.syncing ? "Syncing…" : `Queue (${d.pendingCount})`, off: true }
+    ? { label: d.syncing ? "Sinkron…" : `Antrean (${d.pendingCount})`, off: true }
     : { label: d.online ? "Online" : "Offline", off: !d.online };
 
   const flush = useCallback(() => { void d.flushQueue(); void d.pull(); }, [d]);
@@ -64,7 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         const search = document.querySelector<HTMLInputElement>("[data-global-search]");
         if (search) { search.focus(); search.select(); }
-        else window.location.href = "/tickets";
+        else router.push("/tickets");
       } else if (e.key.toLowerCase() === "n" && d.canTicket) {
         e.preventDefault();
         d.setAddOpen(true);
@@ -72,13 +73,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [d, pathname]);
+  }, [d, pathname, router]);
 
   useEffect(() => {
     let startY: number | null = null;
     const reset = () => { startY = null; pullPx.current = 0; setPullHeight(0); };
     const onStart = (e: TouchEvent) => {
       if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (document.querySelector(".overlay, [role=\"dialog\"]")) return;
+      for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
+        const oy = getComputedStyle(el).overflowY;
+        if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return;
+      }
       startY = e.touches[0].clientY;
     };
     const onMove = (e: TouchEvent) => {
@@ -93,7 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const px = pullPx.current;
       reset();
       if (px < PULL_TRIGGER) return;
-      d.say("Refreshing data…");
+      d.say("Memuat ulang data…");
       if (d.pendingCount > 0) void d.flushQueue();
       else void d.pull();
     };
@@ -126,14 +132,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {pullHeight > 0 && (
         <div className="ptr" style={{ height: pullHeight }}>
           <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
-          {pullHeight >= PULL_TRIGGER ? "Release to refresh" : "Pull down to refresh"}
+          {pullHeight >= PULL_TRIGGER ? "Lepas untuk memuat ulang" : "Tarik ke bawah untuk memuat ulang"}
         </div>
       )}
 
       <aside className="sidebar">
         <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard">{logo}<span>TRIDENT <b>JKT</b></span></Link>
-        <nav className="side-nav" aria-label="Main navigation">
-          {navItems.filter((n) => n.href !== "/users").map((n) => {
+        <nav className="side-nav" aria-label="Navigasi utama">
+          {navItems.map((n) => {
             const active = pathname === n.href;
             return (
               <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
@@ -164,9 +170,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <small className="mh-motto">Jakarta Raya — Do Better</small>
             </span>
           </Link>
-          <span className="sync-state" title={d.me?.username}>
+          <button type="button" className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
             <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
-          </span>
+          </button>
         </header>
 
         <header className="topbar">
@@ -178,15 +184,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
             {!d.installed && (
               <button className="btn" onClick={() => void d.triggerInstall()}>
-                <Icon name="download" size={15} /> Install app
+                <Icon name="download" size={15} /> Pasang aplikasi
               </button>
             )}
-            <button className="sync-state" onClick={() => void d.flushQueue()} title="Sync now">
+            <button className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
               <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
             </button>
             {d.canTicket && (
               <button className="btn primary" onClick={() => d.setAddOpen(true)}>
-                <Icon name="plus" size={16} /> Add ticket
+                <Icon name="plus" size={16} /> Tambah tiket
               </button>
             )}
           </div>
@@ -201,13 +207,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="toast-body">
             <div className="toast-head">
               <b>TRIDENT JKT</b>
-              <span>{d.toast.err ? "Gagal" : "Sekarang"}</span>
+              <span>{d.toast.err ? "Gagal" : "Berhasil"}</span>
             </div>
             <span className="toast-msg">{d.toast.msg}</span>
+            {d.toast.action && (
+              <span className="toast-actions">
+                <button onClick={() => { d.toast?.action?.run(); d.dismissToast(); }}>{d.toast.action.label}</button>
+              </span>
+            )}
             {d.toast.err && d.pendingCount > 0 && (
               <span className="toast-actions">
                 <button onClick={() => void d.flushQueue()}>Coba lagi</button>
-                <button onClick={d.discardQueue}>Buang</button>
+                <button onClick={d.discardQueue}>Hapus antrean</button>
               </span>
             )}
           </div>
@@ -215,33 +226,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <nav className="bottom-nav" aria-label="Bottom navigation">
-        {canDashboard ? (
+      <nav className={`bottom-nav${canDashboard ? "" : " no-dashboard"}`} aria-label="Navigasi bawah">
+        {canDashboard && (
           <Link href="/" className={`bn-item${pathname === "/" ? " on" : ""}`}>
             <Icon name="dashboard" size={21} /><span>Dashboard</span>
           </Link>
-        ) : (
-          <button className="bn-item bn-denied" onClick={() => d.say("Anda tidak memiliki izin.", true)} aria-label="Dashboard, Anda tidak memiliki izin">
-            <Icon name="dashboard" size={21} /><span>Dashboard</span>
-          </button>
         )}
         <Link href="/tickets" className={`bn-item${pathname === "/tickets" ? " on" : ""}`}>
-          <Icon name="ticket" size={21} /><span>Tickets</span>
+          <Icon name="ticket" size={21} /><span>Tiket</span>
         </Link>
         {d.canTicket ? (
-          <button className="bn-add" onClick={() => d.setAddOpen(true)} aria-label="Add ticket">
+          <button className="bn-add" onClick={() => d.setAddOpen(true)} aria-label="Tambah tiket">
             <Icon name="plus" size={22} />
           </button>
         ) : (
-          <button className="bn-add" onClick={flush} aria-label="Refresh data">
+          <button className="bn-add" onClick={flush} aria-label="Muat ulang data">
             <Icon name="refresh" size={21} />
           </button>
         )}
         <Link href="/teams" className={`bn-item${pathname === "/teams" ? " on" : ""}`}>
-          <Icon name="team" size={21} /><span>Teams</span>
+          <Icon name="team" size={21} /><span>Tim</span>
         </Link>
         <Link href="/settings" className={`bn-item${pathname === "/settings" ? " on" : ""}`}>
-          <Icon name="settings" size={21} /><span>Settings</span>
+          <Icon name="settings" size={21} /><span>Pengaturan</span>
         </Link>
       </nav>
 
@@ -267,7 +274,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onConfirm={() => {
             const id = d.deleteTarget!.id;
             d.setDeleteTarget(null);
-            d.remove([id], `Ticket ${d.items.find((x) => x.id === id)?.ticket ?? id} archived.`);
+            d.remove([id], `Tiket ${d.items.find((x) => x.id === id)?.ticket ?? id} diarsipkan.`);
           }}
         />
       )}

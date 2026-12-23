@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const session = await getSession({ allowMustSetPassword: true });
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session) return NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
   await ensureBootstrapUsers().catch(() => {});
   const user = await getUserById(session.id);
   if (user) return NextResponse.json({ user: toPublicUser(user) });
-  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
 }

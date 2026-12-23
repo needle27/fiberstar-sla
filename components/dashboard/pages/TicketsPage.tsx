@@ -13,8 +13,8 @@ export function TicketsPage() {
   const telemetry = [
     { label: "SLA", value: d.kAll.pct == null ? "–" : `${d.kAll.pct.toFixed(d.kAll.pct === 100 ? 0 : 1)}%`, tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn" },
     { label: "Total", value: String(d.kAll.total), tone: "na" },
-    { label: "Active", value: String(d.c.active), tone: "na" },
-    { label: "≤1 Hour", value: String(d.c.critical), tone: d.c.critical ? "warn" : "na" },
+    { label: "Running", value: String(d.c.active), tone: "na" },
+    { label: "≤1 Jam", value: String(d.c.critical), tone: d.c.critical ? "warn" : "na" },
     { label: "Over SLA", value: String(d.c.overdue), tone: d.c.overdue ? "bad" : "na" },
     { label: "Done Over SLA", value: String(d.c.late), tone: "na" },
     { label: "Hold", value: String(d.c.paused), tone: d.c.paused ? "warn" : "na" },
@@ -24,7 +24,7 @@ export function TicketsPage() {
 
   return (
     <div className="page tickets-page">
-      <section className="telemetry" aria-label="SLA telemetry">
+      <section className="telemetry" aria-label="Ringkasan SLA">
         <div className="tele-scroll">
           {telemetry.map((t) => (
             <div className={`tele-item t-${t.tone}`} key={t.label}>
@@ -36,22 +36,22 @@ export function TicketsPage() {
         <div className="tele-tools">
           <select
             className="compact-select"
-            aria-label="KPI period"
+            aria-label="Periode KPI"
             value={d.period}
             onChange={(e) => d.setPeriod(e.target.value as typeof d.period)}
           >
             {KPI_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
-          <button className="icon-btn" onClick={() => void d.copyKpiWA()} title="Copy KPI recap via WhatsApp" aria-label="Copy KPI recap">
+          <button className="icon-btn" onClick={() => void d.copyKpiWA()} title="Salin rekap KPI via WhatsApp" aria-label="Salin rekap KPI">
             <Icon name="chat" size={17} />
           </button>
-          <button className="icon-btn" onClick={d.exportCsv} title="Export CSV" aria-label="Export CSV">
+          <button className="icon-btn" onClick={d.exportCsv} title="Ekspor CSV" aria-label="Ekspor CSV">
             <Icon name="download" size={17} />
           </button>
         </div>
       </section>
 
-      <div className="filter-bar" role="tablist" aria-label="Ticket status filter">
+      <div className="filter-bar" role="tablist" aria-label="Filter status tiket">
         {FILTER_SPECS.map((f) => (
           <button
             key={f.key}
@@ -74,22 +74,22 @@ export function TicketsPage() {
             type="search"
             name="ticket-search"
             autoComplete="off"
-            placeholder="Search ticket, location, device, PIC, team…"
+            placeholder="Cari tiket, lokasi, device, PIC, tim…"
             value={d.query}
             onChange={(e) => d.setQuery(e.target.value)}
           />
         </label>
-        <select className="compact-select" value={d.sort} onChange={(e) => d.setSort(e.target.value as Sort)} aria-label="Sort tickets">
-          <option value="urgent">Most urgent</option>
-          <option value="newest">Newest</option>
-          <option value="ticket">Ticket number</option>
+        <select className="compact-select" value={d.sort} onChange={(e) => d.setSort(e.target.value as Sort)} aria-label="Urutkan tiket">
+          <option value="urgent">Paling mendesak</option>
+          <option value="newest">Terbaru</option>
+          <option value="ticket">Nomor tiket</option>
         </select>
-        <div className="seg" role="tablist" aria-label="View mode">
-          <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} onClick={() => d.switchView("compact")} title="Compact list">
-            <Icon name="list" size={15} /> <span>List</span>
+        <div className="seg" role="group" aria-label="Mode tampilan">
+          <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} aria-pressed={d.viewMode === "compact"} onClick={() => d.switchView("compact")} title="Daftar ringkas">
+            <Icon name="list" size={15} /> <span>Daftar</span>
           </button>
-          <button className={`seg-btn${d.viewMode === "card" ? " on" : ""}`} onClick={() => d.switchView("card")} title="Compact cards">
-            <Icon name="grid" size={15} /> <span>Card</span>
+          <button className={`seg-btn${d.viewMode === "card" ? " on" : ""}`} aria-pressed={d.viewMode === "card"} onClick={() => d.switchView("card")} title="Kartu ringkas">
+            <Icon name="grid" size={15} /> <span>Kartu</span>
           </button>
         </div>
         {d.resolvedActiveIds.length > 0 && (
@@ -98,10 +98,10 @@ export function TicketsPage() {
             onClick={() => d.mutateMany(
               d.resolvedActiveIds,
               (i, ts) => ({ ...i, isArchived: true, archivedAt: ts }),
-              `${d.resolvedActiveIds.length} done tickets archived (still counted in KPI).`,
+              `${d.resolvedActiveIds.length} tiket done diarsipkan (tetap dihitung di KPI).`,
             )}
           >
-            Archive done ({d.resolvedActiveIds.length})
+            Arsipkan done ({d.resolvedActiveIds.length})
           </button>
         )}
       </div>
@@ -110,11 +110,13 @@ export function TicketsPage() {
         <Skeleton rows={5} />
       ) : d.list.length === 0 ? (
         <EmptyState
-          title={d.items.length ? "No matching tickets" : "No tickets yet"}
-          hint={d.items.length ? "Change the filter or search query." : "Paste a WhatsApp notification or load a sample to start."}
-          action={!d.items.length && d.canTicket
-            ? <button className="btn primary sm" onClick={d.loadSample}>Load sample tickets</button>
-            : undefined}
+          title={d.items.length ? "Tidak ada tiket yang cocok" : "Belum ada tiket"}
+          hint={d.items.length ? "Ubah filter atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
+          action={d.items.length
+            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); }}>Reset filter</button>
+            : d.canTicket
+              ? <button className="btn primary sm" onClick={d.loadSample}>Muat contoh tiket</button>
+              : undefined}
         />
       ) : d.viewMode === "compact" ? (
         <div className="ticket-list">
@@ -128,7 +130,7 @@ export function TicketsPage() {
 
       {!d.canTicket && (
         <p className="mode-note">
-          View-only mode: this account can only view data within its area and access scope.
+          Mode lihat saja: akun ini hanya dapat melihat data sesuai area dan hak akses.
         </p>
       )}
     </div>
