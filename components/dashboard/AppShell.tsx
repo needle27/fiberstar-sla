@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboard } from "./DashboardContext";
 import { Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
+import { BootLoader } from "./BootLoader";
 import { DetailDrawer } from "./DetailDrawer";
 import { ChangePasswordModal } from "./modals/ChangePasswordModal";
 import { ConfirmArchiveModal, ConfirmDeleteModal, EditModal, HoldModal } from "./modals/IncidentModals";
@@ -296,6 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {d.signOutOpen && (
         <ConfirmSignOutModal onClose={() => d.setSignOutOpen(false)} onConfirm={() => { d.setSignOutOpen(false); void d.logout(); }} />
       )}
+      <BootLoader />
     </div>
   );
 }

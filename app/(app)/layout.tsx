@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await getSession();
   if (!session) redirect("/login");
   return (
-    <DashboardProvider>
+    <DashboardProvider initialMe={session}>
       <AppShell>{children}</AppShell>
     </DashboardProvider>
   );

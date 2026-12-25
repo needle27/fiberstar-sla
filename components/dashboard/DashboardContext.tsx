@@ -181,11 +181,11 @@ export function useDashboard(): DashboardContextValue {
   return value;
 }
 
-export function DashboardProvider({ children }: { children: React.ReactNode }) {
+export function DashboardProvider({ children, initialMe }: { children: React.ReactNode; initialMe?: SessionUser | null }) {
   const router = useRouter();
   const [areas, setAreas] = useState<Area[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState("");
-  const [me, setMe] = useState<SessionUser | null>(null);
+  const [me, setMe] = useState<SessionUser | null>(initialMe ?? null);
   const [users, setUsers] = useState<UserPublic[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>("all");
