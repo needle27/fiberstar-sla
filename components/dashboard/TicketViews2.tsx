@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Incident } from "@/lib/types";
 import {
   badge, countdown, elapsedLabel, fmtWIB, isCritical, isLate, isOverdue,
@@ -32,16 +33,51 @@ function statusLabel(i: Incident, now: number) {
 
 type Props = { i: Incident; onOpen: () => void };
 
-function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
+function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement | null; onClose: () => void }) {
   const d = useDashboard();
   const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  // Menu dirender lewat portal agar tidak terpotong kartu lain atau tertutup
+  // bottom nav; posisi dihitung dari tombol pemicu dan dibalik ke atas bila
+  // ruang di bawah layar tidak cukup.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = ref.current;
+      if (!el || !anchor) return;
+      const menu = el.getBoundingClientRect();
+      const a = anchor.getBoundingClientRect();
+      const pad = 8;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const left = Math.max(pad, Math.min(a.right - menu.width, vw - menu.width - pad));
+      let top = a.bottom + 6;
+      if (top + menu.height > vh - pad) top = Math.max(pad, a.top - menu.height - 6);
+      setPos({ top, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor]);
+
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      const target = e.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (anchor?.contains(target)) return;
+      onClose();
     };
-    document.addEventListener("click", onDown);
-    return () => document.removeEventListener("click", onDown);
-  }, [onClose]);
+    // Ditunda satu tick: klik yang membuka menu tidak boleh langsung menutupnya.
+    const id = window.setTimeout(() => document.addEventListener("click", onDown), 0);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener("click", onDown);
+    };
+  }, [anchor, onClose]);
 
   const item = (label: string, icon: Parameters<typeof Icon>[0]["name"], fn: () => void, danger = false) => (
     <button
@@ -53,8 +89,14 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
     </button>
   );
 
-  return (
-    <div className="overflow-menu" ref={ref} role="menu" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div
+      className="overflow-menu"
+      ref={ref}
+      role="menu"
+      style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
+      onClick={(e) => e.stopPropagation()}
+    >
       {!i.isResolved ? (
         item(i.isPaused ? "Lanjutkan SLA" : "Hold tiket", i.isPaused ? "play" : "pause", () =>
           i.isPaused ? d.resumeHold(i.id) : d.setHoldTarget(i)
@@ -67,7 +109,8 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
       {i.isResolved || i.isArchived
         ? item(i.isArchived ? "Pulihkan dari arsip" : "Arsipkan tiket", "archive", () => d.toggleArchive(i.id))
         : item("Arsipkan tiket", "archive", () => { d.setDeleteTarget(i); }, true)}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -75,6 +118,7 @@ export function TicketRow({ i, onOpen }: Props) {
   const now = useLiveNow();
   const d = useDashboard();
   const [menu, setMenu] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
   const t = ticketTone(i, now);
   const late = i.isResolved && isLate(i, now);
   const done = i.isResolved || i.isArchived;
@@ -130,10 +174,10 @@ export function TicketRow({ i, onOpen }: Props) {
                 <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
               </button>
               <div className="menu-wrap">
-                <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
+                <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                   <Icon name="more" size={16} />
                 </button>
-                {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
+                {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={() => setMenu(false)} />}
               </div>
             </>
           )}
@@ -153,6 +197,7 @@ export function TicketCard({ i, onOpen }: Props) {
   const now = useLiveNow();
   const d = useDashboard();
   const [menu, setMenu] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
   const t = ticketTone(i, now);
   const done = i.isResolved || i.isArchived;
   const late = i.isResolved && isLate(i, now);
@@ -199,10 +244,10 @@ export function TicketCard({ i, onOpen }: Props) {
               <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
             </button>
             <div className="menu-wrap">
-              <button className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
+              <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                 <Icon name="more" size={16} />
               </button>
-              {menu && <OverflowMenu i={i} onClose={() => setMenu(false)} />}
+              {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={() => setMenu(false)} />}
             </div>
           </>
         )}

@@ -417,13 +417,16 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .ext-link { color: var(--brand); font-size: 10.5px; font-weight: 700; text-decoration: none; }
 .ext-link:hover { text-decoration: underline; }
 .menu-wrap { position: relative; }
+/* Menu aksi dirender lewat portal dengan posisi fixed (lihat OverflowMenu):
+   permukaan solid agar teks kartu di belakang tidak menembus, dan z-index di
+   atas bottom nav/header tapi di bawah modal. */
 .overflow-menu {
-  position: absolute; right: 0; top: calc(100% + 5px); z-index: 20;
-  min-width: 190px; padding: 4px;
-  border: 1px solid var(--line-strong); border-radius: var(--radius);
-  background: var(--glass-strong); box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: fixed; z-index: 60;
+  min-width: 190px; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45), var(--shadow);
 }
 .menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%;
