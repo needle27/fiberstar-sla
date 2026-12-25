@@ -36,11 +36,11 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
   const d = useDashboard();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [onClose]);
 
   const item = (label: string, icon: Parameters<typeof Icon>[0]["name"], fn: () => void, danger = false) => (
@@ -54,7 +54,7 @@ function OverflowMenu({ i, onClose }: { i: Incident; onClose: () => void }) {
   );
 
   return (
-    <div className="overflow-menu" ref={ref} role="menu" onClick={(e) => e.stopPropagation()}>
+    <div className="overflow-menu" ref={ref} role="menu" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       {!i.isResolved ? (
         item(i.isPaused ? "Lanjutkan SLA" : "Hold tiket", i.isPaused ? "play" : "pause", () =>
           i.isPaused ? d.resumeHold(i.id) : d.setHoldTarget(i)

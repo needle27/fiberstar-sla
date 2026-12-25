@@ -50,7 +50,6 @@ export function HoldModal({
           placeholder="Atau isi alasan lain…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          autoFocus
         />
         <div className="modal-foot">
           <button className="btn" onClick={onClose}>Batal</button>
