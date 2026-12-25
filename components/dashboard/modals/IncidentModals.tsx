@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Area, Incident, Team } from "@/lib/types";
 import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
@@ -24,13 +25,16 @@ export function HoldModal({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
-  return (
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const { ref, titleId } = useDialog<HTMLDivElement>(onClose, mounted);
+  if (!mounted) return null;
+  return createPortal(
     <div className="modal-bg" onClick={onClose}>
       <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3 id={titleId}>Hold tiket · {incident.ticket}</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">Isi alasan hold untuk riwayat SLA.</p>
         <div className="chips">
@@ -52,11 +56,12 @@ export function HoldModal({
           onChange={(e) => setReason(e.target.value)}
         />
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn primary" onClick={() => onConfirm(reason)}>Mulai hold</button>
+          <button type="button" className="btn" onClick={onClose}>Batal</button>
+          <button type="button" className="btn primary" onClick={() => onConfirm(reason)}>Mulai hold</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
