@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Area, Incident, Team } from "@/lib/types";
+import type { Area, CompletionDetails, Incident, Team } from "@/lib/types";
 import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
 import { useDialog } from "../useDialog";
@@ -60,6 +60,81 @@ export function HoldModal({
           <button type="button" className="btn primary" onClick={() => onConfirm(reason)}>Mulai hold</button>
         </div>
       </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function DoneModal({
+  incident,
+  onClose,
+  onConfirm,
+}: {
+  incident: Incident;
+  onClose: () => void;
+  onConfirm: (details: CompletionDetails) => void;
+}) {
+  const initialHold = Math.round(totalPausedSec(incident, Date.now()) / 60);
+  const [rfo, setRfo] = useState("");
+  const [action, setAction] = useState("");
+  const [totalHold, setTotalHold] = useState(initialHold > 0 ? String(initialHold) : "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const { ref, titleId } = useDialog<HTMLFormElement>(onClose, mounted);
+  if (!mounted) return null;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanRfo = rfo.trim();
+    const cleanAction = action.trim();
+    const cleanReason = reason.trim();
+    if (!cleanRfo) return setError("RFO wajib diisi.");
+    if (!cleanAction) return setError("ACTION wajib diisi.");
+    if (!cleanReason) return setError("Alasan wajib diisi.");
+    let holdMinutes: number | null = null;
+    if (totalHold.trim()) {
+      const parsed = Number(totalHold.replace(",", "."));
+      if (!Number.isFinite(parsed) || parsed < 0) return setError("Total Hold harus berupa angka menit yang valid.");
+      holdMinutes = parsed;
+    }
+    setError("");
+    onConfirm({ rfo: cleanRfo, action: cleanAction, reason: cleanReason, totalHoldMinutes: holdMinutes });
+  }
+
+  return createPortal(
+    <div className="modal-bg" onClick={onClose}>
+      <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
+        <div className="modal-head">
+          <h3 id={titleId}>Done tiket · {incident.ticket}</h3>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+        </div>
+        <p className="modal-sub">Isi laporan penyelesaian sebelum tiket ditandai Done.</p>
+        <div className="form-grid">
+          <label className="full">
+            <span>RFO</span>
+            <textarea className="field" rows={2} placeholder="Root cause / penyebab gangguan" value={rfo} onChange={(e) => setRfo(e.target.value)} />
+          </label>
+          <label className="full">
+            <span>ACTION</span>
+            <textarea className="field" rows={2} placeholder="Tindakan perbaikan yang dilakukan" value={action} onChange={(e) => setAction(e.target.value)} />
+          </label>
+          <label className="full">
+            <span>Total Hold (menit, jika ada)</span>
+            <input type="number" min="0" step="1" inputMode="numeric" className="field" placeholder="Kosongkan jika tidak ada hold" value={totalHold} onChange={(e) => setTotalHold(e.target.value)} />
+          </label>
+          <label className="full">
+            <span>Alasan</span>
+            <textarea className="field" rows={2} placeholder="Alasan / keterangan penyelesaian" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        </div>
+        {error && <p className="err" role="alert">{error}</p>}
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>Batal</button>
+          <button type="submit" className="btn primary">Tandai Done</button>
+        </div>
+      </form>
     </div>,
     document.body,
   );

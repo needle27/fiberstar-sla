@@ -9,7 +9,7 @@ import { AddTicketModal } from "./AddTicketModal";
 import { BootLoader } from "./BootLoader";
 import { DetailDrawer } from "./DetailDrawer";
 import { ChangePasswordModal } from "./modals/ChangePasswordModal";
-import { ConfirmArchiveModal, ConfirmDeleteModal, EditModal, HoldModal } from "./modals/IncidentModals";
+import { ConfirmArchiveModal, ConfirmDeleteModal, DoneModal, EditModal, HoldModal } from "./modals/IncidentModals";
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
@@ -53,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (d.detailId) d.setDetailId(null);
         else if (d.addOpen) d.setAddOpen(false);
         else if (d.holdTarget) d.setHoldTarget(null);
+        else if (d.doneTarget) d.setDoneTarget(null);
         else if (d.editTarget) d.setEditTarget(null);
         else if (d.permanentDeleteTarget) d.setPermanentDeleteTarget(null);
         else if (d.deleteTarget) d.setDeleteTarget(null);
@@ -257,6 +258,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <DetailDrawer />
       {d.holdTarget && (
         <HoldModal incident={d.holdTarget} onClose={() => d.setHoldTarget(null)} onConfirm={(reason) => d.startHold(d.holdTarget!.id, reason)} />
+      )}
+      {d.doneTarget && (
+        <DoneModal incident={d.doneTarget} onClose={() => d.setDoneTarget(null)} onConfirm={(details) => d.completeTicket(d.doneTarget!.id, details)} />
       )}
       {d.editTarget && (
         <EditModal

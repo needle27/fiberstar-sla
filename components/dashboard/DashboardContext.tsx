@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { Area, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
+import type { Area, CompletionDetails, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
 import { canDeleteTickets, canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
@@ -130,6 +130,8 @@ type DashboardContextValue = {
   setDetailId: (id: string | null) => void;
   holdTarget: Incident | null;
   setHoldTarget: (i: Incident | null) => void;
+  doneTarget: Incident | null;
+  setDoneTarget: (i: Incident | null) => void;
   editTarget: Incident | null;
   setEditTarget: (i: Incident | null) => void;
   deleteTarget: Incident | null;
@@ -158,6 +160,7 @@ type DashboardContextValue = {
   startHold: (id: string, reason: string) => void;
   resumeHold: (id: string) => void;
   toggleResolve: (id: string) => void;
+  completeTicket: (id: string, details: CompletionDetails) => void;
   toggleArchive: (id: string) => void;
   saveEdit: (updated: Incident) => void;
   remove: (ids: string[], msg: string) => void;
@@ -206,6 +209,7 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
   const [addOpen, setAddOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [holdTarget, setHoldTarget] = useState<Incident | null>(null);
+  const [doneTarget, setDoneTarget] = useState<Incident | null>(null);
   const [editTarget, setEditTarget] = useState<Incident | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
   const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<Incident | null>(null);
@@ -592,6 +596,39 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
     }
   }, [mutate, itemsRef, sayAction, say]);
 
+  const completeTicket = useCallback((id: string, details: CompletionDetails) => {
+    mutate(id, (i, ts) => {
+      if (i.isResolved) return i;
+      if (i.isPaused) {
+        i.pausedSeconds += Math.max(0, (ts - (i.pauseStartedAt ?? ts)) / 1000);
+        i.pauseStartedAt = null;
+        i.isPaused = false;
+        i.holdReason = "";
+        if (i.holdHistory?.length) {
+          const hist = i.holdHistory.map((h) => ({ ...h }));
+          const last = hist[hist.length - 1];
+          if (last && last.endedAt == null) last.endedAt = ts;
+          i.holdHistory = hist;
+        }
+      }
+      if (details.totalHoldMinutes != null) i.pausedSeconds = Math.max(0, Math.round(details.totalHoldMinutes * 60));
+      i.isResolved = true;
+      i.resolvedAt = ts;
+      i.status = "CLOSED";
+      const holdMinutes = Math.max(0, Math.round(i.pausedSeconds / 60));
+      const completion = [
+        `RFO: ${details.rfo}`,
+        `ACTION: ${details.action}`,
+        ...(holdMinutes > 0 ? [`Total Hold: ${holdMinutes} menit`] : []),
+        `Alasan: ${details.reason}`,
+      ].join("\n");
+      i.notes = i.notes?.trim() ? `${i.notes.trim()}\n\n${completion}` : completion;
+      return i;
+    });
+    setDoneTarget(null);
+    say("Tiket ditandai Done dengan laporan lengkap.");
+  }, [mutate, say]);
+
   const toggleArchive = useCallback((id: string) => {
     const cur = itemsRef.current.find((x) => x.id === id);
     if (!cur) return;
@@ -804,11 +841,11 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
     installPrompt, installed, triggerInstall, installHelpOpen, setInstallHelpOpen,
     toast, say, dismissToast,
     addOpen, setAddOpen, detailId, setDetailId,
-    holdTarget, setHoldTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
+    holdTarget, setHoldTarget, doneTarget, setDoneTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
     permanentDeleteTarget, setPermanentDeleteTarget,
     passwordOpen, setPasswordOpen, signOutOpen, setSignOutOpen,
     periodItems, periodLabel, kAll, kTeams, c, list, resolvedActiveIds,
-    ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve,
+    ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve, completeTicket,
     toggleArchive, saveEdit, remove, deleteTickets, copyFollowUp, logout, saveTeam, removeTeam,
     deactivateTeams, copyKpiWA, copyTeamWA, exportCsv, unauth,
   };

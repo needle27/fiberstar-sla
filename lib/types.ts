@@ -68,6 +68,13 @@ export interface Incident {
   updatedAt: number;
 }
 
+export interface CompletionDetails {
+  rfo: string;
+  action: string;
+  reason: string;
+  totalHoldMinutes: number | null;
+}
+
 export type Filter = "all" | "active" | "critical" | "overdue" | "late" | "paused" | "resolved" | "archived";
 export type Sort = "urgent" | "newest" | "ticket";
 export type KpiPeriod = "today" | "7d" | "month" | "all";

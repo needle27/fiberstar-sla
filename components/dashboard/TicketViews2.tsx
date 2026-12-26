@@ -167,7 +167,7 @@ export function TicketRow({ i, onOpen }: Props) {
             <>
               <button
                 className="btn sm"
-                onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
+                onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.setDoneTarget(i))}
                 title={i.isResolved ? (i.isArchived ? "Pulihkan dari arsip" : "Arsipkan") : "Tandai Done"}
               >
                 <Icon name={i.isResolved ? "archive" : "check"} size={14} />
@@ -239,7 +239,7 @@ export function TicketCard({ i, onOpen }: Props) {
         </button>
         {d.canTicket && (
           <>
-            <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}>
+            <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.setDoneTarget(i))}>
               <Icon name={i.isResolved ? "archive" : "check"} size={14} />
               <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
             </button>

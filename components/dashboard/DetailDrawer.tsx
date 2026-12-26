@@ -93,7 +93,7 @@ export function DetailDrawer() {
           </Section>
 
           {(i.isResolved || i.restoredAt != null) && <RfoPanel incident={i} />}
-          {i.notes && <Section title="Catatan PIC"><p className="dd-note">{i.notes}</p></Section>}
+          {i.notes && <Section title={/(^|\n)RFO:/.test(i.notes) ? "RFO & laporan" : "Catatan PIC"}><p className="dd-note">{i.notes}</p></Section>}
           {i.complaints.length > 0 && <Section title="Keluhan"><ul className="dd-list">{i.complaints.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
           {i.actionItems.length > 0 && <Section title="Follow-up"><ul className="dd-list">{i.actionItems.map((x, k) => <li key={k}>{x}</li>)}</ul></Section>}
           {i.holdHistory && i.holdHistory.length > 0 && (
@@ -130,7 +130,7 @@ export function DetailDrawer() {
           {d.canTicket && (
             <button
               className="btn sm primary"
-              onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.toggleResolve(i.id))}
+              onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.setDoneTarget(i))}
             >
               <Icon name={i.isResolved ? "archive" : "check"} size={15} />
               {i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}
