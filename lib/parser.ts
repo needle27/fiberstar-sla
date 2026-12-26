@@ -252,6 +252,8 @@ function parseBlock(block: string, now: number): Incident | null {
   const portExtra: string[] = [];
   const complaints: string[] = [];
   const actionItems: string[] = [];
+  const losOnus = new Set<string>();
+  let onuSummaryImpact = 0;
   let section: "header" | "complaints" | "diagnostics" | "actions" = "header";
   let lastKey: string | null = null;
   let tshootArea: string | null = null;
@@ -287,6 +289,17 @@ function parseBlock(block: string, now: number): Incident | null {
     for (const m of t.matchAll(mention)) {
       const v = m[1].trim();
       if (v) mentions.push(v);
+    }
+
+    // Output CLI OLT: hitung ONU yang benar-benar LOS. ONU index dihitung sekali
+    // meskipun barisnya muncul berulang dalam satu blok.
+    const losOnu = t.match(/^(\d+(?:\/\d+){2}:\d+)\s+.*\bLOS\b/i);
+    if (losOnu) losOnus.add(losOnu[1]);
+    const onuSummary = t.match(/^ONU Number:\s*(\d+)\s*\/\s*(\d+)/i);
+    if (onuSummary) {
+      const online = parseInt(onuSummary[1], 10);
+      const total = parseInt(onuSummary[2], 10);
+      if (total > online) onuSummaryImpact += total - online;
     }
 
     if (closedMarker.test(t)) {
@@ -455,8 +468,9 @@ function parseBlock(block: string, now: number): Incident | null {
 
   let impact: number;
   const im = fields["impact"]?.match(/(\d+)/);
+  const onuLosImpact = losOnus.size || onuSummaryImpact;
   if (im) impact = parseInt(im[1], 10);
-  else if (complaints.length) impact = complaints.length;
+  else if (onuLosImpact > 0 || complaints.length) impact = Math.max(onuLosImpact, complaints.length);
   else impact = kind === "TSHOOT" ? 1 : 0;
 
   const rawContact = fields["telp"] ?? "";
