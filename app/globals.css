@@ -1343,3 +1343,14 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
 }
 
 .bottom-nav.no-dashboard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Layar tunggu pindah halaman (di dalam area konten, sidebar tetap tampil). */
+.route-loader { min-height: 56vh; display: grid; place-items: center; align-content: center; justify-items: center; gap: 18px; animation: boot-in 240ms ease-out both; }
+.route-loader .boot-icon-glass { width: 72px; height: 72px; border-radius: 22px; }
+.route-loader .boot-icon-glass .brand-mark { width: 36px; height: 36px; border: 0; }
+.route-loader .boot-icon-glass .brand-mark svg { width: 36px; height: 36px; }
+.route-loader .boot-progress { width: 160px; }
+.route-loader .boot-status-line { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .route-loader, .route-loader .boot-icon-glass { animation: none; }
+}
