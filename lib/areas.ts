@@ -27,8 +27,20 @@ export function areaCodes(areaIds: string[], areas: Area[]): string[] {
   return out;
 }
 
-/** Label cakupan area akun, mis. "JAK1, JAK2" atau "Semua area". */
+/** Label cakupan area akun, mis. "JAK1" atau "Semua area". */
 export function areaLabel(areaIds: string[], areas: Area[], empty = "Semua area"): string {
   const codes = areaCodes(areaIds, areas);
   return codes.length ? codes.join(", ") : empty;
+}
+
+/** Tampilkan cakupan hanya bila ada lebih dari satu area aktif. */
+export function scopeSuffix(areaIds: string[], areas: Area[]): string {
+  const activeCodes = new Set(
+    areas
+      .filter((a) => a.active && !isAllAreaPlaceholder(a))
+      .map((a) => a.code.trim().toUpperCase())
+      .filter(Boolean),
+  );
+  if (activeCodes.size <= 1) return "";
+  return areaLabel(areaIds, areas);
 }

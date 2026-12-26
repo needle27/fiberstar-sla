@@ -789,7 +789,7 @@ export function buildKpiRecapWA(
     `REKAP SLA: TRIDENT JKT`,
     `Periode: ${periodLabel}`,
     `Diperbarui: ${fmtWIB(now)}`,
-    `Area: JAK1 · JAK2 · Pusat`,
+    `Area: JAK1 · Pusat`,
     `SLA: ${pctStr(all.pct)} (${status})`,
     `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
     `Tiket: ${all.total} total | ${all.met} tepat waktu | ${all.breached} over SLA | ${all.running} running | ${all.paused} hold`,

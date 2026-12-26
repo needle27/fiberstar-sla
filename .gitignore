@@ -8,3 +8,7 @@ next-env.d.ts
 *.tsbuildinfo
 .DS_Store
 .data
+services/wa-ingest/state
+services/wa-ingest/.env
+services/wa-ingest/.env.*
+!services/wa-ingest/.env.example

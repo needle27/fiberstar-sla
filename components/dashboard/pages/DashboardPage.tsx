@@ -15,7 +15,7 @@ import {
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 import { parseLog, summarizeBottlenecks } from "@/lib/rfoAnalysis";
 import { repairDurationSec } from "@/lib/sla";
-import { areaLabel } from "@/lib/areas";
+import { scopeSuffix } from "@/lib/areas";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
@@ -499,7 +499,7 @@ export function DashboardPage() {
   const teamRows = d.kTeams.filter((t) => t.code !== "Unassigned").slice(0, 6);
   const maxTeamRank = Math.max(1, ...teamRows.map((team) => team.rank ?? 0));
   const onTarget = teamRows.filter((t) => t.pct != null && t.pct >= SLA_TARGET).length;
-  const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
+  const scopeLabel = scopeSuffix(d.me?.areaIds ?? [], d.areas);
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
   const risks = [
@@ -523,7 +523,7 @@ export function DashboardPage() {
     <div className="page tj-dash">
       <header className="tj-head">
         <div>
-          <p className="tj-sub">{scopeLabel} · Diperbarui {updated} WIB</p>
+          <p className="tj-sub">{[scopeLabel, `Diperbarui ${updated} WIB`].filter(Boolean).join(" · ")}</p>
         </div>
         <div className="tj-head-actions">
           <div className="tj-seg" role="tablist" aria-label="Periode">

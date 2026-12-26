@@ -1,6 +1,6 @@
 # TRIDENT JKT
 
-Dashboard operasional untuk memantau countdown SLA tiket gangguan fiber: sisa waktu terhadap target, penanda tiket berstatus Over SLA, dan KPI 95% per tim di area JAK1 dan JAK2.
+Dashboard operasional untuk memantau countdown SLA tiket gangguan fiber: sisa waktu terhadap target, penanda tiket berstatus Over SLA, dan KPI 95% per tim di area JAK1.
 
 Next.js 15 (App Router) + TypeScript, deploy ke Vercel. Penyimpanan produksi **Supabase PostgreSQL** (database saja, tanpa Supabase Auth). Mode Redis dan file tersedia untuk transisi dan pengembangan lokal.
 
@@ -8,7 +8,7 @@ Next.js 15 (App Router) + TypeScript, deploy ke Vercel. Penyimpanan produksi **S
 
 - Countdown SLA per tiket; waktu jeda (hold) tidak dihitung ke SLA berjalan.
 - Papan KPI dan peringkat tim berdasarkan persentase tiket yang memenuhi SLA.
-- Parsing pesan WhatsApp dengan pratinjau sebelum tiket disimpan.
+- Parsing pesan WhatsApp dengan pratinjau sebelum tiket disimpan (cadangan manual), plus ingest otomatis dari satu grup & pengirim tertentu lewat collector terpisah — lihat [`docs/runbook-wa-ingest.md`](docs/runbook-wa-ingest.md).
 - Peran dan cakupan area: Superuser, City Leader, dan PIC Area hanya melihat data areanya.
 - Kelola tim dan akun dari aplikasi, termasuk reset password dan penonaktifan akun.
 - City Leader dan Superuser dapat menghapus tiket secara permanen.
@@ -106,7 +106,7 @@ npm run build       # build produksi
 
 ## Akun dan peran
 
-Saat pertama dijalankan, aplikasi membuat area JAK1 dan JAK2, akun `superadmin` dari `APP_PASSWORD`, dan daftar awal PIC serta City Leader berstatus belum aktif. Aktifkan akun dan atur password dari halaman **Akun**; pengguna wajib mengganti password saat login pertama.
+Saat pertama dijalankan, aplikasi membuat area JAK1, akun `superadmin` dari `APP_PASSWORD`, dan daftar awal PIC serta City Leader berstatus belum aktif. Aktifkan akun dan atur password dari halaman **Akun**; pengguna wajib mengganti password saat login pertama.
 
 | Peran | Cakupan |
 | --- | --- |

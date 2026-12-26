@@ -13,7 +13,7 @@ import { ConfirmArchiveModal, ConfirmDeleteModal, DoneModal, EditModal, HoldModa
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
-import { areaLabel } from "@/lib/areas";
+import { scopeSuffix } from "@/lib/areas";
 
 type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string };
 
@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [d]);
 
-  const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
+  const scopeLabel = scopeSuffix(d.me?.areaIds ?? [], d.areas);
 
   const logo = (
     <span className="brand-mark" aria-hidden="true">
@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="side-avatar">{(d.me?.name ?? "?").slice(0, 1).toUpperCase()}</span>
             <span className="side-user-meta">
               <b>{d.me?.name ?? "—"}</b>
-              <small>{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</small>
+              <small>{d.me ? roleLabel(d.me.role) : "—"}{scopeLabel ? ` · ${scopeLabel}` : ""}</small>
             </span>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p>{current.sub}</p>
           </div>
           <div className="tb-right">
-            <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
+            <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"}{scopeLabel ? ` · ${scopeLabel}` : ""}</span>
             {!d.installed && (
               <button className="btn" onClick={() => void d.triggerInstall()}>
                 <Icon name="download" size={15} /> Pasang aplikasi

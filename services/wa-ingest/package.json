@@ -1,0 +1,16 @@
+{
+  "name": "trident-wa-ingest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dry-run": "tsx index.mjs --dry-run",
+    "start": "tsx index.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.3.1",
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.20.0"
+  }
+}

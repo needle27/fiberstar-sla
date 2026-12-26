@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import type { ThemeMode } from "../types";
 import { roleLabel } from "@/lib/permissions";
-import { areaLabel } from "@/lib/areas";
+import { scopeSuffix } from "@/lib/areas";
 import { useDashboard } from "../DashboardContext";
 import { Icon } from "../ui";
 
@@ -13,10 +14,63 @@ const THEMES: { key: ThemeMode; label: string; icon: "sun" | "moon" | "settings"
   { key: "dark", label: "Gelap", icon: "moon" },
 ];
 
+type WaStatus = {
+  active?: boolean;
+  connected?: boolean;
+  reason?: string;
+  groupName?: string;
+  groupJid?: boolean;
+  allowedSender?: string;
+  areaId?: string;
+  mode?: string;
+  lastSyncAt?: number | null;
+  lastError?: string | null;
+  processedCount?: number;
+  apiEnabled?: boolean;
+};
+
+const waTime = (ts: number | null | undefined) =>
+  ts ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" }).format(new Date(ts)) + " WIB" : "Belum ada";
+
 export function SettingsPage() {
   const d = useDashboard();
   const me = d.me;
-  const scopeLabel = areaLabel(me?.areaIds ?? [], d.areas);
+  const scopeLabel = scopeSuffix(me?.areaIds ?? [], d.areas);
+  const [wa, setWa] = useState<WaStatus | null>(null);
+  const [waBusy, setWaBusy] = useState(false);
+
+  const loadWa = useCallback(async () => {
+    try {
+      const res = await fetch("/api/wa/status", { cache: "no-store" });
+      if (res.ok) setWa((await res.json()) as WaStatus);
+    } catch {
+      setWa({ active: false, reason: "Collector belum berjalan atau tidak dapat dijangkau." });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!me || me.role === "PIC_AREA") return;
+    void loadWa();
+  }, [me, loadWa]);
+
+  async function syncWa() {
+    setWaBusy(true);
+    try {
+      const res = await fetch("/api/wa/sync", { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        d.say(body.error || "Sinkron WhatsApp gagal.", true);
+      } else {
+        await loadWa();
+        await d.pull();
+        d.say("Sinkron pesan WhatsApp selesai.");
+      }
+    } catch {
+      d.say("Collector belum dapat dijangkau.", true);
+    } finally {
+      setWaBusy(false);
+    }
+  }
 
   return (
     <div className="page settings-page">
@@ -24,7 +78,7 @@ export function SettingsPage() {
         <div className="profile-avatar">{(me?.name ?? "?").slice(0, 1).toUpperCase()}</div>
         <div className="profile-main">
           <h2>{me?.name ?? "—"}</h2>
-          <p>@{me?.username ?? "—"} · {me ? roleLabel(me.role) : "—"} · {scopeLabel}</p>
+          <p>@{me?.username ?? "—"} · {me ? roleLabel(me.role) : "—"}{scopeLabel ? ` · ${scopeLabel}` : ""}</p>
         </div>
         <span className="pill teal">Sesi aktif</span>
       </section>
@@ -84,13 +138,46 @@ export function SettingsPage() {
         </div>
       </section>
 
+      {me && me.role !== "PIC_AREA" && (
+        <section className="panel settings-group">
+          <h3>Sumber tiket WhatsApp</h3>
+          <div className="setting-row">
+            <div className="setting-main">
+              <b>Status collector</b>
+              <small>
+                {wa?.active
+                  ? `${wa.groupName || "Grup belum terdeteksi"} · ${wa.allowedSender || "—"} · Area ${wa.areaId || "jak1"}`
+                  : wa?.reason || "Memeriksa status collector…"}
+              </small>
+            </div>
+            <span className={`pill ${wa?.active && wa.connected ? "teal" : ""}`}>
+              {wa?.active ? (wa.connected ? "Terhubung" : "Putus") : "Tidak aktif"}
+            </span>
+          </div>
+          <div className="setting-row">
+            <div className="setting-main">
+              <b>Sinkron pesan</b>
+              <small>
+                {wa?.active
+                  ? `Mode ${wa.mode || "dry-run"} · Pesan terakhir ${waTime(wa.lastSyncAt)} · ${wa.processedCount ?? 0} pesan diproses`
+                  : "Jalankan collector terlebih dahulu untuk menarik pesan otomatis."}
+              </small>
+            </div>
+            <button className="btn sm" onClick={() => void syncWa()} disabled={waBusy || !wa?.active}>
+              <Icon name="refresh" size={14} /> Sinkron sekarang
+            </button>
+          </div>
+          {wa?.lastError && <div className="inline-warn">{wa.lastError}</div>}
+        </section>
+      )}
+
       <section className="panel settings-group">
         <h3>Akses & akun</h3>
         {d.canUsers && (
           <div className="setting-row">
             <div className="setting-main">
               <b>Kelola pengguna</b>
-              <small>Buat akun, atur role, dan atur akses area.</small>
+              <small>Buat akun, atur role, dan status akun.</small>
             </div>
             <Link href="/users" className="btn sm"><Icon name="users" size={14} /> Buka Pengguna</Link>
           </div>

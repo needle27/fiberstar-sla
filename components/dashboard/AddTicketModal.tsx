@@ -98,7 +98,7 @@ export function AddTicketModal() {
       <div ref={ref} className="modal-sheet" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="modal-head">
           <div>
-            <h3 id={titleId}>Tambah tiket</h3>
+            <h3 id={titleId}>Tambah tiket manual (cadangan)</h3>
             <p className="modal-sub">Tempel teks notifikasi dari WhatsApp. Periksa hasil parsing sebelum menyimpan.</p>
           </div>
           <button className="icon-btn" onClick={() => d.setAddOpen(false)} aria-label="Tutup"><Icon name="close" size={18} /></button>

@@ -591,7 +591,6 @@ export async function ensureBootstrapUsers() {
   const now = Date.now();
   const areas: Area[] = [
     { id: "jak1", code: "JAK1", name: "JAK1", active: true, createdAt: now, updatedAt: now },
-    { id: "jak2", code: "JAK2", name: "JAK2", active: true, createdAt: now, updatedAt: now },
   ];
   const currentAreas = await listAreas();
   const knownAreaIds = new Set(currentAreas.map((a) => a.id));
@@ -613,9 +612,9 @@ export async function ensureBootstrapUsers() {
 
   const roster: Array<{ name: string; username: string; role: User["role"]; areaIds: string[] }> = [
     ...["Randi", "Sam", "Eway", "Syarifuddin", "Eri", "Agiel"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak1"] })),
-    ...["Wahidin", "Deri", "Ilham"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak2"] })),
-    { name: "Zaenal Arifin", username: "zaenal.arifin", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
-    { name: "Aby Munir", username: "aby.munir", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
+    ...["Wahidin", "Deri", "Ilham"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak1"] })),
+    { name: "Zaenal Arifin", username: "zaenal.arifin", role: "LEADER_AREA", areaIds: ["jak1"] },
+    { name: "Aby Munir", username: "aby.munir", role: "LEADER_AREA", areaIds: ["jak1"] },
   ];
   const currentUsers = await listUsers();
   const existingNames = new Set(currentUsers.map((u) => u.username));

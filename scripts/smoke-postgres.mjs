@@ -65,15 +65,15 @@ async function main() {
 
   const areas = await req("/api/areas", { cookieJar: su });
   assert.equal(areas.status, 200);
-  const areaIds = areas.json.areas.map((a) => a.id);
-  assert(areaIds.includes("jak1") && areaIds.includes("jak2"));
+  const activeAreaIds = areas.json.areas.filter((a) => a.active).map((a) => a.id);
+  assert.deepEqual(activeAreaIds, ["jak1"]);
 
   const pic = await login("randi", picPass); // example seeded account
   const leader = await login("zaenal.arifin", leaderPass);
   const picAreas = await req("/api/areas", { cookieJar: pic });
   assert.deepEqual(picAreas.json.areas.map(a=>a.id), ["jak1"]);
   const leaderAreas = await req("/api/areas", { cookieJar: leader });
-  assert.equal(leaderAreas.json.areas.length, 2);
+  assert.deepEqual(leaderAreas.json.areas.map(a=>a.id), ["jak1"]);
 
   const now = Date.now();
   const id = `smoke_${now}`;
@@ -104,15 +104,16 @@ async function main() {
   assert.equal(stale.status, 200);
   assert.equal(stale.json.conflicts.length, 1);
 
-  // PIC cannot touch jak2 ticket
-  const jak2 = { ...ticket, id:`${id}_j2`, ticket:`INC-SMOKE-J2-${now}`, version:1 };
-  const createJak2 = await req("/api/incidents", { method:"POST", body:{ incidents:[jak2], targetAreaId:"jak2" }, cookieJar: su });
-  assert.equal(createJak2.status, 200);
-  const picEdit = await req("/api/incidents", { method:"POST", body:{ incidents:[{...jak2, notes:"nope", version:2, updatedAt:Date.now()}] }, cookieJar: pic });
-  assert.equal(picEdit.status, 403);
+  // PIC cannot move ticket across areas by forging areaId
+  const picMove = await req("/api/incidents", { method:"POST", body:{ incidents:[{...ticket, notes:"nope", areaId:"jak2", version:3, updatedAt:Date.now()}] }, cookieJar: pic });
+  assert.equal(picMove.status, 403);
+
+  // superadmin cannot create in unavailable area
+  const badArea = await req("/api/incidents", { method:"POST", body:{ incidents:[{...ticket, id:`${id}_bad`, ticket:`INC-SMOKE-BAD-${now}`, version:1}], targetAreaId:"jak2" }, cookieJar: su });
+  assert.equal(badArea.status, 400);
 
   // archive
-  const del = await req("/api/incidents", { method:"DELETE", body:{ ids:[id, `${id}_j2`] }, cookieJar: su });
+  const del = await req("/api/incidents", { method:"DELETE", body:{ ids:[id] }, cookieJar: su });
   assert.equal(del.status, 200);
 
   console.log("SMOKE OK (synthetic).");
