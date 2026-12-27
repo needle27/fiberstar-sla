@@ -68,10 +68,10 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+html, body { margin: 0; padding: 0; max-width: 100%; }
 html { -webkit-text-size-adjust: 100%; }
-/* Cegah bentrok native pull-to-refresh browser mobile saat berada di dalam .app-shell. */
-html:has(.app-shell), body:has(.app-shell) { overscroll-behavior-y: contain; }
+/* Cegah bentrok native pull-to-refresh browser mobile tanpa menjebak scroll desktop di body. */
+html:has(.app-shell) { overscroll-behavior-y: contain; }
 body {
   background: var(--canvas);
   color: var(--ink);
@@ -192,7 +192,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .count-pill { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--hover); color: var(--ink-2); font-size: 11px; }
 
 /* ---------- App shell ---------- */
-.app-shell { min-height: 100dvh; max-width: 100%; overflow-x: clip; overscroll-behavior-y: contain; }
+.app-shell { min-height: 100dvh; max-width: 100%; overflow-x: clip; }
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: var(--sidebar); z-index: 40;
   display: none; flex-direction: column;
