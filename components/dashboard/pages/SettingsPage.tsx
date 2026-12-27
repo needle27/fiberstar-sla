@@ -131,10 +131,20 @@ export function SettingsPage() {
             </button>
           )}
         </div>
+        <div className="setting-row">
+          <div className="setting-main">
+            <b>Versi aplikasi</b>
+            <small>TRIDENT JKT</small>
+          </div>
+          <span className="version-badge mono">{process.env.NEXT_PUBLIC_APP_VERSION}</span>
+        </div>
       </section>
 
       <p className="version-note">
-        TRIDENT JKT · Panel operasional SLA · {process.env.NEXT_PUBLIC_APP_VERSION} · {process.env.NEXT_PUBLIC_APP_COMMIT} · build {process.env.NEXT_PUBLIC_APP_BUILD_DATE}
+        © Instagram{" "}
+        <a href="https://www.instagram.com/needle_27/" target="_blank" rel="noopener noreferrer">
+          needle_27
+        </a>
       </p>
     </div>
   );

@@ -13,7 +13,7 @@ import { ConfirmArchiveModal, ConfirmDeleteModal, DoneModal, EditModal, HoldModa
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
-import { areaLabel, isAllAreaPlaceholder } from "@/lib/areas";
+import { areaLabel } from "@/lib/areas";
 
 type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string };
 
@@ -137,12 +137,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [pullHeight, setPullHeight] = useState(0);
   const pullPx = useRef(0);
 
-  const visibleAreas = useMemo(() => d.areas.filter((a) => !isAllAreaPlaceholder(a)), [d.areas]);
-  const canSwitchArea = visibleAreas.length > 1 && (
-    d.me?.role === "SUPER_ADMIN"
-    || d.me?.role === "LEADER_AREA"
-    || (d.me?.areaIds?.filter((id) => id !== "all").length ?? 0) > 1
-  );
   const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
 
   const sync = d.pendingCount > 0
@@ -282,16 +276,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
           <div className="mh-actions">
-            {canSwitchArea && (
-              <select
-                className="compact-select area-select"
-                aria-label="Pilih area aktif"
-                value={d.selectedAreaId}
-                onChange={(e) => d.setSelectedAreaId(e.target.value)}
-              >
-                {visibleAreas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
-              </select>
-            )}
             {d.canUsers && (
               <Link
                 href="/users"
@@ -315,20 +299,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p>{current.sub}</p>
           </div>
           <div className="tb-right">
-            {canSwitchArea && (
-              <select
-                className="compact-select area-select"
-                aria-label="Pilih area aktif"
-                value={d.selectedAreaId}
-                onChange={(e) => d.setSelectedAreaId(e.target.value)}
-              >
-                {visibleAreas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name && a.name !== a.code ? `${a.code} (${a.name})` : a.code}
-                  </option>
-                ))}
-              </select>
-            )}
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
             {!d.installed && (
               <button className="btn" onClick={() => void d.triggerInstall()}>
