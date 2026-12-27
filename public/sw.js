@@ -1,4 +1,5 @@
-const CACHE = "trident-jkt-shell-v1";
+const CACHE = "trident-jkt-shell-v2";
+const SHELL_ROUTES = new Set(["/", "/login", "/tickets", "/teams", "/users", "/settings"]);
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -27,7 +28,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && (url.pathname.startsWith("/_next/static/") || url.pathname === "/" || url.pathname === "/login")) {
+        if (res.ok && (url.pathname.startsWith("/_next/static/") || SHELL_ROUTES.has(url.pathname))) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
         }

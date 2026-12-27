@@ -23,6 +23,7 @@ export const viewport: Viewport = {
   // Warna area status bar disetel mengikuti tema aplikasi (localStorage),
   // bukan prefers-color-scheme. Lihat skrip boot dan DashboardContext.
   viewportFit: "cover",
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

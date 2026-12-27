@@ -4,20 +4,13 @@ import { Icon } from "../ui";
 import { useDialog } from "../useDialog";
 
 export function InstallHelpModal({ onClose }: { onClose: () => void }) {
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div
-        ref={ref}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <div className="modal-card">
         <div className="modal-head">
           <h3 id={titleId}>Pasang TRIDENT JKT</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">Akses lebih cepat dari layar utama, seperti aplikasi native.</p>
         <ul style={{ margin: "4px 0 16px", paddingLeft: 18, color: "var(--ink-2)", fontSize: 13, lineHeight: 1.75 }}>
@@ -31,6 +24,6 @@ export function InstallHelpModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

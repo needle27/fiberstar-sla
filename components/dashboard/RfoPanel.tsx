@@ -4,20 +4,20 @@ import { useMemo } from "react";
 import type { Incident } from "@/lib/types";
 import { analyzeIncident } from "@/lib/rfoAnalysis";
 import { fmtWIB, formatDurationShort } from "@/lib/sla";
-import { copyText, useDashboard } from "./DashboardContext";
+import { copyText, useOverlayActions } from "./DashboardContext";
 import { Icon } from "./ui";
 
 const dur = (ms: number) => formatDurationShort(Math.max(0, Math.round(ms / 1000)));
 
 export function RfoPanel({ incident }: { incident: Incident }) {
-  const d = useDashboard();
+  const { say } = useOverlayActions();
   const a = useMemo(() => analyzeIncident(incident), [incident]);
   if (!a) return null;
   const total = a.stages.reduce((s, x) => s + x.ms, 0) || 1;
 
   const copy = async () => {
     const ok = await copyText(a.draft);
-    d.say(ok ? "Draft RFO disalin." : "Gagal menyalin draft RFO.", !ok);
+    say(ok ? "Draft RFO disalin." : "Gagal menyalin draft RFO.", !ok);
   };
 
   return (

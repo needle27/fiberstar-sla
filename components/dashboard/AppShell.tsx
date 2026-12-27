@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useDashboard } from "./DashboardContext";
-import { Icon, type IconName } from "./ui";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDashboard, useOverlay, useOverlayActions } from "./DashboardContext";
+import { BrandMark, Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
 import { BootLoader } from "./BootLoader";
 import { DetailDrawer } from "./DetailDrawer";
@@ -13,7 +13,7 @@ import { ConfirmArchiveModal, ConfirmDeleteModal, DoneModal, EditModal, HoldModa
 import { ConfirmSignOutModal } from "./modals/SignOutModal";
 import { InstallHelpModal } from "./modals/InstallHelpModal";
 import { roleLabel } from "@/lib/permissions";
-import { areaLabel } from "@/lib/areas";
+import { areaLabel, isAllAreaPlaceholder } from "@/lib/areas";
 
 type NavItem = { href: string; label: string; icon: IconName; title: string; sub: string };
 
@@ -28,8 +28,106 @@ const NAV: NavItem[] = [
 const PULL_MAX = 96;
 const PULL_TRIGGER = 48;
 
+/**
+ * Isolasi seluruh toast, drawer, dan modal ke komponen tersendiri sehingga
+ * perubahan OverlayContext tidak me-rerender sidebar/topbar/halaman utama.
+ */
+function AppOverlays() {
+  const d = useDashboard();
+  const o = useOverlay();
+
+  return (
+    <>
+      {o.toast && (
+        <div className={`toast${o.toast.err ? " err" : ""}`} role="status" aria-live="polite">
+          <span className="toast-ico" aria-hidden="true"><BrandMark /></span>
+          <div className="toast-body">
+            <div className="toast-head">
+              <b>TRIDENT JKT</b>
+              <span>{o.toast.err ? "Gagal" : "Berhasil"}</span>
+            </div>
+            <span className="toast-msg">{o.toast.msg}</span>
+            {o.toast.action && (
+              <span className="toast-actions">
+                <button onClick={() => { o.toast?.action?.run(); o.dismissToast(); }}>{o.toast.action.label}</button>
+              </span>
+            )}
+            {o.toast.err && d.pendingCount > 0 && (
+              <span className="toast-actions">
+                <button onClick={() => void d.flushQueue()}>Coba lagi</button>
+                <button onClick={d.discardQueue}>Hapus antrean</button>
+              </span>
+            )}
+          </div>
+          <button className="toast-x" onClick={o.dismissToast} aria-label="Tutup pesan"><Icon name="close" size={13} /></button>
+        </div>
+      )}
+
+      <Suspense fallback={null}>
+        <AddTicketModal />
+      </Suspense>
+      <DetailDrawer />
+      {o.holdTarget && (
+        <HoldModal
+          incident={o.holdTarget}
+          onClose={() => o.setHoldTarget(null)}
+          onConfirm={(reason) => d.startHold(o.holdTarget!.id, reason)}
+        />
+      )}
+      {o.doneTarget && (
+        <DoneModal
+          incident={o.doneTarget}
+          onClose={() => o.setDoneTarget(null)}
+          onConfirm={(details) => d.completeTicket(o.doneTarget!.id, details)}
+        />
+      )}
+      {o.editTarget && (
+        <EditModal
+          incident={o.editTarget}
+          teams={d.teams}
+          areas={d.areas}
+          canReassignArea={d.me?.role === "SUPER_ADMIN"}
+          onClose={() => o.setEditTarget(null)}
+          onSave={d.saveEdit}
+        />
+      )}
+      {o.archiveTarget && (
+        <ConfirmArchiveModal
+          incident={o.archiveTarget}
+          onClose={() => o.setArchiveTarget(null)}
+          onConfirm={() => {
+            const id = o.archiveTarget!.id;
+            const ticket = o.archiveTarget!.ticket || id;
+            o.setArchiveTarget(null);
+            d.remove([id], `Tiket ${ticket} diarsipkan.`);
+          }}
+        />
+      )}
+      {o.permanentDeleteTarget && (
+        <ConfirmDeleteModal
+          incident={o.permanentDeleteTarget}
+          onClose={() => o.setPermanentDeleteTarget(null)}
+          onConfirm={() => {
+            const id = o.permanentDeleteTarget!.id;
+            o.setPermanentDeleteTarget(null);
+            d.deleteTickets([id]);
+          }}
+        />
+      )}
+      {o.passwordOpen && d.me && (
+        <ChangePasswordModal username={d.me.username} onClose={() => o.setPasswordOpen(false)} onError={(msg) => o.say(msg, true)} />
+      )}
+      {o.installHelpOpen && <InstallHelpModal onClose={() => o.setInstallHelpOpen(false)} />}
+      {o.signOutOpen && (
+        <ConfirmSignOutModal onClose={() => o.setSignOutOpen(false)} onConfirm={() => { o.setSignOutOpen(false); void d.logout(); }} />
+      )}
+    </>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const pathname = usePathname();
   const router = useRouter();
   const isSuper = d.me?.role === "SUPER_ADMIN";
@@ -39,50 +137,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [pullHeight, setPullHeight] = useState(0);
   const pullPx = useRef(0);
 
+  const visibleAreas = useMemo(() => d.areas.filter((a) => !isAllAreaPlaceholder(a)), [d.areas]);
+  const canSwitchArea = visibleAreas.length > 1 && (
+    d.me?.role === "SUPER_ADMIN"
+    || d.me?.role === "LEADER_AREA"
+    || (d.me?.areaIds?.filter((id) => id !== "all").length ?? 0) > 1
+  );
+  const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
+
   const sync = d.pendingCount > 0
     ? { label: d.syncing ? "Sinkron…" : `Antrean (${d.pendingCount})`, off: true }
     : { label: d.online ? "Online" : "Offline", off: !d.online };
 
-  const flush = useCallback(() => { void d.flushQueue(); void d.pull(); }, [d]);
+  const flush = useCallback(() => { void d.flushQueue(); void d.pull(); }, [d.flushQueue, d.pull]);
+
+  // Simpan referensi terbaru agar 5 global listener hanya dipasang sekali saat mount.
+  const latestRef = useRef({
+    canTicket: d.canTicket,
+    pendingCount: d.pendingCount,
+    flushQueue: d.flushQueue,
+    pull: d.pull,
+    say: overlay.say,
+    setAddOpen: overlay.setAddOpen,
+    router,
+  });
+  latestRef.current = {
+    canTicket: d.canTicket,
+    pendingCount: d.pendingCount,
+    flushQueue: d.flushQueue,
+    pull: d.pull,
+    say: overlay.say,
+    setAddOpen: overlay.setAddOpen,
+    router,
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName) || el?.isContentEditable;
-      if (e.key === "Escape") {
-        if (d.detailId) d.setDetailId(null);
-        else if (d.addOpen) d.setAddOpen(false);
-        else if (d.holdTarget) d.setHoldTarget(null);
-        else if (d.doneTarget) d.setDoneTarget(null);
-        else if (d.editTarget) d.setEditTarget(null);
-        else if (d.permanentDeleteTarget) d.setPermanentDeleteTarget(null);
-        else if (d.deleteTarget) d.setDeleteTarget(null);
-        else if (d.passwordOpen) d.setPasswordOpen(false);
-        else if (d.installHelpOpen) d.setInstallHelpOpen(false);
-        else if (d.signOutOpen) d.setSignOutOpen(false);
-        return;
-      }
+      const el = e.target as HTMLElement | null;
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName ?? "") || el?.isContentEditable;
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Jangan picu shortcut global ketika modal <dialog> sedang terbuka.
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "/") {
         e.preventDefault();
         const search = document.querySelector<HTMLInputElement>("[data-global-search]");
         if (search) { search.focus(); search.select(); }
-        else router.push("/tickets");
-      } else if (e.key.toLowerCase() === "n" && d.canTicket) {
+        else latestRef.current.router.push("/tickets");
+      } else if (e.key.toLowerCase() === "n" && latestRef.current.canTicket) {
         e.preventDefault();
-        d.setAddOpen(true);
+        latestRef.current.setAddOpen(true);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [d, pathname, router]);
+  }, []);
 
   useEffect(() => {
     let startY: number | null = null;
     const reset = () => { startY = null; pullPx.current = 0; setPullHeight(0); };
     const onStart = (e: TouchEvent) => {
       if (window.scrollY > 0 || e.touches.length !== 1) return;
-      if (document.querySelector(".overlay, [role=\"dialog\"]")) return;
+      if (document.querySelector("dialog[open], .overlay")) return;
       for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
         const oy = getComputedStyle(el).overflowY;
         if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return;
@@ -101,9 +216,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const px = pullPx.current;
       reset();
       if (px < PULL_TRIGGER) return;
-      d.say("Memuat ulang data…");
-      if (d.pendingCount > 0) void d.flushQueue();
-      else void d.pull();
+      const cur = latestRef.current;
+      cur.say("Memuat ulang data…");
+      if (cur.pendingCount > 0) void cur.flushQueue();
+      else void cur.pull();
     };
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
@@ -115,19 +231,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("touchend", onEnd);
       window.removeEventListener("touchcancel", reset);
     };
-  }, [d]);
+  }, []);
 
   const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
-
-  const logo = (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v18" />
-        <path d="M5 7v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V7" />
-        <path d="M12 3l-2 2.5M12 3l2 2.5M5 7l-1.5 2M5 7l1.5 2M19 7l-1.5 2M19 7l1.5 2" />
-      </svg>
-    </span>
-  );
 
   return (
     <div className="app-shell">
@@ -139,7 +245,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <aside className="sidebar">
-        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard">{logo}<span>TRIDENT <b>JKT</b></span></Link>
+        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard"><BrandMark /><span>TRIDENT <b>JKT</b></span></Link>
         <nav className="side-nav" aria-label="Navigasi utama">
           {navItems.map((n) => {
             const active = pathname === n.href;
@@ -147,6 +253,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
                 <Icon name={n.icon} size={19} />
                 <span>{n.label}</span>
+                {n.href === "/users" && pendingUsers > 0 && (
+                  <span className="nav-badge mono" title={`${pendingUsers} akun menunggu aktivasi`}>{pendingUsers}</span>
+                )}
                 {active && <i className="side-active" />}
               </Link>
             );
@@ -166,15 +275,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="workspace">
         <header className="mobile-header">
           <Link href="/" className="mh-brand" aria-label="TRIDENT JKT, ke Dashboard">
-            {logo}
+            <BrandMark />
             <span className="mh-text">
               <b className="mh-title">TRIDENT JKT</b>
               <small className="mh-motto">Jakarta Raya — Do Better</small>
             </span>
           </Link>
-          <button type="button" className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
-            <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
-          </button>
+          <div className="mh-actions">
+            {canSwitchArea && (
+              <select
+                className="compact-select area-select"
+                aria-label="Pilih area aktif"
+                value={d.selectedAreaId}
+                onChange={(e) => d.setSelectedAreaId(e.target.value)}
+              >
+                {visibleAreas.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+              </select>
+            )}
+            {d.canUsers && (
+              <Link
+                href="/users"
+                className={`mh-users${pathname === "/users" ? " on" : ""}`}
+                aria-label={pendingUsers > 0 ? `Pengguna (${pendingUsers} menunggu aktivasi)` : "Pengguna"}
+                title={pendingUsers > 0 ? `Pengguna · ${pendingUsers} menunggu aktivasi` : "Kelola pengguna"}
+              >
+                <Icon name="users" size={17} />
+                {pendingUsers > 0 && <span className="nav-badge mono">{pendingUsers}</span>}
+              </Link>
+            )}
+            <button type="button" className="sync-state" onClick={() => void d.flushQueue()} title="Sinkronkan sekarang">
+              <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
+            </button>
+          </div>
         </header>
 
         <header className="topbar">
@@ -183,6 +315,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p>{current.sub}</p>
           </div>
           <div className="tb-right">
+            {canSwitchArea && (
+              <select
+                className="compact-select area-select"
+                aria-label="Pilih area aktif"
+                value={d.selectedAreaId}
+                onChange={(e) => d.setSelectedAreaId(e.target.value)}
+              >
+                {visibleAreas.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name && a.name !== a.code ? `${a.code} (${a.name})` : a.code}
+                  </option>
+                ))}
+              </select>
+            )}
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
             {!d.installed && (
               <button className="btn" onClick={() => void d.triggerInstall()}>
@@ -193,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <i className={`dot${sync.off ? " off" : ""}`} /> {sync.label}
             </button>
             {d.canTicket && (
-              <button className="btn primary" onClick={() => d.setAddOpen(true)}>
+              <button className="btn primary" onClick={() => overlay.setAddOpen(true)}>
                 <Icon name="plus" size={16} /> Tambah tiket
               </button>
             )}
@@ -202,31 +348,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="content">{children}</main>
       </div>
-
-      {d.toast && (
-        <div className={`toast${d.toast.err ? " err" : ""}`} role="status" aria-live="polite">
-          <span className="toast-ico" aria-hidden="true">{logo}</span>
-          <div className="toast-body">
-            <div className="toast-head">
-              <b>TRIDENT JKT</b>
-              <span>{d.toast.err ? "Gagal" : "Berhasil"}</span>
-            </div>
-            <span className="toast-msg">{d.toast.msg}</span>
-            {d.toast.action && (
-              <span className="toast-actions">
-                <button onClick={() => { d.toast?.action?.run(); d.dismissToast(); }}>{d.toast.action.label}</button>
-              </span>
-            )}
-            {d.toast.err && d.pendingCount > 0 && (
-              <span className="toast-actions">
-                <button onClick={() => void d.flushQueue()}>Coba lagi</button>
-                <button onClick={d.discardQueue}>Hapus antrean</button>
-              </span>
-            )}
-          </div>
-          <button className="toast-x" onClick={d.dismissToast} aria-label="Tutup pesan"><Icon name="close" size={13} /></button>
-        </div>
-      )}
 
       <nav className={`bottom-nav${canDashboard ? "" : " no-dashboard"}`} aria-label="Navigasi bawah">
         {canDashboard && (
@@ -238,7 +359,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Icon name="ticket" size={21} /><span>Tiket</span>
         </Link>
         {d.canTicket ? (
-          <button className="bn-add" onClick={() => d.setAddOpen(true)} aria-label="Tambah tiket">
+          <button className="bn-add" onClick={() => overlay.setAddOpen(true)} aria-label="Tambah tiket">
             <Icon name="plus" size={22} />
           </button>
         ) : (
@@ -254,53 +375,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
       </nav>
 
-      <AddTicketModal />
-      <DetailDrawer />
-      {d.holdTarget && (
-        <HoldModal incident={d.holdTarget} onClose={() => d.setHoldTarget(null)} onConfirm={(reason) => d.startHold(d.holdTarget!.id, reason)} />
-      )}
-      {d.doneTarget && (
-        <DoneModal incident={d.doneTarget} onClose={() => d.setDoneTarget(null)} onConfirm={(details) => d.completeTicket(d.doneTarget!.id, details)} />
-      )}
-      {d.editTarget && (
-        <EditModal
-          incident={d.editTarget}
-          teams={d.teams}
-          areas={d.areas}
-          canReassignArea={d.me?.role === "SUPER_ADMIN"}
-          onClose={() => d.setEditTarget(null)}
-          onSave={d.saveEdit}
-        />
-      )}
-      {d.deleteTarget && (
-        <ConfirmArchiveModal
-          incident={d.deleteTarget}
-          onClose={() => d.setDeleteTarget(null)}
-          onConfirm={() => {
-            const id = d.deleteTarget!.id;
-            d.setDeleteTarget(null);
-            d.remove([id], `Tiket ${d.items.find((x) => x.id === id)?.ticket ?? id} diarsipkan.`);
-          }}
-        />
-      )}
-      {d.permanentDeleteTarget && (
-        <ConfirmDeleteModal
-          incident={d.permanentDeleteTarget}
-          onClose={() => d.setPermanentDeleteTarget(null)}
-          onConfirm={() => {
-            const id = d.permanentDeleteTarget!.id;
-            d.setPermanentDeleteTarget(null);
-            d.deleteTickets([id]);
-          }}
-        />
-      )}
-      {d.passwordOpen && d.me && (
-        <ChangePasswordModal username={d.me.username} onClose={() => d.setPasswordOpen(false)} onError={(msg) => d.say(msg, true)} />
-      )}
-      {d.installHelpOpen && <InstallHelpModal onClose={() => d.setInstallHelpOpen(false)} />}
-      {d.signOutOpen && (
-        <ConfirmSignOutModal onClose={() => d.setSignOutOpen(false)} onConfirm={() => { d.setSignOutOpen(false); void d.logout(); }} />
-      )}
+      <AppOverlays />
       <BootLoader />
     </div>
   );

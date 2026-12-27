@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-// Shared one-second ticker: only the ticket cards subscribe to countdown updates.
+// Shared one-second ticker: only active/running tickets subscribe to countdown updates.
 let liveNow = Date.now();
 const tickSubscribers = new Set<() => void>();
 let tickTimer: ReturnType<typeof setInterval> | undefined;
@@ -25,5 +25,13 @@ function subscribeTick(callback: () => void) {
   };
 }
 
+const noopSubscribe = () => () => {};
 const getLiveNow = () => liveNow;
-export const useLiveNow = () => useSyncExternalStore(subscribeTick, getLiveNow, getLiveNow);
+
+/**
+ * Mengembalikan timestamp live yang diperbarui tiap 1 detik saat `enabled` bernilai true.
+ * Saat `enabled === false` (tiket Done/Hold/Arsip), tidak mendaftarkan subscriber ke ticker.
+ */
+export function useLiveNow(enabled = true): number {
+  return useSyncExternalStore(enabled ? subscribeTick : noopSubscribe, getLiveNow, getLiveNow);
+}

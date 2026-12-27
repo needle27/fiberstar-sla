@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Incident } from "@/lib/types";
+import type { Incident, Team } from "@/lib/types";
 import {
   badge, countdown, elapsedLabel, fmtWIB, isCritical, isLate, isOverdue,
   isWarning, progress, toMapsLink, toWaLink,
 } from "@/lib/sla";
 import { useLiveNow } from "./useLiveNow";
 import { Icon } from "./ui";
-import { useDashboard } from "./DashboardContext";
+import { useDashboard, useOverlayActions } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 
@@ -31,10 +31,18 @@ function statusLabel(i: Incident, now: number) {
   return badge(i, now);
 }
 
-type Props = { i: Incident; onOpen: () => void };
+type Props = {
+  i: Incident;
+  onOpen: (id: string) => void;
+  teamMap: ReadonlyMap<string, Team>;
+  canTicket: boolean;
+  copyFollowUp: (i: Incident) => Promise<void>;
+  toggleArchive: (id: string) => void;
+};
 
 function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement | null; onClose: () => void }) {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -65,17 +73,31 @@ function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement
   }, [anchor]);
 
   useEffect(() => {
+    // Fokus awal ke aksi pertama saat popover terbuka.
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, []);
+
+  useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (ref.current?.contains(target)) return;
       if (anchor?.contains(target)) return;
       onClose();
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      anchor?.focus();
+    };
     // Ditunda satu tick: klik yang membuka menu tidak boleh langsung menutupnya.
     const id = window.setTimeout(() => document.addEventListener("click", onDown), 0);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       window.clearTimeout(id);
       document.removeEventListener("click", onDown);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [anchor, onClose]);
 
@@ -83,7 +105,11 @@ function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement
     <button
       type="button"
       className={`menu-item${danger ? " danger" : ""}`}
-      onClick={() => { onClose(); fn(); }}
+      onClick={() => {
+        anchor?.focus();
+        onClose();
+        fn();
+      }}
     >
       <Icon name={icon} size={15} /> {label}
     </button>
@@ -93,45 +119,56 @@ function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement
     <div
       className="overflow-menu"
       ref={ref}
-      role="menu"
+      role="group"
+      aria-label={`Aksi tiket ${i.ticket}`}
       style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
       onClick={(e) => e.stopPropagation()}
     >
       {!i.isResolved ? (
         item(i.isPaused ? "Lanjutkan SLA" : "Hold tiket", i.isPaused ? "play" : "pause", () =>
-          i.isPaused ? d.resumeHold(i.id) : d.setHoldTarget(i)
+          i.isPaused ? d.resumeHold(i.id) : overlay.setHoldTarget(i)
         )
       ) : (
         item("Buka kembali", "refresh", () => d.toggleResolve(i.id))
       )}
-      {item("Edit tiket", "edit", () => d.setEditTarget(i))}
-      {d.me && canDeleteTickets(d.me.role) && item("Hapus permanen", "trash", () => d.setPermanentDeleteTarget(i), true)}
+      {item("Edit tiket", "edit", () => overlay.setEditTarget(i))}
+      {d.me && canDeleteTickets(d.me.role) && item("Hapus permanen", "trash", () => overlay.setPermanentDeleteTarget(i), true)}
       {i.isResolved || i.isArchived
         ? item(i.isArchived ? "Pulihkan dari arsip" : "Arsipkan tiket", "archive", () => d.toggleArchive(i.id))
-        : item("Arsipkan tiket", "archive", () => { d.setDeleteTarget(i); }, true)}
+        : item("Arsipkan tiket", "archive", () => overlay.setArchiveTarget(i))}
     </div>,
     document.body,
   );
 }
 
-export function TicketRow({ i, onOpen }: Props) {
-  const now = useLiveNow();
-  const d = useDashboard();
+export const TicketRow = memo(function TicketRow({
+  i,
+  onOpen,
+  teamMap,
+  canTicket,
+  copyFollowUp,
+  toggleArchive,
+}: Props) {
+  const live = !i.isResolved && !i.isArchived && !i.isPaused;
+  const now = useLiveNow(live);
+  const overlay = useOverlayActions();
   const [menu, setMenu] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenu(false), []);
   const t = ticketTone(i, now);
   const late = i.isResolved && isLate(i, now);
   const done = i.isResolved || i.isArchived;
   const wa = toWaLink(i.contact);
   const maps = toMapsLink(i.address, i.location);
   const teamCodes = splitTeamCodes(i.tim);
-  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "Belum ada tim";
-  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
+  const formattedTeam = teamCodes.length ? formatTeamDisplay(i.tim, teamMap) : "";
+  const teamText = formattedTeam || "Belum ada tim";
+  const teamTitle = formattedTeam || undefined;
 
   return (
     <div className={`ticket-row t-${t}${done ? " is-done" : ""}`}>
       <span className="tr-rail" aria-hidden="true" />
-      <button type="button" className="tr-stretch" onClick={onOpen} aria-label={`Buka detail tiket ${i.ticket}`} />
+      <button type="button" className="tr-stretch" onClick={() => onOpen(i.id)} aria-label={`Buka detail tiket ${i.ticket}`} />
       <div className="tr-main">
         <div className="tr-line1">
           <span className="tr-ticket mono">{i.ticket}</span>
@@ -158,16 +195,16 @@ export function TicketRow({ i, onOpen }: Props) {
         <div className="tr-actions" onClick={(e) => e.stopPropagation()}>
           <button
             className="btn sm primary"
-            onClick={() => d.copyFollowUp(i)}
+            onClick={() => copyFollowUp(i)}
             title="Salin pesan follow-up WhatsApp"
           >
             <Icon name="chat" size={14} /> <span>FU WA</span>
           </button>
-          {d.canTicket && (
+          {canTicket && (
             <>
               <button
                 className="btn sm"
-                onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.setDoneTarget(i))}
+                onClick={() => (i.isResolved ? toggleArchive(i.id) : overlay.setDoneTarget(i))}
                 title={i.isResolved ? (i.isArchived ? "Pulihkan dari arsip" : "Arsipkan") : "Tandai Done"}
               >
                 <Icon name={i.isResolved ? "archive" : "check"} size={14} />
@@ -177,7 +214,7 @@ export function TicketRow({ i, onOpen }: Props) {
                 <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                   <Icon name="more" size={16} />
                 </button>
-                {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={() => setMenu(false)} />}
+                {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} />}
               </div>
             </>
           )}
@@ -191,26 +228,36 @@ export function TicketRow({ i, onOpen }: Props) {
       )}
     </div>
   );
-}
+});
 
-export function TicketCard({ i, onOpen }: Props) {
-  const now = useLiveNow();
-  const d = useDashboard();
+export const TicketCard = memo(function TicketCard({
+  i,
+  onOpen,
+  teamMap,
+  canTicket,
+  copyFollowUp,
+  toggleArchive,
+}: Props) {
+  const live = !i.isResolved && !i.isArchived && !i.isPaused;
+  const now = useLiveNow(live);
+  const overlay = useOverlayActions();
   const [menu, setMenu] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenu(false), []);
   const t = ticketTone(i, now);
   const done = i.isResolved || i.isArchived;
   const late = i.isResolved && isLate(i, now);
   const wa = toWaLink(i.contact);
   const maps = toMapsLink(i.address, i.location);
   const teamCodes = splitTeamCodes(i.tim);
-  const teamText = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : "—";
-  const teamTitle = teamCodes.length ? formatTeamDisplay(i.tim, d.teams) : undefined;
+  const formattedTeam = teamCodes.length ? formatTeamDisplay(i.tim, teamMap) : "";
+  const teamText = formattedTeam || "—";
+  const teamTitle = formattedTeam || undefined;
 
   return (
     <div className={`ticket-card t-${t}${done ? " is-done" : ""}`}>
       <span className="tr-rail" aria-hidden="true" />
-      <button type="button" className="tr-stretch" onClick={onOpen} aria-label={`Buka detail tiket ${i.ticket}`} />
+      <button type="button" className="tr-stretch" onClick={() => onOpen(i.id)} aria-label={`Buka detail tiket ${i.ticket}`} />
       <div className="tc-head">
         <span className="tr-ticket mono">{i.ticket}</span>
         <span className={`status-badge b-${t}`}>{statusLabel(i, now)}</span>
@@ -234,12 +281,12 @@ export function TicketCard({ i, onOpen }: Props) {
       )}
       {i.isPaused && i.holdReason && <div className="tr-hold block" title={i.holdReason}>Hold: {i.holdReason}</div>}
       <div className="tc-actions" onClick={(e) => e.stopPropagation()}>
-        <button className="btn sm primary" onClick={() => d.copyFollowUp(i)}>
+        <button className="btn sm primary" onClick={() => copyFollowUp(i)}>
           <Icon name="chat" size={14} /> <span>FU WA</span>
         </button>
-        {d.canTicket && (
+        {canTicket && (
           <>
-            <button className="btn sm" onClick={() => (i.isResolved ? d.toggleArchive(i.id) : d.setDoneTarget(i))}>
+            <button className="btn sm" onClick={() => (i.isResolved ? toggleArchive(i.id) : overlay.setDoneTarget(i))}>
               <Icon name={i.isResolved ? "archive" : "check"} size={14} />
               <span>{i.isResolved ? (i.isArchived ? "Pulihkan" : "Arsipkan") : "Done"}</span>
             </button>
@@ -247,11 +294,11 @@ export function TicketCard({ i, onOpen }: Props) {
               <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                 <Icon name="more" size={16} />
               </button>
-              {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={() => setMenu(false)} />}
+              {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} />}
             </div>
           </>
         )}
       </div>
     </div>
   );
-}
+});

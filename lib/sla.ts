@@ -910,3 +910,21 @@ export function toWaLink(contact: string): string | null {
   const intl = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
   return `https://wa.me/${intl}`;
 }
+
+/** Label status ringkas tiket untuk tampilan daftar/panel tim. */
+export function ticketStatus(i: Incident): "Archived" | "Done" | "Hold" | "Waiting RFO" | "Running" {
+  if (i.isArchived) return "Archived";
+  if (i.isResolved) return "Done";
+  if (i.isPaused) return "Hold";
+  if (i.restoredAt != null) return "Waiting RFO";
+  return "Running";
+}
+
+const pctFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+/** Format persentase SLA (mis. "95,5%", "100%", "0%", atau "—"). */
+export function pctText(value: number | null): string {
+  if (value == null) return "—";
+  if (value === 100 || value === 0) return `${value}%`;
+  return `${pctFormatter.format(value)}%`;
+}

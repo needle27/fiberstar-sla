@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import type { Area, CompletionDetails, Incident, Team } from "@/lib/types";
+import { isAllAreaPlaceholder } from "@/lib/areas";
 import { activeTeams, teamLabel } from "@/lib/teams";
 import { fromWibInputValue, toWibInputValue, totalPausedSec } from "@/lib/sla";
 import { useDialog } from "../useDialog";
@@ -25,13 +25,10 @@ export function HoldModal({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose, mounted);
-  if (!mounted) return null;
-  return createPortal(
-    <div className="modal-bg" onClick={onClose}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: !reason.trim() });
+  return (
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <div className="modal-card">
         <div className="modal-head">
           <h3 id={titleId}>Hold tiket · {incident.ticket}</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
@@ -60,8 +57,7 @@ export function HoldModal({
           <button type="button" className="btn primary" onClick={() => onConfirm(reason)}>Mulai hold</button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </dialog>
   );
 }
 
@@ -80,10 +76,8 @@ export function DoneModal({
   const [totalHold, setTotalHold] = useState(initialHold > 0 ? String(initialHold) : "");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-  const { ref, titleId } = useDialog<HTMLFormElement>(onClose, mounted);
-  if (!mounted) return null;
+  // Form isian RFO: jangan tutup lewat klik luar agar seleksi teks tidak menghapus ketikan.
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -103,9 +97,9 @@ export function DoneModal({
     onConfirm({ rfo: cleanRfo, action: cleanAction, reason: cleanReason, totalHoldMinutes: holdMinutes });
   }
 
-  return createPortal(
-    <div className="modal-bg" onClick={onClose}>
-      <form ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
+  return (
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <form className="modal-card" onSubmit={submit} noValidate>
         <div className="modal-head">
           <h3 id={titleId}>Done tiket · {incident.ticket}</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
@@ -135,8 +129,7 @@ export function DoneModal({
           <button type="submit" className="btn primary">Tandai Done</button>
         </div>
       </form>
-    </div>,
-    document.body,
+    </dialog>
   );
 }
 
@@ -155,7 +148,8 @@ export function EditModal({
   onClose: () => void;
   onSave: (updated: Incident) => void;
 }) {
-  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
+  // Form edit panjang: hanya ditutup via Batal/×/Esc.
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
   const [title, setTitle] = useState(incident.title);
   const [tim, setTim] = useState(incident.tim === "-" ? "" : incident.tim);
   const [pic, setPic] = useState(incident.pic === "-" ? "" : incident.pic);
@@ -169,6 +163,8 @@ export function EditModal({
   const [holdMins, setHoldMins] = useState(() => String(Math.round(totalPausedSec(incident, Date.now()) / 60)));
   const [notes, setNotes] = useState(incident.notes ?? "");
   const [areaId, setAreaId] = useState(incident.areaId || "");
+
+  const visibleAreas = areas.filter((area) => !isAllAreaPlaceholder(area));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -211,34 +207,24 @@ export function EditModal({
   }
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <form ref={ref} className="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+    <dialog {...dialogProps} className="modal-dialog is-wide">
+      <form className="modal-card" onSubmit={submit}>
         <div className="modal-head">
           <h3 id={titleId}>Edit tiket · {incident.ticket}</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <div className="form-grid">
-          {(() => {
-            const isAll = (area: { id?: string; code?: string; name?: string }) => {
-              const id = String(area.id ?? "").trim().toLowerCase();
-              const code = String(area.code ?? "").trim().toLowerCase();
-              const name = String(area.name ?? "").trim().toLowerCase();
-              return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
-            };
-            const visibleAreas = areas.filter((area) => !isAll(area));
-            if (visibleAreas.length <= 1 && !canReassignArea) return null;
-            return (
-              <label>
-                <span>Area tiket</span>
-                {canReassignArea && visibleAreas.length > 1 ? (
-                  <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
-                    <option value="">Pilih area</option>
-                    {visibleAreas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
-                  </select>
-                ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Belum dipetakan"} readOnly />}
-              </label>
-            );
-          })()}
+          {(visibleAreas.length > 1 || canReassignArea) && (
+            <label>
+              <span>Area tiket</span>
+              {canReassignArea && visibleAreas.length > 1 ? (
+                <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)} required>
+                  <option value="">Pilih area</option>
+                  {visibleAreas.map((area) => <option key={area.id} value={area.id}>{area.code}</option>)}
+                </select>
+              ) : <input className="field" value={visibleAreas.find((area) => area.id === incident.areaId)?.code ?? visibleAreas[0]?.code ?? "Belum dipetakan"} readOnly />}
+            </label>
+          )}
           <label className="full">
             <span>Judul / lokasi</span>
             <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -310,7 +296,7 @@ export function EditModal({
           <button type="submit" className="btn primary">Simpan perubahan</button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }
 
@@ -323,23 +309,23 @@ export function ConfirmArchiveModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <div className="modal-card">
         <div className="modal-head">
           <h3 id={titleId}>Arsipkan tiket {incident.ticket}?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
           Tiket akan disembunyikan dari daftar aktif. Riwayat perubahan dan KPI tetap tersimpan.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn danger" onClick={onConfirm}>Arsipkan tiket</button>
+          <button type="button" className="btn" onClick={onClose} data-modal-initial-focus>Batal</button>
+          <button type="button" className="btn primary" onClick={onConfirm}>Arsipkan tiket</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -352,22 +338,22 @@ export function ConfirmDeleteModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <div className="modal-card">
         <div className="modal-head">
           <h3 id={titleId}>Hapus tiket {incident.ticket} secara permanen?</h3>
-          <button className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
         </div>
         <p className="modal-sub">
           Tiket beserta riwayatnya akan dihapus permanen dan tidak lagi dihitung dalam KPI. Tindakan ini tidak dapat dibatalkan.
         </p>
         <div className="modal-foot">
-          <button className="btn" onClick={onClose}>Batal</button>
-          <button className="btn danger" onClick={onConfirm}>Hapus permanen</button>
+          <button type="button" className="btn" onClick={onClose} data-modal-initial-focus>Batal</button>
+          <button type="button" className="btn danger" onClick={onConfirm}>Hapus permanen</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

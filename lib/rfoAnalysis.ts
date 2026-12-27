@@ -46,11 +46,39 @@ export type RfoAnalysis = {
   draft: string;
 };
 
+const parseLogRefCache = new WeakMap<Incident, LogEntry[]>();
+const parseLogVersionCache = new Map<
+  string,
+  { version: number; openedAt: number; count: number; lastItem: string; entries: LogEntry[] }
+>();
+const PARSE_LOG_CACHE_LIMIT = 2000;
+
 /** Baris log dari actionItems: "DD/MM HH:MM — pesan". Tahun diambil dari tanggal buka tiket. */
 export function parseLog(i: Incident): LogEntry[] {
+  const byRef = parseLogRefCache.get(i);
+  if (byRef) return byRef;
+
+  const items = i.actionItems ?? [];
+  const count = items.length;
+  const lastItem = count ? String(items[count - 1]) : "";
+  const version = i.version ?? 0;
+  if (i.id) {
+    const byVer = parseLogVersionCache.get(i.id);
+    if (
+      byVer &&
+      byVer.version === version &&
+      byVer.openedAt === i.openedAt &&
+      byVer.count === count &&
+      byVer.lastItem === lastItem
+    ) {
+      parseLogRefCache.set(i, byVer.entries);
+      return byVer.entries;
+    }
+  }
+
   const out: LogEntry[] = [];
   const anchorYear = new Date(i.openedAt + 7 * H).getUTCFullYear();
-  for (const item of i.actionItems ?? []) {
+  for (const item of items) {
     const m = String(item).match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})(?:\s+[—-]\s+(.*))?$/);
     if (!m) continue;
     const d = +m[1], mo = +m[2], hh = +m[3], mi = +m[4];
@@ -59,7 +87,14 @@ export function parseLog(i: Incident): LogEntry[] {
     else if (at > i.openedAt + 180 * DAY) at = Date.UTC(anchorYear - 1, mo - 1, d, hh - 7, mi);
     out.push({ at, msg: (m[5] ?? "").trim() });
   }
-  return out.sort((a, b) => a.at - b.at);
+  out.sort((a, b) => a.at - b.at);
+
+  parseLogRefCache.set(i, out);
+  if (i.id) {
+    if (parseLogVersionCache.size >= PARSE_LOG_CACHE_LIMIT) parseLogVersionCache.clear();
+    parseLogVersionCache.set(i.id, { version, openedAt: i.openedAt, count, lastItem, entries: out });
+  }
+  return out;
 }
 
 const RFO_PATTERNS: { re: RegExp; label: string }[] = [

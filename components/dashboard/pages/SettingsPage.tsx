@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ThemeMode } from "../types";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel } from "@/lib/areas";
-import { useDashboard } from "../DashboardContext";
+import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { Icon } from "../ui";
 
 const THEMES: { key: ThemeMode; label: string; icon: "sun" | "moon" | "settings" }[] = [
@@ -15,6 +15,7 @@ const THEMES: { key: ThemeMode; label: string; icon: "sun" | "moon" | "settings"
 
 export function SettingsPage() {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const me = d.me;
   const scopeLabel = areaLabel(me?.areaIds ?? [], d.areas);
 
@@ -100,14 +101,14 @@ export function SettingsPage() {
             <b>Ubah password saya</b>
             <small>Masukkan password saat ini, lalu password baru minimal 8 karakter. Anda perlu masuk kembali setelah berhasil.</small>
           </div>
-          <button className="btn sm" onClick={() => d.setPasswordOpen(true)}><Icon name="settings" size={14} /> Ubah</button>
+          <button className="btn sm" onClick={() => overlay.setPasswordOpen(true)}><Icon name="settings" size={14} /> Ubah</button>
         </div>
         <div className="setting-row">
           <div className="setting-main">
             <b>Keluar</b>
             <small>Akhiri sesi di perangkat ini.</small>
           </div>
-          <button className="btn sm danger" onClick={() => d.setSignOutOpen(true)}><Icon name="logout" size={14} /> Keluar</button>
+          <button className="btn sm danger" onClick={() => overlay.setSignOutOpen(true)}><Icon name="logout" size={14} /> Keluar</button>
         </div>
       </section>
 

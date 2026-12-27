@@ -2,14 +2,9 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { ensureBootstrapUsers, listAreas } from "@/lib/store";
 
-export const dynamic = "force-dynamic";
+import { isAllAreaPlaceholder } from "@/lib/areas";
 
-const isAllAreaPlaceholder = (area: { id?: string; code?: string; name?: string }) => {
-  const id = String(area.id ?? "").trim().toLowerCase();
-  const code = String(area.code ?? "").trim().toLowerCase();
-  const name = String(area.name ?? "").trim().toLowerCase();
-  return id === "all" || code === "all" || code === "all area" || name === "all area" || name === "all" || name === "semua area";
-};
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   const session = await getSession();

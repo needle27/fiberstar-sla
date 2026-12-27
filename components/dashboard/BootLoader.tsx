@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useDashboard } from "./DashboardContext";
+import { BrandMark } from "./ui";
 
 /** Layar pembuka saat data pertama (tiket, tim, area) masih dimuat. */
 export function BootLoader() {
@@ -32,13 +33,7 @@ export function BootLoader() {
       <div className="boot-stage">
         <div className="boot-icon-glass">
           <span className="boot-icon-shine" aria-hidden="true" />
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3v18" />
-              <path d="M5 7v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V7" />
-              <path d="M12 3l-2 2.5M12 3l2 2.5M5 7l-1.5 2M5 7l1.5 2M19 7l-1.5 2M19 7l1.5 2" />
-            </svg>
-          </span>
+          <BrandMark />
         </div>
 
         <div className="boot-copy">

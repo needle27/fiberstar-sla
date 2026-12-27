@@ -14,7 +14,7 @@ export function ChangePasswordModal({
   onError: (msg: string) => void;
 }) {
   const router = useRouter();
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -58,8 +58,8 @@ export function ChangePasswordModal({
   }
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+    <dialog {...dialogProps} className="modal-dialog is-compact">
+      <div className="modal-card">
         <div className="modal-head">
           <h3 id={titleId}>Ubah password saya</h3>
           <button type="button" className="modal-x" onClick={onClose} aria-label="Tutup">×</button>
@@ -87,6 +87,6 @@ export function ChangePasswordModal({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

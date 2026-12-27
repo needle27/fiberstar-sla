@@ -502,6 +502,45 @@ export async function listIncidentsForServer(areaIds?: string[] | null): Promise
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident);
 }
+
+/** Normalisasi nomor tiket: harus identik dengan sisi SQL (`upper(btrim(ticket, E' \t\r\n'))`). */
+const normTicketKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+
+/**
+ * Cari tiket yang sudah ada berdasarkan nomor tiket (case-insensitive, trim) di seluruh namespace.
+ * Hanya mengembalikan kolom minimal — tanpa raw_text/activity — untuk cek duplikat di POST.
+ */
+export async function findIncidentsByTicketNumbers(tickets: string[]): Promise<Pick<Incident, "id" | "ticket" | "areaId">[]> {
+  const keys = [...new Set(tickets.map(normTicketKey).filter((k) => k && k !== "-"))];
+  if (!keys.length) return [];
+  if (!usePg) {
+    const set = new Set(keys);
+    return (await listIncidentsRaw())
+      .filter((i) => set.has(normTicketKey(i.ticket)))
+      .map((i) => ({ id: i.id, ticket: i.ticket, areaId: i.areaId }));
+  }
+  const res = await query<any>(
+    `select id, ticket, area_id from incidents where namespace = $1 and upper(btrim(ticket, E' \\t\\r\\n')) = any($2::text[]) order by opened_at desc`,
+    [NS, keys],
+  );
+  return res.rows.map((r: any) => ({ id: r.id, ticket: r.ticket ?? "", areaId: r.area_id ?? undefined }));
+}
+
+/** Ambil tiket berdasarkan daftar id (tanpa raw_text; upsert mempertahankan raw_text tersimpan via `withRaw`). */
+export async function findIncidentsByIds(ids: string[]): Promise<Incident[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  if (!usePg) {
+    const set = new Set(unique);
+    return (await listIncidentsRaw()).filter((i) => set.has(i.id));
+  }
+  const res = await query<any>(
+    `select ${INCIDENT_LIST_SELECT} from incidents where namespace = $1 and id = any($2::text[])`,
+    [NS, unique],
+  );
+  return res.rows.map(rowToIncident);
+}
+
 export async function listTeams(_areaIds?: string[] | null): Promise<Team[]> {
   // Tim bersifat global (tidak terkait area). Tiket yang tetap punya area.
   if (!usePg) return kvListTeams();
