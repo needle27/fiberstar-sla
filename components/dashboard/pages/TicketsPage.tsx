@@ -1,7 +1,8 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { FILTER_SPECS } from "@/lib/filters";
-import { KPI_PERIODS, SLA_TARGET, formatDurationShort } from "@/lib/sla";
+import { KPI_PERIODS, SLA_TARGET, filterByDateRange, formatDurationShort } from "@/lib/sla";
 import type { Filter, Sort } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
 import { TicketCard, TicketRow } from "../TicketViews2";
@@ -9,6 +10,10 @@ import { EmptyState, Icon, Skeleton } from "../ui";
 
 export function TicketsPage() {
   const d = useDashboard();
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const list = useMemo(() => filterByDateRange(d.list, dateFrom, dateTo), [d.list, dateFrom, dateTo]);
+  const hasDateFilter = Boolean(dateFrom || dateTo);
 
   const telemetry = [
     { label: "SLA", value: d.kAll.pct == null ? "–" : `${d.kAll.pct.toFixed(d.kAll.pct === 100 ? 0 : 1)}%`, tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn" },
@@ -84,6 +89,33 @@ export function TicketsPage() {
           <option value="newest">Terbaru</option>
           <option value="ticket">Nomor tiket</option>
         </select>
+        <div className="date-filter" role="group" aria-label="Filter tanggal tiket">
+          <label>
+            <span>Dari</span>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Tanggal mulai tiket dibuka"
+            />
+          </label>
+          <label>
+            <span>Sampai</span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Tanggal akhir tiket dibuka"
+            />
+          </label>
+          {hasDateFilter && (
+            <button type="button" className="btn sm" onClick={() => { setDateFrom(""); setDateTo(""); }}>
+              Reset tanggal
+            </button>
+          )}
+        </div>
         <div className="seg" role="group" aria-label="Mode tampilan">
           <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} aria-pressed={d.viewMode === "compact"} onClick={() => d.switchView("compact")} title="Daftar ringkas">
             <Icon name="list" size={15} /> <span>Daftar</span>
@@ -108,23 +140,23 @@ export function TicketsPage() {
 
       {!d.loaded ? (
         <Skeleton rows={5} />
-      ) : d.list.length === 0 ? (
+      ) : list.length === 0 ? (
         <EmptyState
           title={d.items.length ? "Tidak ada tiket yang cocok" : "Belum ada tiket"}
-          hint={d.items.length ? "Ubah filter atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
+          hint={d.items.length ? "Ubah filter, tanggal, atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
           action={d.items.length
-            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); }}>Reset filter</button>
+            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); setDateFrom(""); setDateTo(""); }}>Reset filter</button>
             : d.canTicket
               ? <button className="btn primary sm" onClick={d.loadSample}>Muat contoh tiket</button>
               : undefined}
         />
       ) : d.viewMode === "compact" ? (
         <div className="ticket-list">
-          {d.list.map((i) => <TicketRow key={i.id} i={i} onOpen={() => d.setDetailId(i.id)} />)}
+          {list.map((i) => <TicketRow key={i.id} i={i} onOpen={() => d.setDetailId(i.id)} />)}
         </div>
       ) : (
         <div className="ticket-cards">
-          {d.list.map((i) => <TicketCard key={i.id} i={i} onOpen={() => d.setDetailId(i.id)} />)}
+          {list.map((i) => <TicketCard key={i.id} i={i} onOpen={() => d.setDetailId(i.id)} />)}
         </div>
       )}
 

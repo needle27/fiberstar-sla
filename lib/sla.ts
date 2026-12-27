@@ -374,6 +374,25 @@ export function filterByPeriod(list: Incident[], period: KpiPeriod, now: number)
   return list.filter((i) => i.openedAt >= start);
 }
 
+/** Filter tiket berdasarkan rentang tanggal WIB (YYYY-MM-DD, inklusif) memakai waktu dibuka. */
+export function filterByDateRange(list: Incident[], fromDate: string, toDate: string): Incident[] {
+  const parse = (val: string, endOfDay: boolean): number | null => {
+    const m = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const [, y, mo, d] = m.map(Number);
+    return Date.UTC(y, mo - 1, d) - WIB_OFFSET_MS + (endOfDay ? 86_400_000 : 0);
+  };
+  const start = parse(fromDate, false);
+  const end = parse(toDate, true);
+  if (start == null && end == null) return list;
+  return list.filter((i) => {
+    if (i.openedAt == null || !Number.isFinite(i.openedAt)) return false;
+    if (start != null && i.openedAt < start) return false;
+    if (end != null && i.openedAt >= end) return false;
+    return true;
+  });
+}
+
 /** Filter tiket selesai berdasarkan tanggal resolvedAt dalam periode WIB. */
 export function filterByResolvedPeriod(list: Incident[], period: KpiPeriod, now: number): Incident[] {
   let start = Number.NEGATIVE_INFINITY;
