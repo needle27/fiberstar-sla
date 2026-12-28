@@ -1,6 +1,6 @@
 import type { Incident, Team } from "./types";
 import { parseLog } from "./rfoAnalysis";
-import { badge, countdown, fmtWIB, fmtWIBFull } from "./sla";
+import { badge, fmtWIBFull } from "./sla";
 import { activeTeams, splitTeamCodes, teamLabel } from "./teams";
 
 export type MonitorUpdate = { at: number | null; text: string };
@@ -97,23 +97,6 @@ function ticketLink(i: Incident) {
   return i.title && i.title !== "-" ? i.title : i.location !== "-" ? i.location : i.device !== "-" ? i.device : "Link belum tercatat";
 }
 
-function ticketTechnical(i: Incident) {
-  return [i.device, i.portPon].filter((v) => v && v !== "-").join(" / ");
-}
-
-function ticketLines(ticket: MonitoredTicket, now: number) {
-  const i = ticket.incident;
-  const lines = [`   • TT ${i.ticket} · ${ticketLink(i)}`];
-  const technical = ticketTechnical(i);
-  if (technical) lines.push(`     Link: ${technical}`);
-  lines.push(`     Status: ${badge(i, now)} | Sisa: ${countdown(i, now)}`);
-  if (ticket.update) {
-    const when = ticket.update.at ? fmtWIB(ticket.update.at) : "";
-    lines.push(`     Update: ${when ? `${when} — ` : ""}${ticket.update.text}`);
-  }
-  return lines;
-}
-
 /** Ringkasan monitoring siap kirim ke WhatsApp (hanya memuat tim pada data yang diberikan). */
 export function buildTeamMonitoringWA(data: TeamMonitoring, now: number): string {
   const progressGroups = data.groups.filter((group) => group.status === "progress");
@@ -130,13 +113,12 @@ export function buildTeamMonitoringWA(data: TeamMonitoring, now: number): string
     lines.push("Tidak ada tim yang sedang progress.");
   } else {
     progressGroups.forEach((group, index) => {
-      lines.push(`${index + 1}. *${teamHeading(group)}* — ${group.tickets.length} TT`);
-      for (const ticket of group.tickets) lines.push(...ticketLines(ticket, now));
+      lines.push(`${index + 1}. *${teamHeading(group)}*`);
+      for (const ticket of group.tickets) {
+        lines.push(`   • TT ${ticket.incident.ticket} — ${ticketLink(ticket.incident)}`);
+      }
       if (group.held.length) {
-        lines.push(`   Tertahan: ${group.held.length} TT`);
-        for (const ticket of group.held) {
-          lines.push(`   • TT ${ticket.incident.ticket} · ${badge(ticket.incident, now)} — ${ticketLink(ticket.incident)}`);
-        }
+        lines.push(`   • Tertahan: ${group.held.map((ticket) => `TT ${ticket.incident.ticket} (${badge(ticket.incident, now)})`).join(", ")}`);
       }
     });
   }
