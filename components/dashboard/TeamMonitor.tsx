@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { badge, countdown, fmtWIB, isOverdue } from "@/lib/sla";
-import { buildTeamMonitoring, type MonitoredTicket, type TeamMonitorGroup } from "@/lib/teamMonitoring";
-import { useDashboard, useOverlayActions } from "./DashboardContext";
+import { buildTeamMonitoring, buildTeamMonitoringWA, type MonitoredTicket, type TeamMonitorGroup } from "@/lib/teamMonitoring";
+import { copyText, useDashboard, useOverlayActions } from "./DashboardContext";
 import { useLiveNow } from "./useLiveNow";
 import { EmptyState, Icon, Skeleton } from "./ui";
 
@@ -116,6 +116,7 @@ function TeamMonitorCard({ group, now }: { group: TeamMonitorGroup; now: number 
 
 export function TeamMonitor() {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const now = useLiveNow();
   const [mode, setMode] = useState<Mode>("all");
   const [query, setQuery] = useState("");
@@ -134,6 +135,17 @@ export function TeamMonitor() {
     });
   }, [mode, monitoring.groups, query]);
 
+  async function copyMonitoringWA() {
+    const visible = {
+      groups: filtered,
+      total: filtered.length,
+      progress: filtered.filter((group) => group.status === "progress").length,
+      idle: filtered.filter((group) => group.status === "idle").length,
+    };
+    const ok = await copyText(buildTeamMonitoringWA(visible, now));
+    overlay.say(ok ? "FU WA monitoring tim disalin." : "Gagal menyalin FU WA monitoring.", !ok);
+  }
+
   if (!d.loaded) {
     return (
       <div className="monitor-page">
@@ -148,6 +160,17 @@ export function TeamMonitor() {
         <div>
           <h2>Monitoring tim</h2>
           <p>Pantau tim yang sedang mengerjakan TT dan tim yang idle secara langsung.</p>
+        </div>
+        <div className="toolbar-actions">
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={() => void copyMonitoringWA()}
+            disabled={!filtered.length}
+            title="Salin ringkasan monitoring tim untuk WhatsApp"
+          >
+            <Icon name="chat" size={14} /> FU WA
+          </button>
         </div>
       </div>
 

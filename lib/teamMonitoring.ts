@@ -1,5 +1,6 @@
 import type { Incident, Team } from "./types";
 import { parseLog } from "./rfoAnalysis";
+import { badge, countdown, fmtWIB, fmtWIBFull } from "./sla";
 import { activeTeams, splitTeamCodes, teamLabel } from "./teams";
 
 export type MonitorUpdate = { at: number | null; text: string };
@@ -85,4 +86,72 @@ export function buildTeamMonitoring(incidents: Incident[], teams: Team[]): TeamM
 
   const progress = list.filter((group) => group.status === "progress").length;
   return { groups: list, total: list.length, progress, idle: list.length - progress };
+}
+
+function teamHeading(group: TeamMonitorGroup) {
+  const label = group.label.trim();
+  return label && label.toLowerCase() !== group.code.toLowerCase() ? `${label} (${group.code})` : group.code;
+}
+
+function ticketLink(i: Incident) {
+  return i.title && i.title !== "-" ? i.title : i.location !== "-" ? i.location : i.device !== "-" ? i.device : "Link belum tercatat";
+}
+
+function ticketTechnical(i: Incident) {
+  return [i.device, i.portPon].filter((v) => v && v !== "-").join(" / ");
+}
+
+function ticketLines(ticket: MonitoredTicket, now: number) {
+  const i = ticket.incident;
+  const lines = [`   • TT ${i.ticket} · ${ticketLink(i)}`];
+  const technical = ticketTechnical(i);
+  if (technical) lines.push(`     Link: ${technical}`);
+  lines.push(`     Status: ${badge(i, now)} | Sisa: ${countdown(i, now)}`);
+  if (ticket.update) {
+    const when = ticket.update.at ? fmtWIB(ticket.update.at) : "";
+    lines.push(`     Update: ${when ? `${when} — ` : ""}${ticket.update.text}`);
+  }
+  return lines;
+}
+
+/** Ringkasan monitoring siap kirim ke WhatsApp (hanya memuat tim pada data yang diberikan). */
+export function buildTeamMonitoringWA(data: TeamMonitoring, now: number): string {
+  const progressGroups = data.groups.filter((group) => group.status === "progress");
+  const idleGroups = data.groups.filter((group) => group.status === "idle");
+  const lines = [
+    "*MONITORING TIM — TRIDENT JKT*",
+    `Diperbarui: ${fmtWIBFull(now)}`,
+    `Tim: ${data.total} | Progress: ${data.progress} | Idle: ${data.idle}`,
+    "",
+    `*PROGRESS (${progressGroups.length} tim)*`,
+  ];
+
+  if (!progressGroups.length) {
+    lines.push("Tidak ada tim yang sedang progress.");
+  } else {
+    progressGroups.forEach((group, index) => {
+      lines.push(`${index + 1}. *${teamHeading(group)}* — ${group.tickets.length} TT`);
+      for (const ticket of group.tickets) lines.push(...ticketLines(ticket, now));
+      if (group.held.length) {
+        lines.push(`   Tertahan: ${group.held.length} TT`);
+        for (const ticket of group.held) {
+          lines.push(`   • TT ${ticket.incident.ticket} · ${badge(ticket.incident, now)} — ${ticketLink(ticket.incident)}`);
+        }
+      }
+    });
+  }
+
+  lines.push("", `*IDLE (${idleGroups.length} tim)*`);
+  if (!idleGroups.length) {
+    lines.push("Tidak ada tim idle.");
+  } else {
+    for (const group of idleGroups) {
+      const held = group.held.length
+        ? ` — tertahan: ${group.held.map((ticket) => `TT ${ticket.incident.ticket} (${badge(ticket.incident, now)})`).join(", ")}`
+        : "";
+      lines.push(`• ${teamHeading(group)}${held}`);
+    }
+  }
+
+  return lines.join("\n");
 }
