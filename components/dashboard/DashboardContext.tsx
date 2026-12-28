@@ -11,10 +11,11 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { Area, CompletionDetails, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
+import { isAllAreaPlaceholder } from "@/lib/areas";
 import { canDeleteTickets, canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
-import { activeTeams, normalizeTeam, teamsFromTickets } from "@/lib/teams";
+import { activeTeams, buildTeamMap, normalizeTeam, teamsFromTickets } from "@/lib/teams";
 import {
   KPI_PERIODS,
   buildFollowUpWA,
@@ -29,7 +30,7 @@ import {
   visible,
 } from "@/lib/sla";
 import type { TeamKpi } from "@/lib/sla";
-import { currentAlertLevel, notifyBrowser, playAlertTone } from "./alerts";
+import { currentAlertLevel, msUntilNextAlert, notifyBrowser, playAlertTone } from "./alerts";
 import type { AlertLevel } from "./alerts";
 import { useDashboardSync } from "./useDashboardSync";
 import {
@@ -49,7 +50,7 @@ function isStandalone() {
   const nav = window.navigator as Navigator & { standalone?: boolean };
   return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
 }
-type Toast = { msg: string; err: boolean; action?: { label: string; run: () => void } };
+export type Toast = { msg: string; err: boolean; action?: { label: string; run: () => void } };
 
 export async function copyText(str: string): Promise<boolean> {
   try {
@@ -72,6 +73,48 @@ export async function copyText(str: string): Promise<boolean> {
   }
 }
 
+export type OverlayContextValue = {
+  toast: Toast | null;
+  say: (msg: string, err?: boolean) => void;
+  dismissToast: () => void;
+  addOpen: boolean;
+  setAddOpen: (open: boolean) => void;
+  detailId: string | null;
+  setDetailId: (id: string | null) => void;
+  holdTarget: Incident | null;
+  setHoldTarget: (i: Incident | null) => void;
+  doneTarget: Incident | null;
+  setDoneTarget: (i: Incident | null) => void;
+  editTarget: Incident | null;
+  setEditTarget: (i: Incident | null) => void;
+  archiveTarget: Incident | null;
+  setArchiveTarget: (i: Incident | null) => void;
+  permanentDeleteTarget: Incident | null;
+  setPermanentDeleteTarget: (i: Incident | null) => void;
+  passwordOpen: boolean;
+  setPasswordOpen: (open: boolean) => void;
+  signOutOpen: boolean;
+  setSignOutOpen: (open: boolean) => void;
+  installHelpOpen: boolean;
+  setInstallHelpOpen: (open: boolean) => void;
+};
+
+export type OverlayActionsValue = Pick<
+  OverlayContextValue,
+  | "say"
+  | "dismissToast"
+  | "setAddOpen"
+  | "setDetailId"
+  | "setHoldTarget"
+  | "setDoneTarget"
+  | "setEditTarget"
+  | "setArchiveTarget"
+  | "setPermanentDeleteTarget"
+  | "setPasswordOpen"
+  | "setSignOutOpen"
+  | "setInstallHelpOpen"
+>;
+
 type DashboardContextValue = {
   // session & reference data
   me: SessionUser | null;
@@ -88,6 +131,7 @@ type DashboardContextValue = {
   // synced data
   items: Incident[];
   teams: Team[];
+  teamMap: ReadonlyMap<string, Team>;
   itemsRef: React.MutableRefObject<Incident[]>;
   loaded: boolean;
   online: boolean;
@@ -108,6 +152,10 @@ type DashboardContextValue = {
   setSort: (s: Sort) => void;
   query: string;
   setQuery: (q: string) => void;
+  dateFrom: string;
+  setDateFrom: (d: string) => void;
+  dateTo: string;
+  setDateTo: (d: string) => void;
   viewMode: ViewMode;
   switchView: (mode: ViewMode) => void;
   theme: ThemeMode;
@@ -117,31 +165,6 @@ type DashboardContextValue = {
   installPrompt: InstallPromptEvent | null;
   installed: boolean;
   triggerInstall: () => Promise<void>;
-  installHelpOpen: boolean;
-  setInstallHelpOpen: (open: boolean) => void;
-
-  // feedback & overlays
-  toast: Toast | null;
-  say: (msg: string, err?: boolean) => void;
-  dismissToast: () => void;
-  addOpen: boolean;
-  setAddOpen: (open: boolean) => void;
-  detailId: string | null;
-  setDetailId: (id: string | null) => void;
-  holdTarget: Incident | null;
-  setHoldTarget: (i: Incident | null) => void;
-  doneTarget: Incident | null;
-  setDoneTarget: (i: Incident | null) => void;
-  editTarget: Incident | null;
-  setEditTarget: (i: Incident | null) => void;
-  deleteTarget: Incident | null;
-  setDeleteTarget: (i: Incident | null) => void;
-  permanentDeleteTarget: Incident | null;
-  setPermanentDeleteTarget: (i: Incident | null) => void;
-  passwordOpen: boolean;
-  setPasswordOpen: (open: boolean) => void;
-  signOutOpen: boolean;
-  setSignOutOpen: (open: boolean) => void;
 
   // derived
   periodItems: Incident[];
@@ -177,6 +200,8 @@ type DashboardContextValue = {
 };
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
+const OverlayContext = createContext<OverlayContextValue | null>(null);
+const OverlayActionsContext = createContext<OverlayActionsValue | null>(null);
 
 export function useDashboard(): DashboardContextValue {
   const value = useContext(DashboardContext);
@@ -184,10 +209,42 @@ export function useDashboard(): DashboardContextValue {
   return value;
 }
 
-export function DashboardProvider({ children, initialMe }: { children: React.ReactNode; initialMe?: SessionUser | null }) {
+export function useOverlay(): OverlayContextValue {
+  const value = useContext(OverlayContext);
+  if (!value) throw new Error("useOverlay must be used inside DashboardProvider");
+  return value;
+}
+
+/** Hanya mengembalikan setter & `say`/`dismissToast` (referensi stabil — tidak memicu re-render saat toast/modal berubah). */
+export function useOverlayActions(): OverlayActionsValue {
+  const value = useContext(OverlayActionsContext);
+  if (!value) throw new Error("useOverlayActions must be used inside DashboardProvider");
+  return value;
+}
+
+function pickInitialAreaId(user: SessionUser | null | undefined, availableAreas: Area[]): string {
+  return (
+    user?.areaIds?.find((id) => id !== "all" && availableAreas.some((a) => a.id === id))
+    || user?.areaIds?.find((id) => id !== "all")
+    || availableAreas[0]?.id
+    || ""
+  );
+}
+
+export function DashboardProvider({
+  children,
+  initialMe,
+  initialAreas,
+}: {
+  children: React.ReactNode;
+  initialMe?: SessionUser | null;
+  initialAreas?: Area[];
+}) {
   const router = useRouter();
-  const [areas, setAreas] = useState<Area[]>([]);
-  const [selectedAreaId, setSelectedAreaId] = useState("");
+  const [areas, setAreas] = useState<Area[]>(() => (initialAreas ?? []).filter((a) => !isAllAreaPlaceholder(a)));
+  const [selectedAreaId, setSelectedAreaId] = useState(() =>
+    pickInitialAreaId(initialMe, (initialAreas ?? []).filter((a) => !isAllAreaPlaceholder(a))),
+  );
   const [me, setMe] = useState<SessionUser | null>(initialMe ?? null);
   const [users, setUsers] = useState<UserPublic[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -205,13 +262,15 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
   const [installed, setInstalled] = useState(false);
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [holdTarget, setHoldTarget] = useState<Incident | null>(null);
   const [doneTarget, setDoneTarget] = useState<Incident | null>(null);
   const [editTarget, setEditTarget] = useState<Incident | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Incident | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<Incident | null>(null);
   const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<Incident | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -317,7 +376,9 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
     return () => media.removeEventListener("change", apply);
   }, [theme]);
 
+  const hasServerBootstrap = initialMe != null && initialAreas !== undefined;
   useEffect(() => {
+    if (hasServerBootstrap) return;
     void (async () => {
       try {
         const response = await fetch("/api/me", { cache: "no-store" });
@@ -329,14 +390,19 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
         const areaResponse = await fetch("/api/areas", { cache: "no-store" });
         const areaPayload = await areaResponse.json().catch(() => ({}));
         const availableAreas = (Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [])
-          .filter((a) => a.id !== "all" && a.code.toUpperCase() !== "ALL");
+          .filter((a) => !isAllAreaPlaceholder(a));
         setAreas(availableAreas);
-        setSelectedAreaId(user.areaIds?.find((id) => id !== "all") || availableAreas[0]?.id || "");
+        setSelectedAreaId(
+          user.areaIds?.find((id) => id !== "all" && availableAreas.some((a) => a.id === id))
+          || user.areaIds?.find((id) => id !== "all")
+          || availableAreas[0]?.id
+          || "",
+        );
       } catch {
         // Sesi/data area akan dicoba ulang pada pemuatan berikutnya.
       }
     })();
-  }, [unauth]);
+  }, [hasServerBootstrap, unauth]);
 
   const presenceUserId = me?.id ?? "";
   useEffect(() => {
@@ -375,7 +441,9 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
 
   useEffect(() => {
     if (!alertsOn || !loaded) return;
-    const check = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Mengembalikan true bila sebuah alert dipicu (satu alert per pemeriksaan, seperti sebelumnya).
+    const check = (): boolean => {
       const current = itemsRef.current;
       const stamp = Date.now();
       const map = alertedRef.current;
@@ -391,7 +459,7 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
           }
         }
         baselineSeeded.current = true;
-        return;
+        return false;
       }
       for (const i of current) {
         const lvl = currentAlertLevel(i, stamp);
@@ -414,13 +482,19 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
         playAlertTone(lvl);
         notifyBrowser(`TRIDENT JKT · ${label}`, detail);
         say(`${label}: ${i.title}`, lvl === "over");
-        break;
+        return true;
       }
+      return false;
     };
-    check();
-    const t = setInterval(check, 1000);
-    return () => clearInterval(t);
-  }, [alertsOn, loaded, say, itemsRef]);
+    const run = () => {
+      const alerted = check();
+      // Bila masih ada alert tertunda, periksa lagi 1 dtk kemudian; selain itu tidur sampai ambang berikutnya.
+      timer = setTimeout(run, alerted ? 1000 : msUntilNextAlert(itemsRef.current, Date.now()));
+    };
+    run();
+    return () => clearTimeout(timer);
+    // `items` hanya sebagai pemicu penjadwalan ulang; data dibaca dari itemsRef.
+  }, [alertsOn, loaded, items, say, itemsRef]);
 
   const switchView = useCallback((mode: ViewMode) => {
     setViewMode(mode);
@@ -794,6 +868,7 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
       });
   }, [canTeam, say, setTeams, teams, unauth]);
 
+  const teamMap = useMemo(() => buildTeamMap(teams), [teams]);
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
   const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
@@ -831,24 +906,56 @@ export function DashboardProvider({ children, initialMe }: { children: React.Rea
     say(`Ekspor CSV selesai (${periodItems.length} tiket).`);
   }, [period, periodItems, say]);
 
-  const value: DashboardContextValue = {
-    me, areas, selectedAreaId, setSelectedAreaId, users, setUsers,
-    role, canTicket, canTeam, canUsers,
-    items, teams, itemsRef, loaded, online, pendingCount, syncing,
-    pull, flushQueue, discardQueue, call,
-    now, filter, setFilter, period, setPeriod, sort, setSort, query, setQuery,
-    viewMode, switchView, theme, setTheme, alertsOn, toggleAlerts,
-    installPrompt, installed, triggerInstall, installHelpOpen, setInstallHelpOpen,
+  const overlayActions = useMemo<OverlayActionsValue>(() => ({
+    say, dismissToast,
+    setAddOpen, setDetailId,
+    setHoldTarget, setDoneTarget, setEditTarget,
+    setArchiveTarget, setPermanentDeleteTarget,
+    setPasswordOpen, setSignOutOpen, setInstallHelpOpen,
+  }), [say, dismissToast]);
+
+  const overlay = useMemo<OverlayContextValue>(() => ({
     toast, say, dismissToast,
     addOpen, setAddOpen, detailId, setDetailId,
-    holdTarget, setHoldTarget, doneTarget, setDoneTarget, editTarget, setEditTarget, deleteTarget, setDeleteTarget,
-    permanentDeleteTarget, setPermanentDeleteTarget,
+    holdTarget, setHoldTarget, doneTarget, setDoneTarget, editTarget, setEditTarget,
+    archiveTarget, setArchiveTarget, permanentDeleteTarget, setPermanentDeleteTarget,
     passwordOpen, setPasswordOpen, signOutOpen, setSignOutOpen,
+    installHelpOpen, setInstallHelpOpen,
+  }), [
+    toast, say, dismissToast, addOpen, detailId, holdTarget, doneTarget, editTarget,
+    archiveTarget, permanentDeleteTarget, passwordOpen, signOutOpen, installHelpOpen,
+  ]);
+
+  const value = useMemo<DashboardContextValue>(() => ({
+    me, areas, selectedAreaId, setSelectedAreaId, users, setUsers,
+    role, canTicket, canTeam, canUsers,
+    items, teams, teamMap, itemsRef, loaded, online, pendingCount, syncing,
+    pull, flushQueue, discardQueue, call,
+    now, filter, setFilter, period, setPeriod, sort, setSort, query, setQuery,
+    dateFrom, setDateFrom, dateTo, setDateTo,
+    viewMode, switchView, theme, setTheme, alertsOn, toggleAlerts,
+    installPrompt, installed, triggerInstall,
     periodItems, periodLabel, kAll, kTeams, c, list, resolvedActiveIds,
     ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve, completeTicket,
     toggleArchive, saveEdit, remove, deleteTickets, copyFollowUp, logout, saveTeam, removeTeam,
     deactivateTeams, copyKpiWA, copyTeamWA, exportCsv, unauth,
-  };
+  }), [
+    me, areas, selectedAreaId, users, role, canTicket, canTeam, canUsers,
+    items, teams, teamMap, itemsRef, loaded, online, pendingCount, syncing,
+    pull, flushQueue, discardQueue, call,
+    now, filter, period, sort, query, dateFrom, dateTo, viewMode, switchView, theme, alertsOn, toggleAlerts,
+    installPrompt, installed, triggerInstall,
+    periodItems, periodLabel, kAll, kTeams, c, list, resolvedActiveIds,
+    ingest, loadSample, mutate, mutateMany, startHold, resumeHold, toggleResolve, completeTicket,
+    toggleArchive, saveEdit, remove, deleteTickets, copyFollowUp, logout, saveTeam, removeTeam,
+    deactivateTeams, copyKpiWA, copyTeamWA, exportCsv, unauth,
+  ]);
 
-  return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
+  return (
+    <OverlayActionsContext.Provider value={overlayActions}>
+      <OverlayContext.Provider value={overlay}>
+        <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>
+      </OverlayContext.Provider>
+    </OverlayActionsContext.Provider>
+  );
 }

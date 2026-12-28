@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Role, UserPublic } from "@/lib/types";
 import { roleLabel } from "@/lib/permissions";
-import { areaLabel } from "@/lib/areas";
-import { useDashboard } from "../DashboardContext";
+import { areaLabel, isAllAreaPlaceholder } from "@/lib/areas";
+import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
 import { useDialog } from "../useDialog";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -47,6 +47,7 @@ export function UsersPage() {
     }
     let cancelled = false;
     const refreshPresence = async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const response = await fetch("/api/presence", { cache: "no-store" });
         if (!response.ok) return;
@@ -59,11 +60,16 @@ export function UsersPage() {
         // Presence is best-effort; keep the last successful result.
       }
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshPresence();
+    };
     void refreshPresence();
     const timer = window.setInterval(() => void refreshPresence(), 30_000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [canPresence]);
 
@@ -118,12 +124,12 @@ export function UsersPage() {
         )}
       </div>
 
-      <div className="filter-bar compact" role="tablist" aria-label="Filter status pengguna">
+      <div className="filter-bar compact" role="group" aria-label="Filter status pengguna">
         {filters.map((f) => (
           <button
             key={f.key}
-            role="tab"
-            aria-selected={status === f.key}
+            type="button"
+            aria-pressed={status === f.key}
             className={`filter-chip neutral${status === f.key ? " on" : ""}`}
             onClick={() => setStatus(f.key)}
           >
@@ -145,7 +151,7 @@ export function UsersPage() {
         <select className="compact-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} aria-label="Filter area pengguna">
           <option value="">Semua area</option>
           <option value="__all">Tanpa area (superuser)</option>
-          {d.areas.filter((a)=>{const id=String(a.id??'').toLowerCase(); const code=String(a.code??'').trim().toLowerCase(); const name=String(a.name??'').trim().toLowerCase(); return !(id==='all'||code==='all'||code==='all area'||name==='all area'||name==='all'||name==='semua area');}).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+          {d.areas.filter((a) => !isAllAreaPlaceholder(a)).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
         </select>
       </div>
 
@@ -201,6 +207,7 @@ export function UsersPage() {
 
 function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
   const d = useDashboard();
+  const { say } = useOverlayActions();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   async function run() {
@@ -216,9 +223,9 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan pengguna.");
       d.setUsers((prev) => prev.filter((x) => x.id !== user.id));
-      d.say(`Pengguna ${user.username} dinonaktifkan.`);
+      say(`Pengguna ${user.username} dinonaktifkan.`);
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Gagal menonaktifkan pengguna.", true);
+      say(e instanceof Error ? e.message : "Gagal menonaktifkan pengguna.", true);
     } finally {
       setBusy(false);
     }
@@ -243,13 +250,14 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
 
 function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; name: string }[]; onClose: () => void }) {
   const d = useDashboard();
+  const { say } = useOverlayActions();
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("fiberstar2026");
   const [role, setRole] = useState<Role>("PIC_AREA");
   const [areaId, setAreaId] = useState(d.me?.areaIds[0] || areas[0]?.id || "");
   const [busy, setBusy] = useState(false);
-  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -265,18 +273,18 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Gagal menambahkan pengguna.");
       if (j.user) d.setUsers((prev) => [...prev, j.user as UserPublic]);
-      d.say(`Pengguna ${username.trim()} ditambahkan.`);
+      say(`Pengguna ${username.trim()} ditambahkan.`);
       onClose();
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Gagal menambahkan pengguna.", true);
+      say(e instanceof Error ? e.message : "Gagal menambahkan pengguna.", true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <form ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <dialog {...dialogProps} className="modal-dialog is-narrow">
+      <form className="dialog-form" onSubmit={(e) => void submit(e)}>
         <header className="modal-head">
           <div>
             <h3 id={titleId}>Tambah pengguna</h3>
@@ -304,7 +312,7 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           {role === "PIC_AREA" && (
             <label className="form-label">Area
               <select className="field" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                {areas.filter((a)=>{const id=String(a.id??'').toLowerCase(); const code=String(a.code??'').trim().toLowerCase(); const name=String(a.name??'').trim().toLowerCase(); return !(id==='all'||code==='all'||code==='all area'||name==='all area'||name==='all'||name==='semua area');}).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+                {areas.filter((a) => !isAllAreaPlaceholder(a)).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
               </select>
             </label>
           )}
@@ -316,16 +324,17 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
           </button>
         </footer>
       </form>
-    </div>
+    </dialog>
   );
 }
 
 function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => void }) {
   const d = useDashboard();
+  const { say } = useOverlayActions();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
-  const { ref, titleId } = useDialog<HTMLFormElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -343,18 +352,18 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
         const updated = j.user as UserPublic;
         d.setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       }
-      d.say(`Password ${user.username} diperbarui dan akun diaktifkan.`);
+      say(`Password ${user.username} diperbarui dan akun diaktifkan.`);
       onClose();
     } catch (e) {
-      d.say(e instanceof Error ? e.message : "Gagal mengatur password.", true);
+      say(e instanceof Error ? e.message : "Gagal mengatur password.", true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <form ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <dialog {...dialogProps} className="modal-dialog is-narrow">
+      <form className="dialog-form" onSubmit={(e) => void submit(e)}>
         <header className="modal-head">
           <div>
             <h3 id={titleId}>{user.active ? "Reset password" : "Atur password"}</h3>
@@ -378,6 +387,6 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
           </button>
         </footer>
       </form>
-    </div>
+    </dialog>
   );
 }

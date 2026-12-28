@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { badge, countdown, fmtWIB, isOverdue } from "@/lib/sla";
 import { buildTeamMonitoring, type MonitoredTicket, type TeamMonitorGroup } from "@/lib/teamMonitoring";
-import { useDashboard } from "./DashboardContext";
+import { useDashboard, useOverlayActions } from "./DashboardContext";
 import { useLiveNow } from "./useLiveNow";
 import { EmptyState, Icon, Skeleton } from "./ui";
 
@@ -26,6 +26,7 @@ function ticketTone(i: MonitoredTicket["incident"], now: number) {
 
 function MonitorTicketRow({ ticket, now }: { ticket: MonitoredTicket; now: number }) {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const i = ticket.incident;
   const tone = ticketTone(i, now);
   const link = i.title && i.title !== "-" ? i.title : i.location !== "-" ? i.location : i.device !== "-" ? i.device : "Link belum tercatat";
@@ -35,7 +36,7 @@ function MonitorTicketRow({ ticket, now }: { ticket: MonitoredTicket; now: numbe
   return (
     <li className={`mon-ticket t-${tone}`}>
       <span className="tr-rail" aria-hidden="true" />
-      <button type="button" className="mon-ticket-main" onClick={() => d.setDetailId(i.id)} aria-label={`Buka detail tiket ${i.ticket}`}>
+      <button type="button" className="mon-ticket-main" onClick={() => overlay.setDetailId(i.id)} aria-label={`Buka detail tiket ${i.ticket}`}>
         <span className="mon-ticket-top">
           <b className="mono">{i.ticket}</b>
           <span className={`status-badge b-${tone}`}>{badge(i, now)}</span>

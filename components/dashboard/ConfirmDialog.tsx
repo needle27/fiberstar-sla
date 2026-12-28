@@ -19,18 +19,14 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
+  const { titleId, dialogProps } = useDialog(onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div
-        ref={ref}
-        className="alert-sheet"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={`${titleId}-desc`}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog
+      {...dialogProps}
+      className="modal-dialog is-alert"
+      aria-describedby={`${titleId}-desc`}
+    >
+      <div className="alert-sheet">
         <h3 id={titleId}>{title}</h3>
         <p id={`${titleId}-desc`}>{message}</p>
         <div className="alert-actions">
@@ -38,6 +34,6 @@ export function ConfirmDialog({
           <button type="button" className="btn" onClick={onClose} data-modal-initial-focus>Batal</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

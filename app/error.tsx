@@ -8,8 +8,8 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   }, [error]);
 
   return (
-    <main className="login-page">
-      <div className="login">
+    <main className="status-page">
+      <div className="status-card panel">
         <h1>Terjadi kesalahan</h1>
         <p>Halaman tidak dapat dimuat. Coba lagi, lalu muat ulang jika masalah berlanjut.</p>
         <button className="btn primary" onClick={reset}>

@@ -9,16 +9,18 @@ import {
   isOverdue,
   kpiAll,
   neededForSlaTarget,
+  pctText,
+  repairDurationSec,
   signedRemaining,
+  ticketStatus,
   totalPausedSec,
 } from "@/lib/sla";
 import { formatTeamDisplay, splitTeamCodes } from "@/lib/teams";
 import { parseLog, summarizeBottlenecks } from "@/lib/rfoAnalysis";
-import { repairDurationSec } from "@/lib/sla";
 import { areaLabel } from "@/lib/areas";
 import type { BottleneckTicket } from "@/lib/rfoAnalysis";
 import type { Incident, KpiPeriod } from "@/lib/types";
-import { useDashboard } from "../DashboardContext";
+import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { Icon, Skeleton } from "../ui";
 import "./dashboard-sla.css";
 
@@ -27,12 +29,6 @@ import "./dashboard-sla.css";
 const WIB = 7 * 3600_000;
 const nf1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat("id-ID");
-
-function pctText(v: number | null) {
-  if (v == null) return "—";
-  if (v === 100 || v === 0) return `${v}%`;
-  return `${nf1.format(v)}%`;
-}
 
 /** Durasi ringkas berbahasa Indonesia, mis. "2j 14m". */
 function dur(sec: number | null) {
@@ -84,13 +80,6 @@ function noTeam(i: Incident) {
 }
 function waitingRfo(i: Incident) {
   return !i.isResolved && i.restoredAt != null && !i.isArchived;
-}
-function ticketStatus(i: Incident) {
-  if (i.isArchived) return "Archived";
-  if (i.isResolved) return "Done";
-  if (i.isPaused) return "Hold";
-  if (i.restoredAt != null) return "Waiting RFO";
-  return "Running";
 }
 
 /* ---------- trend ---------- */
@@ -308,6 +297,7 @@ function BottleneckSummaryItem({
 
 export function DashboardPage() {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const router = useRouter();
   const canViewDashboard = d.me?.role === "SUPER_ADMIN" || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const [riskFilter, setRiskFilter] = useState<RiskKey>("all");
@@ -383,14 +373,14 @@ export function DashboardPage() {
         id: i.id,
         ticket: i.ticket || "-",
         site: i.title || i.location || "—",
-        team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teams),
+        team: nt ? "Belum ada tim" : formatTeamDisplay(i.tim, d.teamMap),
         codes: splitTeamCodes(i.tim).map((c) => c.toLowerCase()),
         reason, kendala, rem, tone, rank, kind, noTeam: nt, isHold: i.isPaused,
       });
     }
     rows.sort((a, b) => a.rank - b.rank || a.rem - b.rem);
     return rows;
-  }, [activeItems, d.now, d.teams]);
+  }, [activeItems, d.now, d.teamMap]);
 
   /** Tiket yang direkomendasikan untuk segera ditangani. */
   const focusRows = useMemo(() => queue.filter((r) => r.rank <= 1 || (r.noTeam && r.rank <= 3)).slice(0, 5), [queue]);
@@ -454,28 +444,42 @@ export function DashboardPage() {
 
   const trend = useMemo(() => buildTrend(d.periodItems, d.period, d.now), [d.periodItems, d.period, d.now]);
   const riskSpark = useMemo(() => {
-    // Tiket berisiko per hari (7 hari terakhir), untuk grafik mini kartu risiko.
-    const day = 86400000;
+    // Single-pass bucketing O(N) untuk grafik mini kartu risiko 7 hari terakhir.
+    const day = 86_400_000;
     const dd = new Date(d.now + WIB);
     const today = Date.UTC(dd.getUTCFullYear(), dd.getUTCMonth(), dd.getUTCDate()) - WIB;
-    const count = (pred: (i: Incident) => boolean) =>
-      Array.from({ length: 7 }, (_, k) => {
-        const s = today - (6 - k) * day;
-        return d.items.filter((i) => i.openedAt >= s && i.openedAt < s + day && pred(i)).length;
-      });
+    const firstDayStart = today - 6 * day;
+    const overdue = [0, 0, 0, 0, 0, 0, 0];
+    const critical = [0, 0, 0, 0, 0, 0, 0];
+    const rfo = [0, 0, 0, 0, 0, 0, 0];
+    const hold = [0, 0, 0, 0, 0, 0, 0];
+    const mttrSum = [0, 0, 0, 0, 0, 0, 0];
+    const mttrCnt = [0, 0, 0, 0, 0, 0, 0];
+    for (const i of d.items) {
+      const openIdx = Math.floor((i.openedAt - firstDayStart) / day);
+      if (openIdx >= 0 && openIdx < 7) {
+        if (signedRemaining(i, d.now) < 0) overdue[openIdx]++;
+        if (!i.isResolved && isCritical(i, d.now)) critical[openIdx]++;
+        if (i.restoredAt != null) rfo[openIdx]++;
+        if (totalPausedSec(i, d.now) > 0) hold[openIdx]++;
+      }
+      if (i.isResolved && i.resolvedAt != null) {
+        const resIdx = Math.floor((i.resolvedAt - firstDayStart) / day);
+        if (resIdx >= 0 && resIdx < 7) {
+          const sec = repairDurationSec(i);
+          if (sec != null) {
+            mttrSum[resIdx] += sec;
+            mttrCnt[resIdx]++;
+          }
+        }
+      }
+    }
     return {
-      overdue: count((i) => signedRemaining(i, d.now) < 0),
-      critical: count((i) => !i.isResolved && isCritical(i, d.now)),
-      rfo: count((i) => i.restoredAt != null),
-      hold: count((i) => totalPausedSec(i, d.now) > 0),
-      mttr: Array.from({ length: 7 }, (_, k) => {
-        const s = today - (6 - k) * day;
-        const durs = d.items
-          .filter((i) => i.isResolved && i.resolvedAt != null && i.resolvedAt >= s && i.resolvedAt < s + day)
-          .map((i) => repairDurationSec(i))
-          .filter((x): x is number => x != null);
-        return durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length / 60) : 0;
-      }),
+      overdue,
+      critical,
+      rfo,
+      hold,
+      mttr: mttrSum.map((sum, k) => (mttrCnt[k] ? Math.round(sum / mttrCnt[k] / 60) : 0)),
     };
   }, [d.items, d.now]);
 
@@ -652,7 +656,7 @@ export function DashboardPage() {
                 {bottleneck.byStage.length > 0 ? (
                   <ul className="dash-bn-list">
                     {bottleneck.byStage.map((s) => (
-                      <BottleneckSummaryItem key={s.key} label={s.label} count={s.count} tickets={s.tickets} onOpen={d.setDetailId} />
+                      <BottleneckSummaryItem key={s.key} label={s.label} count={s.count} tickets={s.tickets} onOpen={overlay.setDetailId} />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Durasi tahap belum dapat dianalisis.</p>}
@@ -662,7 +666,7 @@ export function DashboardPage() {
                 {bottleneck.byCategory.length > 0 ? (
                   <ul className="dash-bn-list">
                     {bottleneck.byCategory.map((c) => (
-                      <BottleneckSummaryItem key={c.category} label={c.category} count={c.count} tickets={c.tickets} onOpen={d.setDetailId} />
+                      <BottleneckSummaryItem key={c.category} label={c.category} count={c.count} tickets={c.tickets} onOpen={overlay.setDetailId} />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
@@ -696,7 +700,7 @@ export function DashboardPage() {
             <ul className="tj-rows">
               {filteredQueue.map((x) => (
                 <li key={x.id}>
-                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => d.setDetailId(x.id)} title={`${x.site} · ${x.ticket}`}>
+                  <button className={`tj-qrow ${riskFilter === "focus" ? "is-hl" : ""}`} onClick={() => overlay.setDetailId(x.id)} title={`${x.site} · ${x.ticket}`}>
                     <span className="tj-q-site">
                       <b className="tj-q-site-name">{x.site}</b>
                       <small className="tj-q-ticket">{x.ticket}</small>
@@ -749,7 +753,7 @@ export function DashboardPage() {
                 <ul className="tj-team-ticket-list">
                   {selectedTeamTickets.map((ticket) => (
                     <li key={ticket.id}>
-                      <button className="tj-team-ticket" onClick={() => d.setDetailId(ticket.id)}>
+                      <button className="tj-team-ticket" onClick={() => overlay.setDetailId(ticket.id)}>
                         <span className="tj-team-ticket-main">
                           <b>{ticket.title || ticket.location || "—"}</b>
                           <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>

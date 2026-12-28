@@ -1,57 +1,98 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import type { PointerEventHandler, ReactEventHandler } from "react";
 
-const FOCUSABLE = [
-  "button:not([disabled])",
-  "[href]",
-  "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
+export type UseDialogOptions = {
+  open?: boolean;
+  /**
+   * Jika true, klik luar backdrop menutup dialog hanya bila `pointerdown` DAN `pointerup`
+   * keduanya terjadi di luar kotak `<dialog>` (aman dari drag seleksi teks keluar modal).
+   * Form isian seperti DoneModal/EditModal menyetel `false` agar hanya ditutup via Batal/Esc.
+   */
+  lightDismiss?: boolean;
+};
 
-/** Fokus terkunci di dalam dialog, Escape menutup, dan fokus kembali ke pemicunya saat ditutup. */
-export function useDialog<T extends HTMLElement = HTMLDivElement>(onClose: () => void, open = true) {
-  const ref = useRef<T>(null);
+/**
+ * Mengelola elemen native `<dialog>` lewat `showModal()`:
+ * top-layer, backdrop, focus-trap, Escape (`cancel`), dan pengembalian fokus ditangani browser.
+ */
+export function useDialog(onClose: () => void, options: boolean | UseDialogOptions = true) {
+  const opts: UseDialogOptions = typeof options === "boolean" ? { open: options } : options;
+  const open = opts.open ?? true;
+  const lightDismiss = opts.lightDismiss ?? true;
+
+  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const downOutsideRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    const el = ref.current;
-    if (!el) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const items = () => Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
-    (el.querySelector<HTMLElement>("[data-modal-initial-focus]") ?? items()[0])?.focus();
+    const dialog = ref.current;
+    if (!dialog) return;
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeRef.current();
-        return;
+    if (open) {
+      const previous = document.activeElement as HTMLElement | null;
+      if (!dialog.open) {
+        dialog.showModal();
+        const initial = dialog.querySelector<HTMLElement>("[data-modal-initial-focus]");
+        if (initial) initial.focus();
       }
-      if (e.key !== "Tab") return;
-      const list = items();
-      if (!list.length) return;
-      const first = list[0];
-      const last = list[list.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !el.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !el.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      previous?.focus?.();
-    };
+      return () => {
+        if (dialog.open) dialog.close();
+        if (previous && previous.isConnected && !dialog.contains(previous)) {
+          previous.focus();
+        }
+      };
+    }
+
+    if (dialog.open) dialog.close();
   }, [open]);
 
-  return { ref, titleId };
+  const isOutside = (dialog: HTMLDialogElement, clientX: number, clientY: number) => {
+    const rect = dialog.getBoundingClientRect();
+    return (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    );
+  };
+
+  const onPointerDown: PointerEventHandler<HTMLDialogElement> = (e) => {
+    const dialog = ref.current;
+    if (!lightDismiss || !dialog || e.target !== dialog) {
+      downOutsideRef.current = false;
+      return;
+    }
+    downOutsideRef.current = isOutside(dialog, e.clientX, e.clientY);
+  };
+
+  const onPointerUp: PointerEventHandler<HTMLDialogElement> = (e) => {
+    const dialog = ref.current;
+    const startedOutside = downOutsideRef.current;
+    downOutsideRef.current = false;
+    if (!lightDismiss || !startedOutside || !dialog || e.target !== dialog) return;
+    if (isOutside(dialog, e.clientX, e.clientY)) {
+      closeRef.current();
+    }
+  };
+
+  const onCancel: ReactEventHandler<HTMLDialogElement> = (e) => {
+    e.preventDefault();
+    closeRef.current();
+  };
+
+  return {
+    ref,
+    titleId,
+    dialogProps: {
+      ref,
+      "aria-labelledby": titleId,
+      onCancel,
+      onPointerDown,
+      onPointerUp,
+    },
+  };
 }

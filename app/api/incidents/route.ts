@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { deleteIncidents, listAreas, listIncidents, listIncidentsDigest, listIncidentsForServer, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
+import { deleteIncidents, findIncidentsByIds, findIncidentsByTicketNumbers, listAreas, listIncidents, listIncidentsDigest, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser } from "@/lib/types";
 import { canDeleteTickets } from "@/lib/permissions";
 
@@ -84,9 +84,9 @@ export async function POST(req: Request) {
 
     // Guard server-side: nomor tiket/INC harus unik global (mencegah duplikat lintas area / data legacy tanpa areaId).
     // PIC hanya melihat area sendiri, jadi cek dilakukan terhadap seluruh namespace.
-    const allExisting = await listIncidentsForServer(null);
-    const byTicket = new Map<string, Incident>();
-    for (const it of allExisting) {
+    const existingRows = await findIncidentsByTicketNumbers(prepared.map((x) => x.ticket));
+    const byTicket = new Map<string, Pick<Incident, "id" | "ticket" | "areaId">>();
+    for (const it of existingRows) {
       const k = normTicket(it.ticket);
       if (k && k !== "-" && !byTicket.has(k)) byTicket.set(k, it);
     }
@@ -98,7 +98,9 @@ export async function POST(req: Request) {
         const sameArea = !!(existingArea && x.areaId && existingArea === x.areaId);
         const knownToUser = !!(existingArea && canAccessArea(session, existingArea));
         if (sameArea || knownToUser) {
-          return NextResponse.json({ error: "Konflik: nomor tiket sudah ada.", conflicts: [existing] }, { status: 409 });
+          // Kontrak API: `conflicts` berisi tiket lengkap; ambil hanya pada jalur konflik.
+          const [full] = await findIncidentsByIds([existing.id]);
+          return NextResponse.json({ error: "Konflik: nomor tiket sudah ada.", conflicts: full ? [full] : [] }, { status: 409 });
         }
         return NextResponse.json({ error: "Nomor tiket/INC sudah terdaftar (mungkin di area lain). Gunakan nomor lain atau minta admin memeriksa.", code: "DUPLICATE_TICKET" }, { status: 409 });
       }
@@ -146,9 +148,8 @@ export async function DELETE(req: Request) {
     const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));
     const ids = [...new Set(body.ids.map(String).filter(Boolean))];
-    // Build archive updates; only for existing rows. Missing IDs are ignored to keep idempotent behavior.
-    // We need stored rows for permission checks; fetch through store API by listing scoped is not enough.
-    const incidents = await listIncidentsRawForDelete();
+    // Hanya ambil baris yang diminta (bukan seluruh tabel) untuk pengecekan izin.
+    const incidents = await findIncidentsByIds(ids);
     const byId = new Map(incidents.map((i) => [i.id, i]));
     if (body.permanent === true) {
       if (!canDeleteTickets(session.role)) return forbidden();
@@ -194,10 +195,4 @@ export async function DELETE(req: Request) {
   } catch (e) {
     return fail(e);
   }
-}
-
-// Internal helper via store module boundary.
-async function listIncidentsRawForDelete(): Promise<Incident[]> {
-  const mod = await import("@/lib/store");
-  return mod.listIncidentsForServer();
 }

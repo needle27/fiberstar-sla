@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { isJakartaPerformanceTeam, splitTeamCodes, teamLabel } from "@/lib/teams";
-import { SLA_TARGET, formatDurationShort, kpiByTeam, resolvedCountsByTeam } from "@/lib/sla";
+import { SLA_TARGET, formatDurationShort, kpiByTeam, pctText, resolvedCountsByTeam, ticketStatus } from "@/lib/sla";
 import type { TeamKpi } from "@/lib/sla";
 import type { Incident, Team } from "@/lib/types";
-import { useDashboard } from "../DashboardContext";
+import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { TeamMonitor } from "../TeamMonitor";
 import { EmptyState, Icon, Skeleton } from "../ui";
 import { useDialog } from "../useDialog";
@@ -26,21 +26,8 @@ function newTeam(): Team {
   };
 }
 
-function ticketStatus(i: Incident) {
-  if (i.isArchived) return "Archived";
-  if (i.isResolved) return "Done";
-  if (i.isPaused) return "Hold";
-  if (i.restoredAt != null) return "Waiting RFO";
-  return "Running";
-}
-
 type TeamSpotlightKind = "sla" | "productivity" | "combined" | "weak";
 type TeamSpotlightEntry = TeamKpi & { completedCount: number; slaSample: number };
-
-function pctText(value: number | null) {
-  if (value == null) return "—";
-  return `${value.toFixed(value === 100 ? 0 : 1)}%`;
-}
 
 function TeamSpotlightCard({
   title, description, kind, entries, emptyText,
@@ -103,6 +90,7 @@ function TeamSpotlightCard({
 
 export function TeamsPage() {
   const d = useDashboard();
+  const overlay = useOverlayActions();
   const [tab, setTab] = useState<Tab>("ranking");
   const [showEmpty, setShowEmpty] = useState(false);
   const [editing, setEditing] = useState<Team | null>(null);
@@ -350,7 +338,7 @@ export function TeamsPage() {
                           <ul className="rank-ticket-list">
                             {tickets.map((ticket) => (
                               <li key={ticket.id}>
-                                <button className="rank-ticket-row" onClick={() => d.setDetailId(ticket.id)}>
+                                <button className="rank-ticket-row" onClick={() => overlay.setDetailId(ticket.id)}>
                                   <span className="rank-ticket-main">
                                     <b>{ticket.title || ticket.location || "—"}</b>
                                     <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
@@ -485,8 +473,7 @@ function TeamEditor({
   const [code, setCode] = useState(team.code);
   const [name, setName] = useState(team.name);
   const [members, setMembers] = useState(team.members ?? "");
-  const { ref, titleId } = useDialog<HTMLDivElement>(onClose);
-
+  const { titleId, dialogProps } = useDialog(onClose, { lightDismiss: false });
 
   function submit() {
     if (!code.trim()) return;
@@ -497,32 +484,29 @@ function TeamEditor({
   }
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
-      <div ref={ref} className="modal-sheet narrow" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <header className="modal-head">
-          <div>
-            <h3 id={titleId}>{isNew ? "Tim baru" : "Edit tim"}</h3>
-            <p className="modal-sub">Kode tim menghubungkan tiket dengan tim ini.</p>
-          </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
-        </header>
-        <div className="modal-body form-grid">
-          <label className="form-label">Kode tim
-            <input className="field" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Contoh: JKT-1" autoComplete="off" />
-          </label>
-          <label className="form-label">Nama tim
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama yang mudah dikenali" autoComplete="off" />
-          </label>
-          <label className="form-label">Anggota
-            <input className="field" value={members} onChange={(e) => setMembers(e.target.value)} placeholder="Daftar anggota / PIC" autoComplete="off" />
-          </label>
-
+    <dialog {...dialogProps} className="modal-dialog is-narrow">
+      <header className="modal-head">
+        <div>
+          <h3 id={titleId}>{isNew ? "Tim baru" : "Edit tim"}</h3>
+          <p className="modal-sub">Kode tim menghubungkan tiket dengan tim ini.</p>
         </div>
-        <footer className="modal-foot">
-          <button className="btn sm" onClick={onClose}>Batal</button>
-          <button className="btn primary sm" onClick={submit} disabled={!code.trim()}>Simpan</button>
-        </footer>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" size={18} /></button>
+      </header>
+      <div className="modal-body form-grid">
+        <label className="form-label">Kode tim
+          <input className="field" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Contoh: JKT-1" autoComplete="off" />
+        </label>
+        <label className="form-label">Nama tim
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama yang mudah dikenali" autoComplete="off" />
+        </label>
+        <label className="form-label">Anggota
+          <input className="field" value={members} onChange={(e) => setMembers(e.target.value)} placeholder="Daftar anggota / PIC" autoComplete="off" />
+        </label>
       </div>
-    </div>
+      <footer className="modal-foot">
+        <button type="button" className="btn sm" onClick={onClose}>Batal</button>
+        <button type="button" className="btn primary sm" onClick={submit} disabled={!code.trim()}>Simpan</button>
+      </footer>
+    </dialog>
   );
 }

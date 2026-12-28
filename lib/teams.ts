@@ -65,12 +65,28 @@ export function isJakartaPerformanceTeam(code: string, name = "") {
   return !EXCLUDED_PERFORMANCE_TEAM.test(`${normalizedCode} ${name}`.toUpperCase());
 }
 
-export function formatTeamDisplay(value: string | undefined | null, teams: Team[]): string {
+/** Peta kode tim (lowercase, trimmed) -> Team untuk lookup O(1). */
+export function buildTeamMap(teams: Team[]): ReadonlyMap<string, Team> {
+  const map = new Map<string, Team>();
+  for (const t of teams) {
+    const key = t.code.trim().toLowerCase();
+    if (key && !map.has(key)) map.set(key, t);
+  }
+  return map;
+}
+
+export function formatTeamDisplay(
+  value: string | undefined | null,
+  teams: Team[] | ReadonlyMap<string, Team>,
+): string {
   const codes = splitTeamCodes(value);
   if (!codes.length) return "—";
+  const isMap = !Array.isArray(teams);
   return codes.map((code) => {
     const key = code.toLowerCase();
-    const match = teams.find((t) => t.code.trim().toLowerCase() === key);
+    const match = isMap
+      ? teams.get(key)
+      : teams.find((t) => t.code.trim().toLowerCase() === key);
     if (!match) return code;
     const name = teamLabel(match).trim();
     return name && name.toLowerCase() !== key ? `${name} (${code})` : code;

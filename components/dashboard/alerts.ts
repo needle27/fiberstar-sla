@@ -69,3 +69,27 @@ export function currentAlertLevel(incident: Incident, now: number): AlertLevel |
   if (remaining <= 3600) return "60m";
   return null;
 }
+
+const ALERT_MAX_INTERVAL_MS = 15_000;
+const ALERT_MIN_INTERVAL_MS = 250;
+
+/**
+ * Hitung waktu tunggu (ms) terdekat menuju transisi ambang SLA berikutnya (3600s, 1800s, 0s)
+ * dari tiket yang masih berjalan, dengan fallback maksimum 15 detik.
+ */
+export function msUntilNextAlert(incidents: Incident[], now: number): number {
+  let minMs = ALERT_MAX_INTERVAL_MS;
+  for (const incident of incidents) {
+    if (incident.isResolved || incident.isPaused || incident.isArchived) continue;
+    const remaining = signedRemaining(incident, now);
+    let deltaSec = Infinity;
+    if (remaining > 3600) deltaSec = remaining - 3600;
+    else if (remaining > 1800) deltaSec = remaining - 1800;
+    else if (remaining > 0) deltaSec = remaining;
+    if (Number.isFinite(deltaSec)) {
+      const targetMs = Math.ceil(deltaSec * 1000) + 100;
+      if (targetMs < minMs) minMs = targetMs;
+    }
+  }
+  return Math.max(ALERT_MIN_INTERVAL_MS, Math.min(ALERT_MAX_INTERVAL_MS, minMs));
+}
