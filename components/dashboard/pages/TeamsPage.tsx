@@ -6,10 +6,11 @@ import { SLA_TARGET, formatDurationShort, kpiByTeam, resolvedCountsByTeam } from
 import type { TeamKpi } from "@/lib/sla";
 import type { Incident, Team } from "@/lib/types";
 import { useDashboard } from "../DashboardContext";
+import { TeamMonitor } from "../TeamMonitor";
 import { EmptyState, Icon, Skeleton } from "../ui";
 import { useDialog } from "../useDialog";
 
-type Tab = "ranking" | "kelola";
+type Tab = "ranking" | "monitoring" | "kelola";
 
 function newTeam(): Team {
   const ts = Date.now();
@@ -230,13 +231,18 @@ export function TeamsPage() {
         <button role="tab" aria-selected={tab === "ranking"} className={`tab${tab === "ranking" ? " on" : ""}`} onClick={() => setTab("ranking")}>
           Ranking
         </button>
+        <button role="tab" aria-selected={tab === "monitoring"} className={`tab${tab === "monitoring" ? " on" : ""}`} onClick={() => setTab("monitoring")}>
+          Monitoring
+        </button>
         <button role="tab" aria-selected={tab === "kelola"} className={`tab${tab === "kelola" ? " on" : ""}`} onClick={() => setTab("kelola")}>
           Kelola tim
           {duplicates.length > 0 && <span className="tab-alert" title="Kode tim duplikat ditemukan" />}
         </button>
       </div>
 
-      {tab === "ranking" ? (
+      {tab === "monitoring" ? (
+        <TeamMonitor />
+      ) : tab === "ranking" ? (
         <>
           <div className="section-toolbar">
             <div>

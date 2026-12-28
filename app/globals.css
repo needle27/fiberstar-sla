@@ -1353,6 +1353,60 @@ body { letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
   .boot-copy h1 { font-size: 25px; }
 }
 
+/* ---------- Team monitoring ---------- */
+.monitor-page { display: grid; gap: 14px; min-width: 0; }
+.mon-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mon-stat { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); min-width: 0; }
+.mon-stat span { color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.mon-stat b { font-family: var(--mono); font-size: 24px; line-height: 1; }
+.mon-stat.is-progress b { color: var(--brand); }
+.mon-stat.is-idle b { color: var(--ink-2); }
+.mon-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.mon-controls .seg { flex-wrap: wrap; }
+.mon-controls .search-box.compact { flex: 0 1 280px; }
+.mon-list { display: grid; gap: 10px; min-width: 0; }
+.mon-team { min-width: 0; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 14px; background: var(--surface); }
+.mon-team.is-idle { border-left-color: var(--line-strong); }
+.mon-team-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.mon-team-id { min-width: 0; display: grid; gap: 2px; }
+.mon-team-id h3 { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.mon-team-id p { color: var(--ink-3); font-size: 11px; overflow-wrap: anywhere; }
+.mon-status { flex: none; display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.mon-status.is-progress { background: var(--brand-tint); color: var(--brand); }
+.mon-status.is-idle { background: var(--hover); color: var(--ink-2); }
+.mon-ticket-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.mon-ticket { position: relative; display: flex; align-items: stretch; gap: 8px; min-width: 0; padding: 9px 9px 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); overflow: hidden; }
+.mon-ticket .tr-rail { width: 3px; border-radius: 0; }
+.mon-ticket-main { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.mon-ticket-main:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+.mon-ticket-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.mon-ticket-top b { font-size: 12px; overflow-wrap: anywhere; }
+.mon-link { font-size: 12.5px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.mon-tech { color: var(--ink-2); font-size: 10.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.mon-update { display: -webkit-box; overflow: hidden; color: var(--ink-2); font-size: 10.5px; line-height: 1.4; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mon-update b { color: var(--ink-3); font-weight: 600; }
+.mon-ticket-side { flex: none; min-width: 96px; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 5px; }
+.mon-timer { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.mon-timer.is-over { color: var(--crit); }
+.mon-ago { color: var(--ink-3); font-size: 10px; white-space: nowrap; }
+.mon-held { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mon-held-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.mon-held-head span { font-family: var(--mono); font-weight: 600; }
+.mon-idle-note { color: var(--ink-3); font-size: 11.5px; }
+@media (max-width: 767px) {
+  .mon-summary { gap: 8px; }
+  .mon-stat { padding: 11px; }
+  .mon-stat b { font-size: 21px; }
+  .mon-controls { align-items: stretch; }
+  .mon-controls .seg { width: 100%; }
+  .mon-controls .seg-btn { flex: 1; min-width: 0; padding: 0 6px; font-size: 11.5px; }
+  .mon-controls .search-box.compact { flex: 1 1 100%; max-width: none; }
+  .mon-team { padding: 12px; }
+  .mon-ticket { flex-direction: column; gap: 8px; padding: 10px 10px 10px 12px; }
+  .mon-ticket-side { width: 100%; min-width: 0; flex-direction: row; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+  .mon-ago { margin-right: auto; }
+}
+
 .bottom-nav.no-dashboard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* Layar tunggu pindah halaman (di dalam area konten, sidebar tetap tampil). */

@@ -1,0 +1,88 @@
+import type { Incident, Team } from "./types";
+import { parseLog } from "./rfoAnalysis";
+import { activeTeams, splitTeamCodes, teamLabel } from "./teams";
+
+export type MonitorUpdate = { at: number | null; text: string };
+
+export type MonitoredTicket = {
+  incident: Incident;
+  update: MonitorUpdate | null;
+};
+
+export type TeamMonitorGroup = {
+  code: string;
+  label: string;
+  members: string;
+  status: "progress" | "idle";
+  tickets: MonitoredTicket[];
+  held: MonitoredTicket[];
+};
+
+export type TeamMonitoring = {
+  groups: TeamMonitorGroup[];
+  total: number;
+  progress: number;
+  idle: number;
+};
+
+function latestUpdate(i: Incident): MonitorUpdate | null {
+  const entries = parseLog(i);
+  for (let k = entries.length - 1; k >= 0; k--) {
+    if (entries[k].msg.trim()) return { at: entries[k].at, text: entries[k].msg.trim() };
+  }
+  const raw = [...(i.actionItems ?? [])].reverse().find((item) => String(item).trim());
+  return raw ? { at: null, text: String(raw).trim() } : null;
+}
+
+export function buildTeamMonitoring(incidents: Incident[], teams: Team[]): TeamMonitoring {
+  const groups = new Map<string, TeamMonitorGroup>();
+
+  for (const team of activeTeams(teams)) {
+    const code = team.code.trim();
+    const key = code.toLowerCase();
+    if (!code || groups.has(key)) continue;
+    groups.set(key, {
+      code,
+      label: teamLabel(team),
+      members: (team.members ?? "").trim(),
+      status: "idle",
+      tickets: [],
+      held: [],
+    });
+  }
+
+  for (const incident of incidents) {
+    if (incident.isResolved || incident.isArchived) continue;
+    const codes = splitTeamCodes(incident.tim);
+    if (!codes.length) continue;
+    const monitored: MonitoredTicket = { incident, update: latestUpdate(incident) };
+    const isHeld = incident.isPaused || incident.restoredAt != null;
+
+    for (const code of codes) {
+      const key = code.toLowerCase();
+      let group = groups.get(key);
+      if (!group) {
+        group = { code, label: code, members: "", status: "idle", tickets: [], held: [] };
+        groups.set(key, group);
+      }
+      if (isHeld) group.held.push(monitored);
+      else group.tickets.push(monitored);
+    }
+  }
+
+  const list = [...groups.values()].map((group) => {
+    group.tickets.sort((a, b) => a.incident.openedAt - b.incident.openedAt);
+    group.held.sort((a, b) => a.incident.openedAt - b.incident.openedAt);
+    return { ...group, status: group.tickets.length > 0 ? "progress" as const : "idle" as const };
+  }).sort((a, b) => {
+    if (a.status !== b.status) return a.status === "progress" ? -1 : 1;
+    if (a.status === "progress" && a.tickets.length && b.tickets.length) {
+      const opened = a.tickets[0].incident.openedAt - b.tickets[0].incident.openedAt;
+      if (opened !== 0) return opened;
+    }
+    return a.label.localeCompare(b.label);
+  });
+
+  const progress = list.filter((group) => group.status === "progress").length;
+  return { groups: list, total: list.length, progress, idle: list.length - progress };
+}
