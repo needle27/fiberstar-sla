@@ -30,6 +30,7 @@ const closeLogText = /\b(?:tt\s*closed?|tiket\s*closed?|closed|clear|resolved|so
 // "done"/"selesai" hanya menandai penutupan bila berdiri sendiri ("Team done"),
 // bukan frasa seperti "Team done kordinasi dengan user" yang hanya progres.
 const doneOnlyText = /^(?:team|tiket|tt)?\s*(?:done|finish(?:ed)?|selesai|complete[d]?)\s*[.!]*$/i;
+const explicitTtCloseRe = /\b(?:tt\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|tiket\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|close\s*tt)\b/i;
 const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 // "TT release" = tiket mulai (SLA dimulai). "link up" = link sudah up (SLA berhenti, tunggu RFO).
 const ttReleaseRe = /\btt\s*release\b/i;
@@ -277,7 +278,7 @@ function parseBlock(block: string, now: number): Incident | null {
     if (latest === null || ts > latest) latest = ts;
     if (ttReleaseRe.test(msg) && (ttReleaseAt === null || ts < ttReleaseAt)) ttReleaseAt = ts;
     if (linkUpRe.test(msg) && (linkUpAt === null || ts > linkUpAt)) linkUpAt = ts;
-    if ((closeLogText.test(msg) || doneOnlyText.test(msg)) && !closeJbText.test(msg)) {
+    if ((closeLogText.test(msg) || doneOnlyText.test(msg) || explicitTtCloseRe.test(msg)) && !closeJbText.test(msg)) {
       if (explicitCloseLog === null || ts > explicitCloseLog) explicitCloseLog = ts;
     }
   };
@@ -300,6 +301,17 @@ function parseBlock(block: string, now: number): Incident | null {
       const online = parseInt(onuSummary[1], 10);
       const total = parseInt(onuSummary[2], 10);
       if (total > online) onuSummaryImpact += total - online;
+    }
+
+    const normalizedLine = t.replace(/[*_`]/g, "").trim();
+    const explicitClose = normalizedLine.match(/^(?:(?:tt|tiket)\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|close\s*tt)\b\s*(?:[:\-–]|dengan\b)?\s*(.*)$/i);
+    if (explicitClose) {
+      const detail = explicitClose[1].trim();
+      actionItems.push(detail ? `TT close — ${detail}` : "TT close");
+      bodyClosed = true;
+      if (section !== "complaints") section = "actions";
+      lastKey = null;
+      return;
     }
 
     if (closedMarker.test(t)) {
@@ -515,6 +527,7 @@ function parseBlock(block: string, now: number): Incident | null {
   // Hanya close/closed yang menyelesaikan tiket. Link up (UP) hanya menghentikan SLA: menunggu RFO.
   const isResolved =
     bodyClosed ||
+    explicitCloseLog !== null ||
     ["CLOSED", "CLOSE", "RESOLVED", "SOLVED", "CLEAR", "DONE"].includes(status) ||
     headerTag === "CLOSED";
   if (bodyClosed) status = "CLOSED";
