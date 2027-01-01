@@ -9,15 +9,15 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          background: "#f6f3ef",
-          color: "#1a1613",
-          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+          background: "#F7F7F9",
+          color: "#121316",
+          fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
           padding: 20,
         }}
       >
         <div style={{ maxWidth: 360, textAlign: "center" }}>
           <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Terjadi kesalahan</h1>
-          <p style={{ margin: "0 0 16px", color: "#57504a", fontSize: 14 }}>
+          <p style={{ margin: "0 0 16px", color: "#5B5E66", fontSize: 14 }}>
             Aplikasi gagal dimuat. Muat ulang halaman atau coba lagi.
           </p>
           <button
@@ -26,7 +26,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
               border: 0,
               borderRadius: 10,
               padding: "10px 16px",
-              background: "#c2410c",
+              background: "#F2541B",
               color: "#fff",
               fontWeight: 600,
               cursor: "pointer",
@@ -35,7 +35,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             Coba lagi
           </button>
           {error.digest && (
-            <p style={{ marginTop: 12, fontSize: 12, color: "#948c82" }}>Kode referensi: {error.digest}</p>
+            <p style={{ marginTop: 12, fontSize: 12, color: "#747780" }}>Kode referensi: {error.digest}</p>
           )}
         </div>
       </body>

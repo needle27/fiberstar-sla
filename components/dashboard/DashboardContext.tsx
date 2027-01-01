@@ -367,7 +367,7 @@ export function DashboardProvider({
       // Ikutkan strip status bar (meta theme-color) dengan tema aplikasi.
       // Warnanya = --glass terkomposit di atas --canvas, agar menyatu dengan header.
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", dark ? "#1C1C1E" : "#F9F9FB");
+      if (meta) meta.setAttribute("content", dark ? "#121316" : "#F7F7F9");
     };
     apply();
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* abaikan */ }

@@ -237,9 +237,16 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
 function BrandGlyph({ size = 28 }: { size?: number }) {
   return (
     <span className="fo-glyph" aria-hidden="true">
-      <svg viewBox="0 0 36 36" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 7v22M8 12v4a5 5 0 0 0 5 5h10a5 5 0 0 0 5-5v-4" />
-        <path d="m18 7-2.3 2.7M18 7l2.3 2.7M8 12l-1.5 2M8 12l1.5 2M28 12l-1.5 2M28 12l1.5 2" />
+      <svg viewBox="0 0 36 36" width={size} height={size} fill="none">
+        <g stroke="currentColor" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 9.7V31" />
+          <path d="M7.5 10.5v6.3c0 6 4.1 9.4 10.5 9.4s10.5-3.4 10.5-9.4v-6.3" />
+        </g>
+        <g fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+          <path d="M18 3.3l5.3 7.2H12.7z" />
+          <path d="M7.5 5.7l5.1 6.6H2.4z" />
+          <path d="M28.5 5.7l5.1 6.6h-10.2z" />
+        </g>
       </svg>
     </span>
   );

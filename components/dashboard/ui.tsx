@@ -30,12 +30,47 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 export function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v18" />
-        <path d="M5 7v3a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4V7" />
-        <path d="M12 3l-2 2.5M12 3l2 2.5M5 7l-1.5 2M5 7l1.5 2M19 7l-1.5 2M19 7l1.5 2" />
+      <svg viewBox="0 0 24 24" fill="none">
+        <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 6.5V21" />
+          <path d="M5 7v4.2c0 4 2.7 6.3 7 6.3s7-2.3 7-6.3V7" />
+        </g>
+        <g fill="currentColor" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+          <path d="M12 2.2l3.5 4.8h-7z" />
+          <path d="M5 3.8L8.4 8.2H1.6z" />
+          <path d="M19 3.8l3.4 4.4h-6.8z" />
+        </g>
       </svg>
     </span>
+  );
+}
+
+export function BrandLoader({ overlay = false, label = "Memuat halaman" }: { overlay?: boolean; label?: string }) {
+  if (overlay) {
+    return (
+      <div className="brand-loader brand-loader-overlay" role="status" aria-live="polite" aria-label={label}>
+        <div className="brand-loader-head">
+          <span className="brand-loader-brand">
+            <BrandMark />
+            <span>TRIDENT <b>JKT</b></span>
+          </span>
+          <div className="brand-loader-progress" aria-hidden="true"><i /></div>
+        </div>
+        <div className="brand-loader-center">
+          <span className="brand-loader-mark"><BrandMark /></span>
+          <p className="brand-loader-copy">{label}</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="brand-loader brand-loader-route" role="status" aria-live="polite" aria-label={label}>
+      <div className="brand-loader-progress" aria-hidden="true"><i /></div>
+      <div className="brand-loader-inline">
+        <BrandMark />
+        <span>{label}</span>
+      </div>
+    </div>
   );
 }
 

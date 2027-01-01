@@ -1,44 +1,41 @@
-// Membuat ulang ikon PNG PWA (oranye FiberStar + trident putih) tanpa dependensi.
-// Bentuk diambil dari public/icon.svg, digambar raster lalu ditulis sebagai PNG.
+// Membuat ulang ikon PNG PWA (oranye Trident + trident putih) tanpa dependensi.
+// Bentuk mengikuti public/icon.svg, digambar raster lalu ditulis sebagai PNG.
 import { deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 
-const BG = [234, 88, 12];   // #ea580c
-const FG = [255, 255, 255]; // putih, sama dengan icon.svg
+const BG = [241, 90, 36];    // #f15a24
+const FG = [255, 255, 255];  // putih, sama dengan icon.svg
 
 const VIEW = 512;
-const STROKE = 32;
+const STROKE = 56;
 const HALF = STROKE / 2;
 
-const STEM = { x1: 256, y1: 92, x2: 256, y2: 420 };
-const ARMS = [
-  { x1: 132, y1: 152, x2: 132, y2: 212 },
-  { x1: 380, y1: 152, x2: 380, y2: 212 },
-];
-const ARROWS = [
-  { x1: 256, y1: 92, x2: 222, y2: 134 },
-  { x1: 256, y1: 92, x2: 290, y2: 134 },
-  { x1: 132, y1: 152, x2: 104, y2: 188 },
-  { x1: 132, y1: 152, x2: 160, y2: 188 },
-  { x1: 380, y1: 152, x2: 352, y2: 188 },
-  { x1: 380, y1: 152, x2: 408, y2: 188 },
+const SEGMENTS = [
+  { x1: 256, y1: 140, x2: 256, y2: 430 },
+  { x1: 132, y1: 170, x2: 132, y2: 220 },
+  { x1: 380, y1: 170, x2: 380, y2: 220 },
 ];
 
-// Cangkir: busur elips dari kiri (132,212) lewat bawah (256,308) ke kanan (380,212).
-const CUP = { cx: 256, cy: 212, rx: 124, ry: 96, steps: 64 };
-const CUP_SEGMENTS = [];
-for (let i = 0; i < CUP.steps; i++) {
-  const a0 = (Math.PI * i) / CUP.steps;
-  const a1 = (Math.PI * (i + 1)) / CUP.steps;
-  CUP_SEGMENTS.push({
-    x1: CUP.cx - CUP.rx * Math.cos(a0),
-    y1: CUP.cy + CUP.ry * Math.sin(a0),
-    x2: CUP.cx - CUP.rx * Math.cos(a1),
-    y2: CUP.cy + CUP.ry * Math.sin(a1),
-  });
+function addCubic(p0, p1, p2, p3, steps = 24) {
+  let prev = p0;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    const x = u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0];
+    const y = u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1];
+    SEGMENTS.push({ x1: prev[0], y1: prev[1], x2: x, y2: y });
+    prev = [x, y];
+  }
 }
 
-const SHAPES = [STEM, ...ARMS, ...ARROWS, ...CUP_SEGMENTS];
+addCubic([132, 220], [132, 305], [190, 330], [256, 330]);
+addCubic([256, 330], [322, 330], [380, 305], [380, 220]);
+
+const TRIANGLES = [
+  [[256, 60], [328, 164], [184, 164]],
+  [[132, 96], [200, 192], [64, 192]],
+  [[380, 96], [448, 192], [312, 192]],
+];
 
 function distToSeg(px, py, s) {
   const dx = s.x2 - s.x1;
@@ -51,8 +48,22 @@ function distToSeg(px, py, s) {
 
 function inkAt(x, y) {
   let d = Infinity;
-  for (const s of SHAPES) d = Math.min(d, distToSeg(x, y, s));
+  for (const s of SEGMENTS) d = Math.min(d, distToSeg(x, y, s));
   return d;
+}
+
+function insideTriangle(px, py, tri) {
+  const [[x1, y1], [x2, y2], [x3, y3]] = tri;
+  const d1 = (px - x2) * (y1 - y2) - (x1 - x2) * (py - y2);
+  const d2 = (px - x3) * (y2 - y3) - (x2 - x3) * (py - y3);
+  const d3 = (px - x1) * (y3 - y1) - (x3 - x1) * (py - y1);
+  const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+  const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(hasNeg && hasPos);
+}
+
+function isFilled(x, y) {
+  return TRIANGLES.some((tri) => insideTriangle(x, y, tri));
 }
 
 function render(size) {
@@ -67,7 +78,9 @@ function render(size) {
         for (const ox of samples) {
           const sx = (x + 0.5 + ox) * scale;
           const sy = (y + 0.5 + oy) * scale;
-          cover += Math.max(0, Math.min(1, (HALF + 0.5 * scale - inkAt(sx, sy)) / scale));
+          const strokeInk = Math.max(0, Math.min(1, (HALF + 0.5 * scale - inkAt(sx, sy)) / scale));
+          const fillInk = isFilled(sx, sy) ? 1 : 0;
+          cover += Math.max(strokeInk, fillInk);
         }
       }
       const ink = cover / 4;

@@ -1,4 +1,5 @@
 import type { Incident } from "@/lib/types";
+import { ICON_VERSION } from "@/lib/version";
 import { signedRemaining } from "@/lib/sla";
 
 export type AlertLevel = "60m" | "30m" | "over";
@@ -54,7 +55,7 @@ export function playAlertTone(kind: "confirm" | AlertLevel) {
 export function notifyBrowser(title: string, body: string) {
   try {
     if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      new Notification(title, { body, icon: "/icon-192.png", tag: title });
+      new Notification(title, { body, icon: `/icon-192.png?v=${ICON_VERSION}`, tag: title });
     }
   } catch {
     // Some browsers do not support the Notification constructor in this context.

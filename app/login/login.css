@@ -3,11 +3,11 @@
    FiberStar orange on the fiber field and the single CTA. */
 
 .fo-page {
-  --ink: #f6f3ef;
-  --ink-2: rgba(246, 243, 239, 0.62);
-  --ink-3: rgba(246, 243, 239, 0.4);
-  --orange: #f37021;
-  --orange-soft: rgba(243, 112, 33, 0.16);
+  --ink: #F5F6F8;
+  --ink-2: rgba(245, 246, 248, 0.68);
+  --ink-3: rgba(245, 246, 248, 0.44);
+  --orange: #F2541B;
+  --orange-soft: rgba(242, 84, 27, 0.16);
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
   position: fixed;
   inset: 0;
@@ -25,9 +25,9 @@
     calc(env(safe-area-inset-top) + clamp(12px, 2.2vh, 20px))
     clamp(16px, 4vw, 34px)
     calc(env(safe-area-inset-bottom) + clamp(12px, 2.2vh, 18px));
-  background: #0d0d0f;
+  background: #121316;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -50,8 +50,8 @@
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(58% 44% at 22% 6%, rgba(243, 112, 33, 0.17), transparent 68%),
-    radial-gradient(46% 40% at 88% 92%, rgba(243, 112, 33, 0.1), transparent 70%),
+    radial-gradient(58% 44% at 22% 6%, rgba(242, 84, 27, 0.17), transparent 68%),
+    radial-gradient(46% 40% at 88% 92%, rgba(242, 84, 27, 0.1), transparent 70%),
     radial-gradient(40% 34% at 96% 4%, rgba(0, 180, 216, 0.07), transparent 72%);
 }
 .fo-veil {
@@ -75,6 +75,7 @@
   animation: fo-in 900ms var(--spring) 40ms both;
 }
 .fo-top-name {
+  font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.06em;
@@ -82,8 +83,8 @@
 }
 .fo-glyph {
   display: inline-flex;
-  color: var(--orange);
-  filter: drop-shadow(0 0 10px rgba(243, 112, 33, 0.45));
+  color: #FFFFFF;
+  filter: none;
 }
 
 /* ---------- Stage and card ---------- */
@@ -121,7 +122,7 @@
     rgba(255, 255, 255, 0.62) 0%,
     rgba(255, 255, 255, 0.12) 26%,
     rgba(255, 255, 255, 0.03) 52%,
-    rgba(243, 112, 33, 0.28) 100%
+    rgba(242, 84, 27, 0.28) 100%
   );
   mask: linear-gradient(#000, #000) content-box, linear-gradient(#000, #000);
   mask-composite: exclude;
@@ -137,7 +138,7 @@
   border-radius: inherit;
   background:
     linear-gradient(158deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022) 46%, rgba(255, 255, 255, 0.045)),
-    rgba(18, 17, 20, 0.55);
+    rgba(26, 28, 32, 0.78);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow:
@@ -173,6 +174,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   color: var(--ink-2);
+  font-family: var(--mono);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.13em;
@@ -183,13 +185,14 @@
   height: 5px;
   border-radius: 50%;
   background: var(--orange);
-  box-shadow: 0 0 0 3px rgba(243, 112, 33, 0.18), 0 0 10px rgba(243, 112, 33, 0.7);
+  box-shadow: 0 0 0 3px rgba(242, 84, 27, 0.18), 0 0 10px rgba(242, 84, 27, 0.7);
   animation: fo-pulse 3.4s ease-in-out infinite;
 }
 .fo-title {
   display: grid;
   gap: 1px;
   margin: 0;
+  font-family: var(--display);
   font-size: clamp(29px, 7.6vw, 37px);
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -240,16 +243,17 @@
 .fo-metrics .fo-metric:nth-child(1) { animation-delay: 520ms; }
 .fo-metrics .fo-metric:nth-child(2) { animation-delay: 580ms; }
 .fo-metric:hover {
-  border-color: rgba(243, 112, 33, 0.34);
-  box-shadow: 0 0 0 1px rgba(243, 112, 33, 0.1), 0 8px 26px rgba(243, 112, 33, 0.1);
+  border-color: rgba(242, 84, 27, 0.34);
+  box-shadow: 0 0 0 1px rgba(242, 84, 27, 0.1), 0 8px 26px rgba(242, 84, 27, 0.1);
 }
 .fo-metric:active {
   transform: scale(0.96);
-  border-color: rgba(243, 112, 33, 0.5);
-  box-shadow: 0 0 24px rgba(243, 112, 33, 0.28);
+  border-color: rgba(242, 84, 27, 0.5);
+  box-shadow: 0 0 24px rgba(242, 84, 27, 0.28);
 }
 .fo-metric-label {
   display: block;
+  font-family: var(--mono);
   color: var(--ink-3);
   font-size: 9px;
   font-weight: 600;
@@ -285,14 +289,14 @@
   border-radius: 15px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 42%),
-    linear-gradient(180deg, #f8843a, #ef6815);
-  color: #1a0b03;
+    linear-gradient(180deg, #FF7A3D, #F2541B);
+  color: #FFFFFF;
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0.01em;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 10px 30px rgba(243, 112, 33, 0.24);
+    0 10px 30px rgba(242, 84, 27, 0.24);
   transition: transform 280ms var(--spring), box-shadow 320ms var(--spring), filter 220ms var(--spring);
   animation: fo-in 900ms var(--spring) 640ms both;
 }
@@ -300,14 +304,14 @@
   filter: brightness(1.05);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 14px 38px rgba(243, 112, 33, 0.34);
+    0 14px 38px rgba(242, 84, 27, 0.34);
 }
 .fo-cta:active {
   transform: scale(0.96);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 0 34px rgba(243, 112, 33, 0.5),
-    0 0 0 1px rgba(243, 112, 33, 0.4);
+    0 0 34px rgba(242, 84, 27, 0.5),
+    0 0 0 1px rgba(242, 84, 27, 0.4);
 }
 .fo-cta:disabled {
   opacity: 0.55;
@@ -320,7 +324,7 @@
 .fo-modal-close:focus-visible,
 .fo-input:focus-visible,
 .fo-password-toggle:focus-visible {
-  outline: 2px solid rgba(243, 112, 33, 0.8);
+  outline: 2px solid rgba(242, 84, 27, 0.8);
   outline-offset: 3px;
 }
 
@@ -359,7 +363,7 @@
   padding: clamp(18px, 3vh, 24px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 22px;
-  background: linear-gradient(158deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), rgba(17, 16, 19, 0.9);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), rgba(26, 28, 32, 0.94);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 26px 70px rgba(0, 0, 0, 0.6);
@@ -379,7 +383,7 @@
   color: var(--ink-2);
   transition: transform 240ms var(--spring), color 200ms ease, border-color 200ms ease;
 }
-.fo-modal-close:hover { color: var(--ink); border-color: rgba(243, 112, 33, 0.5); transform: rotate(90deg); }
+.fo-modal-close:hover { color: var(--ink); border-color: rgba(242, 84, 27, 0.5); transform: rotate(90deg); }
 @media (pointer: coarse) {
   .fo-modal-close { width: 44px; height: 44px; }
 }
@@ -393,6 +397,7 @@
 }
 .fo-modal h2 {
   margin: 12px 0 0;
+  font-family: var(--display);
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -411,6 +416,7 @@
 .fo-field {
   display: grid;
   gap: 5px;
+  font-family: var(--mono);
   color: var(--ink-2);
   font-size: 10.5px;
   font-weight: 600;
@@ -435,9 +441,9 @@
 .fo-password input::placeholder { color: rgba(246, 243, 239, 0.3); }
 .fo-input:focus,
 .fo-password input:focus {
-  border-color: rgba(243, 112, 33, 0.65);
+  border-color: rgba(242, 84, 27, 0.65);
   background: rgba(255, 255, 255, 0.07);
-  box-shadow: 0 0 0 3px rgba(243, 112, 33, 0.14);
+  box-shadow: 0 0 0 3px rgba(242, 84, 27, 0.14);
 }
 .fo-password { position: relative; display: block; }
 .fo-password input { padding-right: 44px; }
@@ -552,18 +558,18 @@
 
 /* ---------- Follow the saved dashboard theme ---------- */
 :root[data-theme="light"] .fo-page {
-  --ink: #17130f;
-  --ink-2: #57504a;
-  --ink-3: #756d64;
-  --orange: #c2410c;
-  --orange-soft: rgba(194, 65, 12, 0.1);
-  background: #f7f7f5;
+  --ink: #121316;
+  --ink-2: rgba(18, 19, 22, 0.68);
+  --ink-3: rgba(18, 19, 22, 0.46);
+  --orange: #F2541B;
+  --orange-soft: rgba(242, 84, 27, 0.1);
+  background: #F7F7F9;
   color: var(--ink);
 }
 :root[data-theme="light"] .fo-ambient {
   background:
-    radial-gradient(58% 44% at 22% 6%, rgba(194, 65, 12, 0.09), transparent 68%),
-    radial-gradient(46% 40% at 88% 92%, rgba(194, 65, 12, 0.055), transparent 70%),
+    radial-gradient(58% 44% at 22% 6%, rgba(242, 84, 27, 0.09), transparent 68%),
+    radial-gradient(46% 40% at 88% 92%, rgba(242, 84, 27, 0.055), transparent 70%),
     radial-gradient(40% 34% at 96% 4%, rgba(0, 150, 180, 0.035), transparent 72%);
 }
 :root[data-theme="light"] .fo-veil {
@@ -572,7 +578,8 @@
     linear-gradient(180deg, rgba(247, 247, 245, 0.14) 0%, transparent 24%, transparent 76%, rgba(247, 247, 245, 0.32) 100%);
 }
 :root[data-theme="light"] .fo-glyph {
-  filter: drop-shadow(0 0 8px rgba(194, 65, 12, 0.2));
+  color: #F2541B;
+  filter: none;
 }
 :root[data-theme="light"] .fo-card::before {
   background: linear-gradient(
@@ -580,7 +587,7 @@
     rgba(255, 255, 255, 0.96) 0%,
     rgba(28, 24, 18, 0.12) 30%,
     rgba(28, 24, 18, 0.035) 58%,
-    rgba(194, 65, 12, 0.26) 100%
+    rgba(242, 84, 27, 0.26) 100%
   );
 }
 :root[data-theme="light"] .fo-card-glass {
@@ -607,7 +614,7 @@
   background: rgba(255, 255, 255, 0.58);
 }
 :root[data-theme="light"] .fo-badge-dot {
-  box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.12), 0 0 10px rgba(194, 65, 12, 0.38);
+  box-shadow: 0 0 0 3px rgba(242, 84, 27, 0.12), 0 0 10px rgba(242, 84, 27, 0.38);
 }
 :root[data-theme="light"] .fo-metric {
   border-color: rgba(28, 24, 18, 0.1);
@@ -616,32 +623,32 @@
     rgba(255, 255, 255, 0.48);
 }
 :root[data-theme="light"] .fo-metric:hover {
-  border-color: rgba(194, 65, 12, 0.36);
-  box-shadow: 0 0 0 1px rgba(194, 65, 12, 0.08), 0 8px 26px rgba(194, 65, 12, 0.08);
+  border-color: rgba(242, 84, 27, 0.36);
+  box-shadow: 0 0 0 1px rgba(242, 84, 27, 0.08), 0 8px 26px rgba(242, 84, 27, 0.08);
 }
 :root[data-theme="light"] .fo-metric:active {
-  border-color: rgba(194, 65, 12, 0.52);
-  box-shadow: 0 0 24px rgba(194, 65, 12, 0.2);
+  border-color: rgba(242, 84, 27, 0.52);
+  box-shadow: 0 0 24px rgba(242, 84, 27, 0.2);
 }
 :root[data-theme="light"] .fo-cta {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 42%),
-    linear-gradient(180deg, #e96d27, #c94e0e);
+    linear-gradient(180deg, #FF7A3D, #D84612);
   color: #fff;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 10px 30px rgba(194, 65, 12, 0.18);
+    0 10px 30px rgba(242, 84, 27, 0.18);
 }
 :root[data-theme="light"] .fo-cta:hover {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 14px 38px rgba(194, 65, 12, 0.26);
+    0 14px 38px rgba(242, 84, 27, 0.26);
 }
 :root[data-theme="light"] .fo-cta:active {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 0 34px rgba(194, 65, 12, 0.32),
-    0 0 0 1px rgba(194, 65, 12, 0.32);
+    0 0 34px rgba(242, 84, 27, 0.32),
+    0 0 0 1px rgba(242, 84, 27, 0.32);
 }
 :root[data-theme="light"] .fo-foot {
   color: rgba(87, 80, 74, 0.78);
@@ -659,7 +666,7 @@
   background: rgba(28, 24, 18, 0.045);
 }
 :root[data-theme="light"] .fo-modal-close:hover {
-  border-color: rgba(194, 65, 12, 0.5);
+  border-color: rgba(242, 84, 27, 0.5);
 }
 :root[data-theme="light"] .fo-input,
 :root[data-theme="light"] .fo-password input {
@@ -672,9 +679,9 @@
 }
 :root[data-theme="light"] .fo-input:focus,
 :root[data-theme="light"] .fo-password input:focus {
-  border-color: rgba(194, 65, 12, 0.65);
+  border-color: rgba(242, 84, 27, 0.65);
   background: rgba(255, 255, 255, 0.84);
-  box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.12);
+  box-shadow: 0 0 0 3px rgba(242, 84, 27, 0.12);
 }
 :root[data-theme="light"] .fo-message {
   border-color: rgba(28, 24, 18, 0.12);

@@ -1,10 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#ea580c"/>
-  <g fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M256 92v328"/>
-    <path d="M132 152v60c0 54 44 96 98 96h52c54 0 98-42 98-96v-60"/>
-    <path d="M256 92l-34 42M256 92l34 42"/>
-    <path d="M132 152l-28 36M132 152l28 36"/>
-    <path d="M380 152l-28 36M380 152l28 36"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f26a2a"/>
+      <stop offset="1" stop-color="#e94e14"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f0f0f0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="none" stroke="url(#mark)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 140v290"/>
+    <path d="M132 170v50"/>
+    <path d="M380 170v50"/>
+    <path d="M132 220c0 85 58 110 124 110s124-25 124-110"/>
+  </g>
+  <g fill="url(#mark)" stroke="url(#mark)" stroke-width="16" stroke-linejoin="round">
+    <path d="M256 60l72 104H184z"/>
+    <path d="M132 96l68 96H64z"/>
+    <path d="M380 96l68 96H312z"/>
   </g>
 </svg>

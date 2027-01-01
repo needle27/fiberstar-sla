@@ -50,7 +50,7 @@ function teamRankColor(rank: number | null, maxRank: number) {
   if (rank == null) return "#C7D0E0";
   const ratio = maxRank <= 1 ? 0 : Math.min(1, Math.max(0, (rank - 1) / (maxRank - 1)));
   const green = [21, 128, 61];
-  const orange = [194, 65, 12];
+  const orange = [255, 122, 61];
   const channels = green.map((start, index) => Math.round(start + (orange[index] - start) * ratio));
   return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
