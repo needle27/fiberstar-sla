@@ -368,6 +368,38 @@ export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
   { key: "all", label: "Semua" },
 ];
 
+export type TicketCategory = "BB/FB" | "LMS";
+
+/** Kategori tiket: BB/FB memakai nomor INC, LMS memakai nomor TT. */
+export function ticketCategory(i: Pick<Incident, "ticket" | "kind">): TicketCategory {
+  const ticket = String(i.ticket ?? "").trim().toUpperCase();
+  if (ticket.startsWith("INC")) return "BB/FB";
+  if (/^T\d/.test(ticket)) return "LMS";
+  return i.kind === "FISHBONE" || i.kind === "INCIDENT" ? "BB/FB" : "LMS";
+}
+
+export function ticketCategoryCounts(list: Incident[]): Record<TicketCategory, number> {
+  const out: Record<TicketCategory, number> = { "BB/FB": 0, LMS: 0 };
+  for (const i of list) out[ticketCategory(i)]++;
+  return out;
+}
+
+const wibYmd = (ts: number) => {
+  const d = new Date(ts + WIB_OFFSET_MS);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+};
+
+/** Rentang tanggal WIB untuk periode KPI, untuk dipakai filter tanggal halaman Tiket. */
+export function periodDateRange(period: KpiPeriod, now: number): { from: string; to: string } {
+  if (period === "all") return { from: "", to: "" };
+  const d = new Date(now + WIB_OFFSET_MS);
+  const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
+  if (period === "today") return { from: wibYmd(todayStart), to: wibYmd(todayStart) };
+  if (period === "7d") return { from: wibYmd(todayStart - 6 * 86_400_000), to: wibYmd(todayStart) };
+  return { from: wibYmd(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS), to: wibYmd(todayStart) };
+}
+
 /** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
 export function filterByPeriod(list: Incident[], period: KpiPeriod, now: number): Incident[] {
   if (period === "all") return list;

@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FILTER_SPECS } from "@/lib/filters";
-import { KPI_PERIODS, SLA_TARGET, filterByDateRange, formatDurationShort } from "@/lib/sla";
+import {
+  KPI_PERIODS,
+  SLA_TARGET,
+  filterByDateRange,
+  formatDurationShort,
+  periodDateRange,
+  ticketCategory,
+  ticketCategoryCounts,
+} from "@/lib/sla";
+import type { TicketCategory } from "@/lib/sla";
 import type { Filter, Sort } from "@/lib/types";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { TicketCard, TicketRow } from "../TicketViews2";
@@ -11,6 +20,8 @@ import { EmptyState, Icon, Skeleton } from "../ui";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (v: string | null) => (v && DATE_RE.test(v) ? v : "");
+const validCategory = (v: string | null): "all" | TicketCategory =>
+  v === "BB/FB" || v === "LMS" ? v : "all";
 
 export function TicketsPage() {
   const d = useDashboard();
@@ -19,13 +30,16 @@ export function TicketsPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const initialized = useRef(false);
+  const [category, setCategory] = useState<"all" | TicketCategory>("all");
+  const [showCategories, setShowCategories] = useState(false);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
     const urlFrom = validDate(searchParams.get("from"));
     const urlTo = validDate(searchParams.get("to"));
-    if (urlFrom || urlTo) {
+    const urlCategory = validCategory(searchParams.get("category"));
+    if (urlFrom || urlTo || urlCategory !== "all") {
       d.setDateFrom(urlFrom);
       d.setDateTo(urlTo);
     } else if (d.dateFrom || d.dateTo) {
@@ -35,48 +49,78 @@ export function TicketsPage() {
       const qs = params.toString();
       if (qs) router.replace(`${pathname}?${qs}`, { scroll: false });
     }
+    if (urlCategory !== "all") setCategory(urlCategory);
   }, [d, pathname, router, searchParams]);
 
-  const setDates = (nextFrom: string, nextTo: string) => {
+  const applyFilters = (nextFrom: string, nextTo: string, nextCategory: "all" | TicketCategory) => {
     d.setDateFrom(nextFrom);
     d.setDateTo(nextTo);
+    setCategory(nextCategory);
     const params = new URLSearchParams(searchParams.toString());
     if (nextFrom) params.set("from", nextFrom);
     else params.delete("from");
     if (nextTo) params.set("to", nextTo);
     else params.delete("to");
+    if (nextCategory !== "all") params.set("category", nextCategory);
+    else params.delete("category");
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  const setDates = (nextFrom: string, nextTo: string) => applyFilters(nextFrom, nextTo, category);
+
+  const applyCategory = (nextCategory: "all" | TicketCategory) => {
+    const range = periodDateRange(d.period, d.now);
+    d.setFilter("all");
+    d.setQuery("");
+    applyFilters(range.from, range.to, nextCategory);
+    setShowCategories(true);
+  };
+
   const list = useMemo(
-    () => filterByDateRange(d.list, d.dateFrom, d.dateTo),
-    [d.list, d.dateFrom, d.dateTo],
+    () => filterByDateRange(d.list, d.dateFrom, d.dateTo).filter((i) => category === "all" || ticketCategory(i) === category),
+    [d.list, d.dateFrom, d.dateTo, category],
   );
   const hasDateFilter = Boolean(d.dateFrom || d.dateTo);
+  const categoryCounts = useMemo(() => ticketCategoryCounts(d.periodItems), [d.periodItems]);
 
   const telemetry = [
-    { label: "SLA", value: d.kAll.pct == null ? "–" : `${d.kAll.pct.toFixed(d.kAll.pct === 100 ? 0 : 1)}%`, tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn", title: `KPI (${d.periodLabel})` },
-    { label: "Total KPI", value: String(d.kAll.total), tone: "na", title: `Total tiket pada periode KPI (${d.periodLabel})` },
-    { label: "Running", value: String(d.c.active), tone: "na" },
-    { label: "≤1 Jam", value: String(d.c.critical), tone: d.c.critical ? "warn" : "na" },
-    { label: "Over SLA", value: String(d.c.overdue), tone: d.c.overdue ? "bad" : "na" },
-    { label: "Done Over SLA", value: String(d.c.late), tone: "na" },
-    { label: "Hold", value: String(d.c.paused), tone: d.c.paused ? "warn" : "na" },
-    { label: "Done", value: String(d.c.resolved), tone: "na" },
-    { label: "MTTR", value: formatDurationShort(d.kAll.mttrSeconds), tone: "na", title: `MTTR periode KPI (${d.periodLabel})` },
+    { key: "sla", label: "SLA", value: d.kAll.pct == null ? "–" : `${d.kAll.pct.toFixed(d.kAll.pct === 100 ? 0 : 1)}%`, tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn", title: `KPI (${d.periodLabel})` },
+    { key: "total", label: "Total tiket", value: String(d.kAll.total), tone: "na", title: `Total tiket pada periode KPI (${d.periodLabel}). Klik untuk rincian kategori.` },
+    { key: "running", label: "Running", value: String(d.c.active), tone: "na" },
+    { key: "critical", label: "≤1 Jam", value: String(d.c.critical), tone: d.c.critical ? "warn" : "na" },
+    { key: "overdue", label: "Over SLA", value: String(d.c.overdue), tone: d.c.overdue ? "bad" : "na" },
+    { key: "late", label: "Done Over SLA", value: String(d.c.late), tone: "na" },
+    { key: "hold", label: "Hold", value: String(d.c.paused), tone: d.c.paused ? "warn" : "na" },
+    { key: "done", label: "Done", value: String(d.c.resolved), tone: "na" },
+    { key: "mttr", label: "MTTR", value: formatDurationShort(d.kAll.mttrSeconds), tone: "na", title: `MTTR periode KPI (${d.periodLabel})` },
   ];
 
   return (
     <div className="page tickets-page">
       <section className="telemetry" aria-label={`Ringkasan KPI (${d.periodLabel})`}>
         <div className="tele-scroll">
-          {telemetry.map((t) => (
-            <div className={`tele-item t-${t.tone}`} key={t.label} title={t.title}>
-              <span className="tele-label">{t.label}</span>
-              <span className="tele-value mono">{t.value}</span>
-            </div>
-          ))}
+          {telemetry.map((t) =>
+            t.key === "total" ? (
+              <button
+                key={t.key}
+                type="button"
+                className={`tele-item tele-item-btn t-${t.tone}${showCategories ? " is-open" : ""}`}
+                title={t.title}
+                onClick={() => setShowCategories((v) => !v)}
+                aria-expanded={showCategories}
+                aria-controls="ticket-category-breakdown"
+              >
+                <span className="tele-label">{t.label} ▾</span>
+                <span className="tele-value mono">{t.value}</span>
+              </button>
+            ) : (
+              <div className={`tele-item t-${t.tone}`} key={t.key} title={t.title}>
+                <span className="tele-label">{t.label}</span>
+                <span className="tele-value mono">{t.value}</span>
+              </div>
+            ),
+          )}
         </div>
         <div className="tele-tools">
           <span className="tele-scope">KPI ({d.periodLabel})</span>
@@ -96,6 +140,44 @@ export function TicketsPage() {
           </button>
         </div>
       </section>
+
+      {showCategories && (
+        <section id="ticket-category-breakdown" className="category-breakdown" aria-label="Rincian kategori tiket">
+          <div className="category-breakdown-head">
+            <div>
+              <b>Rincian kategori tiket</b>
+              <span>{d.periodLabel} · total {d.kAll.total} tiket</span>
+            </div>
+            <button type="button" className="btn sm" onClick={() => setShowCategories(false)}>Tutup</button>
+          </div>
+          <div className="category-options" role="group" aria-label="Pilih kategori tiket">
+            <button
+              type="button"
+              className={`category-option${category === "all" ? " on" : ""}`}
+              aria-pressed={category === "all"}
+              onClick={() => applyCategory("all")}
+            >
+              <span>Semua</span>
+              <b>{d.kAll.total}</b>
+              <small>Semua kategori</small>
+            </button>
+            {(["BB/FB", "LMS"] as TicketCategory[]).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`category-option${category === cat ? " on" : ""}`}
+                aria-pressed={category === cat}
+                onClick={() => applyCategory(cat)}
+              >
+                <span>{cat}</span>
+                <b>{categoryCounts[cat]}</b>
+                <small>{cat === "BB/FB" ? "Tiket INC" : "Tiket TT"}</small>
+              </button>
+            ))}
+          </div>
+          <p className="category-breakdown-note">BB/FB memakai nomor INC, LMS memakai nomor TT. Klik kategori untuk menampilkan tiket pada periode KPI ini.</p>
+        </section>
+      )}
 
       <div className="filter-bar" role="group" aria-label="Filter status tiket">
         {FILTER_SPECS.map((f) => (
@@ -156,6 +238,16 @@ export function TicketsPage() {
             </button>
           )}
         </div>
+        {category !== "all" && (
+          <button
+            type="button"
+            className="btn sm category-filter-chip"
+            onClick={() => applyFilters(d.dateFrom, d.dateTo, "all")}
+            title="Hapus filter kategori"
+          >
+            Kategori: {category} ×
+          </button>
+        )}
         <div className="seg" role="group" aria-label="Mode tampilan">
           <button className={`seg-btn${d.viewMode === "compact" ? " on" : ""}`} aria-pressed={d.viewMode === "compact"} onClick={() => d.switchView("compact")} title="Daftar ringkas">
             <Icon name="list" size={15} /> <span>Daftar</span>
@@ -183,9 +275,9 @@ export function TicketsPage() {
       ) : list.length === 0 ? (
         <EmptyState
           title={d.items.length ? "Tidak ada tiket yang cocok" : "Belum ada tiket"}
-          hint={d.items.length ? "Ubah filter, tanggal, atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
+          hint={d.items.length ? "Ubah filter, kategori, tanggal, atau kata kunci pencarian." : "Tempel notifikasi WhatsApp atau muat contoh untuk memulai."}
           action={d.items.length
-            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); setDates("", ""); }}>Reset filter</button>
+            ? <button className="btn primary sm" onClick={() => { d.setFilter("all"); d.setQuery(""); applyFilters("", "", "all"); }}>Reset filter</button>
             : d.canTicket
               ? <button className="btn primary sm" onClick={d.loadSample}>Muat contoh tiket</button>
               : undefined}

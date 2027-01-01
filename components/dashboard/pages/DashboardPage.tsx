@@ -10,8 +10,10 @@ import {
   kpiAll,
   neededForSlaTarget,
   pctText,
+  periodDateRange,
   repairDurationSec,
   signedRemaining,
+  ticketCategoryCounts,
   ticketStatus,
   totalPausedSec,
 } from "@/lib/sla";
@@ -484,6 +486,7 @@ export function DashboardPage() {
   }, [d.items, d.now]);
 
   const pctAnim = useCountUp(d.kAll.pct);
+  const categoryTotals = useMemo(() => ticketCategoryCounts(d.periodItems), [d.periodItems]);
   const bottleneck = useMemo(
     () => summarizeBottlenecks(filterByResolvedPeriod(d.items.filter((i) => i.isResolved && !i.isArchived), d.period, d.now)),
     [d.items, d.period, d.now],
@@ -492,6 +495,15 @@ export function DashboardPage() {
     setRiskFilter(f);
     setTeamFocus(team);
     queueRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const openTickets = (category: "all" | "BB/FB" | "LMS") => {
+    const range = periodDateRange(d.period, d.now);
+    const params = new URLSearchParams();
+    if (range.from) params.set("from", range.from);
+    if (range.to) params.set("to", range.to);
+    if (category !== "all") params.set("category", category);
+    const qs = params.toString();
+    router.push(qs ? `/tickets?${qs}` : "/tickets");
   };
 
   if (!d.me) return <div className="page"><Skeleton rows={4} /></div>;
@@ -538,6 +550,24 @@ export function DashboardPage() {
           <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Muat ulang" title="Muat ulang"><Icon name="refresh" size={17} /></button>
         </div>
       </header>
+
+      <section className="tj-total-row" aria-label="Total tiket periode">
+        <button type="button" className="tj-card tj-total-main" onClick={() => openTickets("all")} title={`Lihat semua tiket ${d.periodLabel.toLowerCase()}`}>
+          <span>Total tiket · {d.periodLabel}</span>
+          <b>{nf0.format(d.kAll.total)}</b>
+          <small>Klik untuk melihat semua tiket pada periode ini</small>
+        </button>
+        <button type="button" className="tj-card tj-total-cat" onClick={() => openTickets("BB/FB")} title={`Lihat tiket BB/FB ${d.periodLabel.toLowerCase()}`}>
+          <span>BB/FB</span>
+          <b>{nf0.format(categoryTotals["BB/FB"])}</b>
+          <small>Tiket INC</small>
+        </button>
+        <button type="button" className="tj-card tj-total-cat" onClick={() => openTickets("LMS")} title={`Lihat tiket LMS ${d.periodLabel.toLowerCase()}`}>
+          <span>LMS</span>
+          <b>{nf0.format(categoryTotals.LMS)}</b>
+          <small>Tiket TT</small>
+        </button>
+      </section>
 
       <section className="tj-row tj-hero-row">
         <article className="tj-card tj-hero" aria-label="Capaian SLA">
