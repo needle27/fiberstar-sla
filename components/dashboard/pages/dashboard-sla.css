@@ -29,7 +29,8 @@
 /* header */
 .tj-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tj-sub { color: var(--tj-muted); font-size: 14px; font-weight: 500; margin-top: 4px; }
-.tj-head-actions { display: flex; align-items: center; gap: 8px; width: min(100%, 720px); margin-left: auto; }
+.tj-head-actions { display: flex; align-items: center; gap: 8px; width: min(100%, 340px); margin-left: auto; }
+.tj-period-select { flex: 1; min-width: 0; height: 40px; font-size: 14px; font-weight: 600; }
 .tj-seg { display: flex; flex: 1; min-width: 0; gap: 4px; padding: 2px; border-radius: 10px; background: rgba(118, 118, 128, 0.14); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .tj-seg::-webkit-scrollbar { display: none; }
 [data-theme="dark"] .tj-seg { background: var(--tj-soft); }
@@ -262,6 +263,7 @@ article.tj-risk { cursor: default; }
   .tj-total-row b { font-size: 24px; }
   .tj-total-row small { font-size: 10.5px; }
   .tj-head-actions { width: 100%; max-width: none; margin-left: 0; }
+  .tj-period-select { height: 44px; }
   .tj-seg { flex: 1; }
   .tj-seg button { padding: 9px 4px; font-size: 12px; }
   .tj-hero, .tj-ai { padding: 20px; border-radius: 20px; }

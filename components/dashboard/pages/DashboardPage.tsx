@@ -548,11 +548,16 @@ export function DashboardPage() {
           <p className="tj-sub">{scopeLabel} · Diperbarui {updated} WIB</p>
         </div>
         <div className="tj-head-actions">
-          <div className="tj-seg" role="tablist" aria-label="Periode">
+          <select
+            className="compact-select tj-period-select"
+            aria-label="Periode"
+            value={d.period}
+            onChange={(e) => d.setPeriod(e.target.value as KpiPeriod)}
+          >
             {kpiPeriodOptions(d.now).map((p) => (
-              <button key={p.key} role="tab" aria-selected={d.period === p.key} className={d.period === p.key ? "is-on" : ""} onClick={() => d.setPeriod(p.key)}>{p.label}</button>
+              <option key={p.key} value={p.key}>{p.label}</option>
             ))}
-          </div>
+          </select>
           <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Muat ulang" title="Muat ulang"><Icon name="refresh" size={17} /></button>
         </div>
       </header>
