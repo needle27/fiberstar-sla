@@ -303,6 +303,16 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .page { display: grid; gap: 14px; min-width: 0; }
 .page h2, .tb-title h1 { letter-spacing: -0.025em; }
 
+/* iOS standalone PWA: backdrop-filter pada header fixed membuat area atas tampak blur. */
+html.pwa-standalone .mobile-header,
+html.pwa-standalone .topbar,
+html.pwa-standalone .bottom-nav,
+html.pwa-standalone .sidebar {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* ---------- Bottom nav (mobile) ---------- */
 .bottom-nav {
   position: fixed; z-index: 35; left: 0; right: 0; bottom: 0;
