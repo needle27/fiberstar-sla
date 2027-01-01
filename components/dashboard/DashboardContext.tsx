@@ -17,7 +17,6 @@ import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
 import { activeTeams, buildTeamMap, normalizeTeam, teamsFromTickets } from "@/lib/teams";
 import {
-  KPI_PERIODS,
   buildFollowUpWA,
   buildKpiRecapWA,
   buildTeamAppreciationWA,
@@ -26,6 +25,7 @@ import {
   incidentsToCsv,
   kpiAll,
   kpiByTeam,
+  kpiPeriodLabel,
   mergeIngest,
   visible,
 } from "@/lib/sla";
@@ -870,7 +870,7 @@ export function DashboardProvider({
 
   const teamMap = useMemo(() => buildTeamMap(teams), [teams]);
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);
-  const periodLabel = KPI_PERIODS.find((p) => p.key === period)?.label ?? "All";
+  const periodLabel = kpiPeriodLabel(period, now);
   const kAll = useMemo(() => kpiAll(periodItems, now), [periodItems, now]);
   const kTeams = useMemo(() => kpiByTeam(periodItems, now, activeTeams(teams)), [periodItems, now, teams]);
   const c = useMemo(() => counts(items, now), [items, now]);

@@ -8,8 +8,10 @@ import {
   isCritical,
   isOverdue,
   kpiAll,
+  kpiPeriodOptions,
   neededForSlaTarget,
   pctText,
+  periodBounds,
   periodDateRange,
   repairDurationSec,
   signedRemaining,
@@ -53,13 +55,6 @@ function teamRankColor(rank: number | null, maxRank: number) {
   return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
-const PERIODS: { key: KpiPeriod; label: string }[] = [
-  { key: "today", label: "Hari ini" },
-  { key: "7d", label: "7 hari" },
-  { key: "month", label: "Bulan ini" },
-  { key: "all", label: "Semua" },
-];
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 type RiskKey = "all" | "focus" | "overdue" | "critical" | "no_team" | "no_update" | "waiting_rfo" | "hold";
@@ -102,8 +97,19 @@ function buildTrend(items: Incident[], period: KpiPeriod, now: number): TrendPoi
       const s = todayStart + h * 3600000;
       buckets.push({ start: s, end: s + step * 3600000, label: `${String(h).padStart(2, "0")}.00`, full: `Hari ini, ${String(h).padStart(2, "0")}.00–${String(Math.min(24, h + step)).padStart(2, "0")}.00 WIB` });
     }
-  } else if (period === "7d" || period === "month") {
-    const days = period === "7d" ? 7 : d.getUTCDate();
+  } else if (/^w[1-5]$/.test(period)) {
+    const bounds = periodBounds(period, now);
+    const end = Math.min(bounds.end, todayStart + 86400000);
+    const days = Math.max(1, Math.round((end - bounds.start) / 86400000));
+    for (let k = 0; k < days; k++) {
+      const s = bounds.start + k * 86400000;
+      const dd = new Date(s + WIB);
+      const day = dd.getUTCDate();
+      const last = k === days - 1;
+      buckets.push({ start: s, end: s + 86400000, label: last ? `${day} ${MONTHS[dd.getUTCMonth()]}` : String(day), full: `${day} ${MONTHS[dd.getUTCMonth()]} ${dd.getUTCFullYear()}` });
+    }
+  } else if (period === "month") {
+    const days = d.getUTCDate();
     const first = todayStart - (days - 1) * 86400000;
     for (let k = 0; k < days; k++) {
       const s = first + k * 86400000;
@@ -543,7 +549,7 @@ export function DashboardPage() {
         </div>
         <div className="tj-head-actions">
           <div className="tj-seg" role="tablist" aria-label="Periode">
-            {PERIODS.map((p) => (
+            {kpiPeriodOptions(d.now).map((p) => (
               <button key={p.key} role="tab" aria-selected={d.period === p.key} className={d.period === p.key ? "is-on" : ""} onClick={() => d.setPeriod(p.key)}>{p.label}</button>
             ))}
           </div>
@@ -749,7 +755,7 @@ export function DashboardPage() {
         <article className="tj-card tj-teams" aria-label="Performa tim">
           <div className="tj-teams-head">
             <h3>Performa tim</h3>
-            <span>SLA {PERIODS.find((p) => p.key === d.period)?.label.toLowerCase()}</span>
+            <span>SLA {d.periodLabel.toLowerCase()}</span>
           </div>
           {teamRows.length === 0 ? <div className="tj-empty">Belum ada data tim</div> : (
             <ol className="tj-team-list">
@@ -778,7 +784,7 @@ export function DashboardPage() {
                 <span>{nf0.format(selectedTeamTickets.length)}</span>
               </div>
               {!d.loaded ? <Skeleton rows={3} /> : selectedTeamTickets.length === 0 ? (
-                <div className="tj-team-tickets-empty">Tidak ada tiket tim ini pada periode {PERIODS.find((p) => p.key === d.period)?.label.toLowerCase()}.</div>
+                <div className="tj-team-tickets-empty">Tidak ada tiket tim ini pada periode {d.periodLabel.toLowerCase()}.</div>
               ) : (
                 <ul className="tj-team-ticket-list">
                   {selectedTeamTickets.map((ticket) => (

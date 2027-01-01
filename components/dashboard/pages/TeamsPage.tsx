@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { isJakartaPerformanceTeam, splitTeamCodes, teamLabel } from "@/lib/teams";
-import { SLA_TARGET, formatDurationShort, kpiByTeam, pctText, resolvedCountsByTeam, ticketStatus } from "@/lib/sla";
+import { SLA_TARGET, formatDurationShort, kpiByTeam, kpiPeriodOptions, pctText, resolvedCountsByTeam, ticketStatus } from "@/lib/sla";
 import type { TeamKpi } from "@/lib/sla";
 import type { Incident, Team } from "@/lib/types";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
@@ -241,12 +241,7 @@ export function TeamsPage() {
             </div>
             <div className="toolbar-actions">
               <select className="compact-select" value={d.period} onChange={(e) => d.setPeriod(e.target.value as typeof d.period)} aria-label="Periode ranking">
-                {[
-                  { key: "today", label: "Hari ini" },
-                  { key: "7d", label: "7 hari" },
-                  { key: "month", label: "Bulan ini" },
-                  { key: "all", label: "Semua" },
-                ].map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                {kpiPeriodOptions(d.now).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
               </select>
               <button className={`btn sm${showEmpty ? " primary" : ""}`} onClick={() => setShowEmpty((v) => !v)}>
                 {showEmpty ? "Sembunyikan tim tanpa tiket" : `Tampilkan tim tanpa tiket (${emptyCount})`}

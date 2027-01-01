@@ -77,7 +77,7 @@ export interface CompletionDetails {
 
 export type Filter = "all" | "active" | "critical" | "overdue" | "late" | "paused" | "resolved" | "archived";
 export type Sort = "urgent" | "newest" | "ticket";
-export type KpiPeriod = "today" | "7d" | "month" | "all";
+export type KpiPeriod = "today" | "w1" | "w2" | "w3" | "w4" | "w5" | "month" | "all";
 
 /** Tim lapangan yang dikelola manual. `code` dipakai sebagai foreign key di tiket. */
 export interface Team {

@@ -361,12 +361,52 @@ export function mergeIngest(existing: Incident[], parsed: Incident[], now: numbe
   return { list, touched, added, updated };
 }
 
-export const KPI_PERIODS: { key: KpiPeriod; label: string }[] = [
-  { key: "today", label: "Hari ini" },
-  { key: "7d", label: "7 hari" },
-  { key: "month", label: "Bulan ini" },
-  { key: "all", label: "Semua" },
-];
+const WEEK_PERIOD_RE = /^w[1-5]$/;
+
+export function weekPeriodBounds(period: KpiPeriod, now: number): { start: number; end: number } | null {
+  if (!WEEK_PERIOD_RE.test(period)) return null;
+  const week = Number(period.slice(1));
+  const d = new Date(now + WIB_OFFSET_MS);
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth();
+  const daysInMonth = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const startDay = (week - 1) * 7 + 1;
+  if (startDay > daysInMonth) return null;
+  const endDay = Math.min(startDay + 6, daysInMonth);
+  return {
+    start: Date.UTC(y, mo, startDay) - WIB_OFFSET_MS,
+    end: Date.UTC(y, mo, endDay + 1) - WIB_OFFSET_MS,
+  };
+}
+
+export function periodBounds(period: KpiPeriod, now: number): { start: number; end: number } {
+  if (period === "all") return { start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY };
+  const d = new Date(now + WIB_OFFSET_MS);
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth();
+  const todayStart = Date.UTC(y, mo, d.getUTCDate()) - WIB_OFFSET_MS;
+  if (period === "today") return { start: todayStart, end: todayStart + 86_400_000 };
+  if (period === "month") return { start: Date.UTC(y, mo, 1) - WIB_OFFSET_MS, end: Date.UTC(y, mo + 1, 1) - WIB_OFFSET_MS };
+  return weekPeriodBounds(period, now) ?? { start: todayStart, end: todayStart + 86_400_000 };
+}
+
+/** Opsi periode: Hari ini, Minggu 1..Minggu N pada bulan berjalan, Bulan ini, Semua. */
+export function kpiPeriodOptions(now: number): { key: KpiPeriod; label: string }[] {
+  const d = new Date(now + WIB_OFFSET_MS);
+  const y = d.getUTCFullYear();
+  const mo = d.getUTCMonth();
+  const daysInMonth = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const weeks = Math.ceil(daysInMonth / 7);
+  const out: { key: KpiPeriod; label: string }[] = [{ key: "today", label: "Hari ini" }];
+  for (let w = 1; w <= weeks; w++) out.push({ key: `w${w}` as KpiPeriod, label: `Minggu ${w}` });
+  out.push({ key: "month", label: "Bulan ini" }, { key: "all", label: "Semua" });
+  return out;
+}
+
+export function kpiPeriodLabel(period: KpiPeriod, now: number): string {
+  if (WEEK_PERIOD_RE.test(period)) return `Minggu ${period.slice(1)}`;
+  return kpiPeriodOptions(now).find((p) => p.key === period)?.label ?? "All";
+}
 
 export type TicketCategory = "BB/FB" | "LMS";
 
@@ -393,22 +433,18 @@ const wibYmd = (ts: number) => {
 /** Rentang tanggal WIB untuk periode KPI, untuk dipakai filter tanggal halaman Tiket. */
 export function periodDateRange(period: KpiPeriod, now: number): { from: string; to: string } {
   if (period === "all") return { from: "", to: "" };
+  const bounds = periodBounds(period, now);
   const d = new Date(now + WIB_OFFSET_MS);
-  const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
-  if (period === "today") return { from: wibYmd(todayStart), to: wibYmd(todayStart) };
-  if (period === "7d") return { from: wibYmd(todayStart - 6 * 86_400_000), to: wibYmd(todayStart) };
-  return { from: wibYmd(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS), to: wibYmd(todayStart) };
+  const todayEnd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + 86_400_000 - WIB_OFFSET_MS;
+  const to = Math.min(bounds.end, todayEnd);
+  return { from: wibYmd(bounds.start), to: wibYmd(to - 1) };
 }
 
 /** Filter tiket berdasarkan periode WIB (mencakup tiket aktif maupun yang sudah diarsipkan). */
 export function filterByPeriod(list: Incident[], period: KpiPeriod, now: number): Incident[] {
   if (period === "all") return list;
-  const d = new Date(now + WIB_OFFSET_MS);
-  const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
-  let start = todayStart;
-  if (period === "7d") start = todayStart - 6 * 86_400_000;
-  else if (period === "month") start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS;
-  return list.filter((i) => i.openedAt >= start);
+  const { start, end } = periodBounds(period, now);
+  return list.filter((i) => i.openedAt >= start && i.openedAt < end);
 }
 
 /** Filter tiket berdasarkan rentang tanggal WIB (YYYY-MM-DD, inklusif) memakai waktu dibuka. */
@@ -432,44 +468,13 @@ export function filterByDateRange(list: Incident[], fromDate: string, toDate: st
 
 /** Filter tiket selesai berdasarkan tanggal resolvedAt dalam periode WIB. */
 export function filterByResolvedPeriod(list: Incident[], period: KpiPeriod, now: number): Incident[] {
-  let start = Number.NEGATIVE_INFINITY;
-  let end = Number.POSITIVE_INFINITY;
-  if (period !== "all") {
-    const d = new Date(now + WIB_OFFSET_MS);
-    const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
-    if (period === "today") {
-      start = todayStart;
-      end = todayStart + 86_400_000;
-    } else if (period === "7d") {
-      start = todayStart - 6 * 86_400_000;
-      end = todayStart + 86_400_000;
-    } else {
-      start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS;
-      end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - WIB_OFFSET_MS;
-    }
-  }
+  const { start, end } = periodBounds(period, now);
   return list.filter((i) => i.resolvedAt != null && Number.isFinite(i.resolvedAt) && i.resolvedAt >= start && i.resolvedAt < end);
 }
 
 /** Hitung tiket resolved per tim berdasarkan tanggal selesai dalam periode WIB. */
 export function resolvedCountsByTeam(list: Incident[], period: KpiPeriod, now: number): Map<string, number> {
-  let start = Number.NEGATIVE_INFINITY;
-  let end = Number.POSITIVE_INFINITY;
-  if (period !== "all") {
-    const d = new Date(now + WIB_OFFSET_MS);
-    const todayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - WIB_OFFSET_MS;
-    if (period === "today") {
-      start = todayStart;
-      end = todayStart + 86_400_000;
-    } else if (period === "7d") {
-      start = todayStart - 6 * 86_400_000;
-      end = todayStart + 86_400_000;
-    } else {
-      start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - WIB_OFFSET_MS;
-      end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - WIB_OFFSET_MS;
-    }
-  }
-
+  const { start, end } = periodBounds(period, now);
   const counts = new Map<string, number>();
   for (const incident of list) {
     const resolvedAt = incident.resolvedAt;

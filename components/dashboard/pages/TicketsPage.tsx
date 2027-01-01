@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FILTER_SPECS } from "@/lib/filters";
 import {
-  KPI_PERIODS,
   SLA_TARGET,
   filterByDateRange,
   formatDurationShort,
+  kpiPeriodOptions,
   periodDateRange,
   ticketCategory,
   ticketCategoryCounts,
@@ -130,7 +130,7 @@ export function TicketsPage() {
             value={d.period}
             onChange={(e) => d.setPeriod(e.target.value as typeof d.period)}
           >
-            {KPI_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            {kpiPeriodOptions(d.now).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
           <button className="icon-btn" onClick={() => void d.copyKpiWA()} title="Salin rekap KPI via WhatsApp" aria-label="Salin rekap KPI">
             <Icon name="chat" size={17} />
