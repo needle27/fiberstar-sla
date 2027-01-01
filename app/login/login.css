@@ -89,10 +89,6 @@
   filter: none;
 }
 .fo-glyph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fo-glyph-light { display: none; }
-.fo-glyph-dark { display: block; }
-:root[data-theme="light"] .fo-glyph-light { display: block; }
-:root[data-theme="light"] .fo-glyph-dark { display: none; }
 
 /* ---------- Stage and card ---------- */
 .fo-stage {

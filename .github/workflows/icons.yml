@@ -9,7 +9,6 @@ on:
       - scripts/make-icons.mjs
       - scripts/vendor/jpeg-decoder.cjs
       - public/IMG_5545.jpeg
-      - public/IMG_5544.jpeg
       - public/icon.svg
       - .github/workflows/icons.yml
 

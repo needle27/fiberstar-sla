@@ -236,11 +236,9 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
 }
 
 function BrandGlyph({ size = 28 }: { size?: number }) {
-  const v = `?v=${ICON_VERSION}`;
   return (
     <span className="fo-glyph" style={{ width: size, height: size }} aria-hidden="true">
-      <img className="fo-glyph-light" src={`/IMG_5545.jpeg${v}`} alt="" draggable={false} />
-      <img className="fo-glyph-dark" src={`/IMG_5544.jpeg${v}`} alt="" draggable={false} />
+      <img src={`/IMG_5545.jpeg?v=${ICON_VERSION}`} alt="" draggable={false} />
     </span>
   );
 }

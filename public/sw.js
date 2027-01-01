@@ -1,12 +1,11 @@
-const CACHE = "trident-jkt-shell-v4";
-const ICON_VERSION = "1.5.1";
+const CACHE = "trident-jkt-shell-v5";
+const ICON_VERSION = "1.5.2";
 const SHELL_ROUTES = new Set(["/", "/login", "/tickets", "/teams", "/users", "/settings"]);
 const ICON_ASSETS = [
   `/icon.svg?v=${ICON_VERSION}`,
   `/icon-192.png?v=${ICON_VERSION}`,
   `/icon-512.png?v=${ICON_VERSION}`,
   `/apple-touch-icon.png?v=${ICON_VERSION}`,
-  `/IMG_5544.jpeg?v=${ICON_VERSION}`,
   `/IMG_5545.jpeg?v=${ICON_VERSION}`,
 ];
 

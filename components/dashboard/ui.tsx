@@ -29,11 +29,9 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 }
 
 export function BrandMark() {
-  const v = `?v=${ICON_VERSION}`;
   return (
     <span className="brand-mark" aria-hidden="true">
-      <img className="brand-mark-light" src={`/IMG_5545.jpeg${v}`} alt="" draggable={false} />
-      <img className="brand-mark-dark" src={`/IMG_5544.jpeg${v}`} alt="" draggable={false} />
+      <img src={`/IMG_5545.jpeg?v=${ICON_VERSION}`} alt="" draggable={false} />
     </span>
   );
 }
