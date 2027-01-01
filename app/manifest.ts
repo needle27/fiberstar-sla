@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "TRIDENT JKT · SLA Fiber",
     short_name: "TRIDENT JKT",
-    description: "Do Better. Monitoring tiket gangguan, SLA, dan kesiapan tim lapangan Jakarta Raya.",
+    description: "Field Operation Jakarta Raya — Beat the clock. Own the SLA.",
     start_url: "/",
     display: "standalone",
     background_color: "#121316",

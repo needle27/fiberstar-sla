@@ -216,11 +216,24 @@
   letter-spacing: 0.02em;
   animation: fo-in 900ms var(--spring) 410ms both;
 }
+.fo-slogan {
+  margin: 5px 0 0;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.45;
+  animation: fo-in 900ms var(--spring) 440ms both;
+}
 .fo-tagline {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--ink-3);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
   animation: fo-in 900ms var(--spring) 470ms both;
 }
 

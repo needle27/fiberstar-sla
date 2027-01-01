@@ -450,11 +450,12 @@ function LoginForm() {
 
           <h1 className="fo-title">
             <span>Field Operation</span>
-            <span>Jakarta Raya</span>
+            <span>JAKARTA RAYA.</span>
           </h1>
 
-          <p className="fo-moto">Do Better.</p>
-          <p className="fo-tagline">Pantau tiket gangguan dan SLA tim lapangan.</p>
+          <p className="fo-moto">DO BETTER.</p>
+          <p className="fo-slogan">BEAT THE CLOCK. OWN THE SLA.</p>
+          <p className="fo-tagline">TRACK TROUBLESHOOTING PROGRESS &amp; SLA PERFORMANCE</p>
 
           <div className="fo-metrics">
             <div className="fo-metric">
