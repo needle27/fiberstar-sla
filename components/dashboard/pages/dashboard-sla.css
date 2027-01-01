@@ -53,7 +53,7 @@
 .tj-total-row span, .tj-sub, .tj-section-head > span, .tj-signals-head > span { font-family: var(--mono); }
 
 /* cards */
-.tj-card { background: var(--glass-card-bg); border: 1px solid var(--glass-card-border); border-radius: 20px; box-shadow: var(--glass-card-shadow); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); animation: tjIn .5s cubic-bezier(.2, .8, .2, 1) both; transition: background-color 200ms var(--ease-soft), transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out), border-color 200ms var(--ease-soft); }
+.tj-card { background: var(--glass-card-bg); border: 1px solid var(--glass-card-border); border-radius: 20px; box-shadow: var(--glass-card-shadow); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); animation: tjIn .5s cubic-bezier(.2, .8, .2, 1) both; transition: background-color 200ms var(--ease-soft), transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out), border-color 200ms var(--ease-soft); }
 [data-theme="dark"] .tj-card { box-shadow: var(--glass-card-shadow); }
 .tj-row { display: grid; gap: 20px; }
 .tj-hero-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }

@@ -44,12 +44,12 @@
   --glass-strong: rgba(247, 247, 249, 0.9);
   --glass-edge: rgba(255, 255, 255, 0.7);
   --glass-hairline: rgba(18, 19, 22, 0.08);
-  --glass-blur: saturate(170%) blur(28px);
-  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.18) 62%), var(--surface);
-  --glass-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.56));
-  --glass-card-border: rgba(255, 255, 255, 0.7);
-  --glass-sheen: rgba(255, 255, 255, 0.86);
-  --glass-card-shadow: 0 8px 28px -16px rgba(18, 19, 22, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glass-blur: saturate(180%) blur(30px);
+  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.48)), rgba(255, 255, 255, 0.34);
+  --glass-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42));
+  --glass-card-border: rgba(255, 255, 255, 0.78);
+  --glass-sheen: rgba(255, 255, 255, 0.92);
+  --glass-card-shadow: 0 14px 36px -18px rgba(18, 19, 22, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 0.5px rgba(255, 255, 255, 0.35);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -81,11 +81,11 @@
   --glass-strong: rgba(18, 19, 22, 0.9);
   --glass-edge: rgba(255, 255, 255, 0.08);
   --glass-hairline: rgba(255, 255, 255, 0.08);
-  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.01) 62%), var(--surface);
-  --glass-card-bg: linear-gradient(145deg, rgba(42, 46, 54, 0.82), rgba(26, 28, 32, 0.66));
-  --glass-card-border: rgba(255, 255, 255, 0.13);
-  --glass-sheen: rgba(255, 255, 255, 0.1);
-  --glass-card-shadow: 0 18px 42px -26px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.025)), rgba(26, 28, 32, 0.58);
+  --glass-card-bg: linear-gradient(145deg, rgba(54, 59, 69, 0.66), rgba(24, 26, 31, 0.52));
+  --glass-card-border: rgba(255, 255, 255, 0.15);
+  --glass-sheen: rgba(255, 255, 255, 0.14);
+  --glass-card-shadow: 0 20px 50px -28px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -129,15 +129,23 @@ button, a, .btn, .icon-btn, .chip, .filter-chip, .seg-btn, .tab, .side-item, .bn
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 36px; padding: 0 14px;
-  border: 0; border-radius: 12px;
-  background: var(--hover); color: var(--brand);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 58%), var(--hover);
+  color: var(--brand);
   font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--glass-sheen);
 }
 .btn:hover { background: color-mix(in srgb, var(--hover) 70%, var(--brand) 12%); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.btn.primary { background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 16px -8px var(--brand); }
-.btn.primary:hover { filter: brightness(1.05); box-shadow: 0 8px 20px -10px var(--brand); }
+.btn.primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--brand-accent), var(--brand));
+  color: var(--brand-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 8px 20px -10px var(--brand);
+}
+.btn.primary:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 10px 24px -10px var(--brand); }
 .btn.danger { background: var(--crit-tint); color: var(--crit); }
 .btn.danger:hover { filter: brightness(0.97); }
 .btn.sm { min-height: 30px; padding: 0 11px; font-size: 13px; border-radius: 10px; }
@@ -275,15 +283,17 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .workspace { min-width: 0; max-width: 100%; overflow-x: clip; }
 /* Header mobile fixed agar tetap menempel meski container memakai overflow-x: clip. */
 .mobile-header {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+  position: fixed; top: calc(env(safe-area-inset-top) + var(--mh-top-extra));
+  left: 10px; right: 10px; z-index: 30;
   display: flex; align-items: center; gap: 8px;
-  min-height: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
-  padding: calc(8px + env(safe-area-inset-top) + var(--mh-top-extra)) 14px 8px;
-  border-bottom: 0.5px solid var(--line); background: var(--glass-bar-bg);
+  min-height: 56px; padding: 8px 12px;
+  border: 1px solid var(--glass-card-border); border-radius: 22px;
+  background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
-  max-width: 100%;
+  box-shadow: var(--glass-card-shadow);
+  max-width: calc(100% - 20px);
+  overflow: hidden;
 }
 .mh-brand { display: flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; color: inherit; }
 .mh-brand .brand-mark { width: 30px; height: 30px; }
@@ -318,37 +328,21 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .page { display: grid; gap: 14px; min-width: 0; }
 .page h2, .tb-title h1 { letter-spacing: -0.025em; }
 
-/* iOS standalone PWA: backdrop-filter pada header fixed membuat area atas tampak blur. */
-html.pwa-standalone .mobile-header,
-html.pwa-standalone .topbar,
-html.pwa-standalone .bottom-nav,
-html.pwa-standalone .sidebar {
-  background: var(--glass-bar-bg);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
 @media (max-width: 767px) {
   html.pwa-standalone { --mh-top-extra: 18px; }
-}
-@media (max-width: 767px) {
-  /* Header & nav mobile selalu solid agar tidak ada blur bergantung pada mode tampilan iOS. */
-  .mobile-header, .bottom-nav {
-    background: var(--glass-bar-bg);
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
 }
 
 /* ---------- Bottom nav (mobile) ---------- */
 .bottom-nav {
-  position: fixed; z-index: 35; left: 0; right: 0; bottom: 0;
+  position: fixed; z-index: 35; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 8px);
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center;
-  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
-  padding: 0 8px env(safe-area-inset-bottom);
-  border-top: 0.5px solid var(--line); background: var(--glass-bar-bg);
+  height: 60px;
+  padding: 0 8px;
+  border: 1px solid var(--glass-card-border); border-radius: 24px;
+  background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
+  box-shadow: var(--glass-card-shadow);
 }
 .bottom-nav.no-dashboard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bn-item {
@@ -378,9 +372,9 @@ html.pwa-standalone .sidebar {
   position: fixed; z-index: 90; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 10px);
   display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 12px;
   min-height: 64px; padding: 12px 10px 12px 12px;
-  border: 0; border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  box-shadow: inset 0 0 0 0.5px var(--glass-edge), 0 18px 40px -14px rgba(0, 0, 0, .28), 0 2px 6px rgba(0, 0, 0, .08);
+  border: 1px solid var(--glass-card-border); border-radius: 22px;
+  background: var(--glass-bar-bg);
+  box-shadow: var(--glass-card-shadow);
   font-size: 14px; line-height: 1.35;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -869,8 +863,8 @@ dialog.modal-dialog.is-drawer {
 .mon-team, .mon-stat, .team-spotlight {
   background: var(--glass-card-bg);
   border-color: var(--glass-card-border);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
   box-shadow: var(--glass-card-shadow);
 }
 
@@ -1078,7 +1072,7 @@ dialog.modal-dialog.is-drawer {
 /* ---------- Team monitoring ---------- */
 .monitor-page { display: grid; gap: 14px; min-width: 0; }
 .mon-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.mon-stat { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid var(--glass-card-border); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: var(--glass-card-shadow); min-width: 0; }
+.mon-stat { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid var(--glass-card-border); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: var(--glass-card-shadow); min-width: 0; }
 .mon-stat span { color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .mon-stat b { font-family: var(--mono); font-size: 24px; line-height: 1; }
 .mon-stat.is-progress b { color: var(--brand); }
@@ -1087,7 +1081,7 @@ dialog.modal-dialog.is-drawer {
 .mon-controls .seg { flex-wrap: wrap; }
 .mon-controls .search-box.compact { flex: 0 1 280px; }
 .mon-list { display: grid; gap: 10px; min-width: 0; }
-.mon-team { min-width: 0; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--glass-card-border); border-left: 3px solid var(--ok); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: var(--glass-card-shadow); }
+.mon-team { min-width: 0; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--glass-card-border); border-left: 3px solid var(--ok); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: var(--glass-card-shadow); }
 .mon-team.is-idle { border-left-color: var(--line-strong); }
 .mon-team-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mon-team-id { min-width: 0; display: grid; gap: 2px; }
