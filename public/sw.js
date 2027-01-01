@@ -1,5 +1,5 @@
-const CACHE = "trident-jkt-shell-v10";
-const ICON_VERSION = "1.5.7";
+const CACHE = "trident-jkt-shell-v11";
+const ICON_VERSION = "1.5.8";
 const SHELL_ROUTES = new Set(["/", "/login", "/tickets", "/teams", "/users", "/settings"]);
 const ICON_ASSETS = [
   `/icon.svg?v=${ICON_VERSION}`,
