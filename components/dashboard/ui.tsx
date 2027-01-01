@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ICON_VERSION } from "@/lib/version";
 import { BS_ICONS } from "./bootstrapIcons";
 
 export type IconName =
@@ -28,19 +29,11 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 }
 
 export function BrandMark() {
+  const v = `?v=${ICON_VERSION}`;
   return (
     <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none">
-        <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 6.5V21" />
-          <path d="M5 7v4.2c0 4 2.7 6.3 7 6.3s7-2.3 7-6.3V7" />
-        </g>
-        <g fill="currentColor" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
-          <path d="M12 2.2l3.5 4.8h-7z" />
-          <path d="M5 3.8L8.4 8.2H1.6z" />
-          <path d="M19 3.8l3.4 4.4h-6.8z" />
-        </g>
-      </svg>
+      <img className="brand-mark-light" src={`/IMG_5545.jpeg${v}`} alt="" draggable={false} />
+      <img className="brand-mark-dark" src={`/IMG_5544.jpeg${v}`} alt="" draggable={false} />
     </span>
   );
 }

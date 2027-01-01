@@ -7,6 +7,9 @@ on:
     branches: [main]
     paths:
       - scripts/make-icons.mjs
+      - scripts/vendor/jpeg-decoder.cjs
+      - public/IMG_5545.jpeg
+      - public/IMG_5544.jpeg
       - public/icon.svg
       - .github/workflows/icons.yml
 
@@ -30,6 +33,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/apple-touch-icon.png public/icon-192.png public/icon-512.png
+          git add public/apple-touch-icon.png public/icon-192.png public/icon-512.png public/icon.svg
           git commit -m "Buat ulang ikon PNG TRIDENT JKT"
           git push

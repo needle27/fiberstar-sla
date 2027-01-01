@@ -224,11 +224,15 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .side-brand:hover, .mh-brand:hover { opacity: 0.85; }
 .brand-mark {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; padding: 2px; flex: none;
-  color: var(--brand); border: 0; border-radius: 0; background: transparent;
+  width: 30px; height: 30px; flex: none; overflow: hidden;
+  border-radius: 7px; background: transparent;
 }
-[data-theme="dark"] .brand-mark { color: #FFFFFF; }
-.brand-mark svg { width: 100%; height: 100%; display: block; }
+.brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.brand-mark-dark { display: none; }
+[data-theme="dark"] .brand-mark-light { display: none; }
+[data-theme="dark"] .brand-mark-dark { display: block; }
+.toast-ico .brand-mark-light { display: block; }
+.toast-ico .brand-mark-dark { display: none; }
 .side-nav { display: grid; gap: 2px; padding: 12px 8px; }
 .side-item {
   position: relative; display: flex; align-items: center; gap: 11px;
@@ -272,8 +276,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
   max-width: 100%;
 }
 .mh-brand { display: flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; color: inherit; }
-.mh-brand .brand-mark { width: 30px; height: 30px; padding: 2px; border-radius: 0; }
-.mh-brand .brand-mark svg { width: 100%; height: 100%; }
+.mh-brand .brand-mark { width: 30px; height: 30px; }
 .mh-text { display: grid; min-width: 0; line-height: 1.15; }
 .mh-title { font-size: 15px; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
 .mh-motto {
@@ -1012,7 +1015,7 @@ dialog.modal-dialog.is-drawer {
 }
 .brand-loader-center { display: grid; justify-items: center; gap: 16px; text-align: center; }
 .brand-loader-mark { display: grid; place-items: center; width: 76px; height: 76px; padding: 6px; }
-.brand-loader-mark .brand-mark { width: 100%; height: 100%; padding: 0; }
+.brand-loader-mark .brand-mark { width: 100%; height: 100%; border-radius: 18px; }
 .brand-loader-copy {
   font-family: var(--mono); font-size: 11px; font-weight: 500;
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
@@ -1023,7 +1026,7 @@ dialog.modal-dialog.is-drawer {
   display: grid; justify-items: center; gap: 8px;
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
 }
-.brand-loader-inline .brand-mark { width: 32px; height: 32px; padding: 2px; }
+.brand-loader-inline .brand-mark { width: 32px; height: 32px; border-radius: 8px; }
 @keyframes brand-progress { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
 @keyframes brand-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes brand-fade-out { from { opacity: 1; } to { opacity: 0; } }

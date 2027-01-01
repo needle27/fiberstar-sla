@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ICON_VERSION } from "@/lib/version";
 import "./login.css";
 
 /* ---------- Fiber optic inner-city field (canvas) ---------- */
@@ -235,19 +236,11 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
 }
 
 function BrandGlyph({ size = 28 }: { size?: number }) {
+  const v = `?v=${ICON_VERSION}`;
   return (
-    <span className="fo-glyph" aria-hidden="true">
-      <svg viewBox="0 0 36 36" width={size} height={size} fill="none">
-        <g stroke="currentColor" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 9.7V31" />
-          <path d="M7.5 10.5v6.3c0 6 4.1 9.4 10.5 9.4s10.5-3.4 10.5-9.4v-6.3" />
-        </g>
-        <g fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
-          <path d="M18 3.3l5.3 7.2H12.7z" />
-          <path d="M7.5 5.7l5.1 6.6H2.4z" />
-          <path d="M28.5 5.7l5.1 6.6h-10.2z" />
-        </g>
-      </svg>
+    <span className="fo-glyph" style={{ width: size, height: size }} aria-hidden="true">
+      <img className="fo-glyph-light" src={`/IMG_5545.jpeg${v}`} alt="" draggable={false} />
+      <img className="fo-glyph-dark" src={`/IMG_5544.jpeg${v}`} alt="" draggable={false} />
     </span>
   );
 }
