@@ -36,13 +36,13 @@
 [data-theme="dark"] .tj-seg { background: var(--tj-soft); }
 .tj-seg button { flex: 1 0 auto; min-width: 0; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--tj-muted); text-align: center; white-space: nowrap; transition: background-color 240ms var(--ease-soft), color 240ms var(--ease-soft), box-shadow 240ms var(--ease-soft); }
 .tj-seg button.is-on { background: var(--tj-surface); color: var(--tj-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
-.tj-icon-btn { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--tj-surface); color: var(--tj-muted) !important; transition: transform .18s; }
+.tj-icon-btn { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--glass-card-bg); border: 1px solid var(--glass-card-border); color: var(--tj-muted) !important; transition: transform .18s; }
 .tj-icon-btn:hover { transform: translateY(-2px); }
 .tj-icon-btn:active { transform: scale(.96); }
 
 /* total tickets by category */
 .tj-total-row { display: grid; grid-template-columns: minmax(220px, 1.4fr) repeat(2, minmax(140px, 1fr)); gap: 12px; }
-.tj-total-row button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 15px 18px; border-radius: 18px; text-align: left; background: var(--tj-surface) !important; }
+.tj-total-row button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 15px 18px; border-radius: 18px; text-align: left; background: var(--glass-card-bg) !important; }
 .tj-total-row button:hover { transform: translateY(-2px); }
 .tj-total-row span { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--tj-muted); }
 .tj-total-row b { font-size: 28px; line-height: 1.05; font-weight: 700; letter-spacing: -0.04em; }
@@ -53,8 +53,8 @@
 .tj-total-row span, .tj-sub, .tj-section-head > span, .tj-signals-head > span { font-family: var(--mono); }
 
 /* cards */
-.tj-card { background: var(--tj-surface); border: 1px solid var(--tj-line); border-radius: 20px; box-shadow: 0 1px 2px rgba(18, 19, 22, 0.04), 0 8px 24px rgba(18, 19, 22, 0.05); animation: tjIn .5s cubic-bezier(.2, .8, .2, 1) both; transition: background-color 200ms var(--ease-soft), transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out), border-color 200ms var(--ease-soft); }
-[data-theme="dark"] .tj-card { box-shadow: none; }
+.tj-card { background: var(--glass-card-bg); border: 1px solid var(--glass-card-border); border-radius: 20px; box-shadow: var(--glass-card-shadow); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); animation: tjIn .5s cubic-bezier(.2, .8, .2, 1) both; transition: background-color 200ms var(--ease-soft), transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out), border-color 200ms var(--ease-soft); }
+[data-theme="dark"] .tj-card { box-shadow: var(--glass-card-shadow); }
 .tj-row { display: grid; gap: 20px; }
 .tj-hero-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .tj-bottom-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: stretch; }
@@ -97,7 +97,7 @@
 .tj-tooltip i { font-style: normal; font-weight: 500; color: rgba(255, 255, 255, .68); }
 
 /* ai */
-.tj-ai { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 25px 26px; border-radius: 26px; background: var(--tj-surface); color: var(--tj-ink); animation-delay: 80ms; }
+.tj-ai { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 25px 26px; border-radius: 26px; background: var(--glass-card-bg); color: var(--tj-ink); animation-delay: 80ms; }
 .tj-ai:hover { box-shadow: 0 24px 50px -30px rgba(242, 84, 27, .45); }
 .tj-ai-head { display: flex; align-items: center; gap: 10px; }
 .tj-ai-badge { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--brand); }

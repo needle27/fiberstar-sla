@@ -44,6 +44,11 @@
   --glass-edge: rgba(255, 255, 255, 0.7);
   --glass-hairline: rgba(18, 19, 22, 0.08);
   --glass-blur: saturate(170%) blur(28px);
+  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.18) 62%), var(--surface);
+  --glass-card-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.56));
+  --glass-card-border: rgba(255, 255, 255, 0.7);
+  --glass-sheen: rgba(255, 255, 255, 0.86);
+  --glass-card-shadow: 0 8px 28px -16px rgba(18, 19, 22, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -75,6 +80,11 @@
   --glass-strong: rgba(18, 19, 22, 0.9);
   --glass-edge: rgba(255, 255, 255, 0.08);
   --glass-hairline: rgba(255, 255, 255, 0.08);
+  --glass-bar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.01) 62%), var(--surface);
+  --glass-card-bg: linear-gradient(145deg, rgba(42, 46, 54, 0.82), rgba(26, 28, 32, 0.66));
+  --glass-card-border: rgba(255, 255, 255, 0.13);
+  --glass-sheen: rgba(255, 255, 255, 0.1);
+  --glass-card-shadow: 0 18px 42px -26px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -83,7 +93,11 @@ html { -webkit-text-size-adjust: 100%; }
 /* Cegah bentrok native pull-to-refresh browser mobile tanpa menjebak scroll desktop di body. */
 html:has(.app-shell) { overscroll-behavior-y: contain; }
 body {
-  background: var(--canvas);
+  background:
+    radial-gradient(55% 42% at 8% -8%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 68%),
+    radial-gradient(45% 36% at 100% 0%, color-mix(in srgb, var(--brand-accent) 11%, transparent), transparent 72%),
+    var(--canvas);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 14px;
@@ -209,7 +223,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: var(--sidebar); z-index: 40;
   display: none; flex-direction: column;
-  border-right: 0.5px solid var(--line); background: var(--glass);
+  border-right: 0.5px solid var(--line); background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -264,7 +278,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
   display: flex; align-items: center; gap: 8px;
   min-height: calc(var(--mh-h) + env(safe-area-inset-top));
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-  border-bottom: 0.5px solid var(--line); background: var(--glass-strong);
+  border-bottom: 0.5px solid var(--line); background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 var(--glass-edge);
@@ -308,14 +322,14 @@ html.pwa-standalone .mobile-header,
 html.pwa-standalone .topbar,
 html.pwa-standalone .bottom-nav,
 html.pwa-standalone .sidebar {
-  background: var(--surface);
+  background: var(--glass-bar-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 @media (max-width: 767px) {
   /* Header & nav mobile selalu solid agar tidak ada blur bergantung pada mode tampilan iOS. */
   .mobile-header, .bottom-nav {
-    background: var(--surface);
+    background: var(--glass-bar-bg);
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -327,7 +341,7 @@ html.pwa-standalone .sidebar {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center;
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding: 0 8px env(safe-area-inset-bottom);
-  border-top: 0.5px solid var(--line); background: var(--glass-strong);
+  border-top: 0.5px solid var(--line); background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 var(--glass-edge);
@@ -750,8 +764,8 @@ dialog.modal-dialog {
   overflow: hidden;
   color: var(--ink);
   border-radius: 26px 26px 0 0;
-  background: var(--glass-strong);
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 30px 60px -20px rgba(0, 0, 0, 0.35);
+  background: var(--glass-card-bg);
+  box-shadow: inset 0 1px 0 var(--glass-sheen), 0 30px 60px -20px rgba(0, 0, 0, 0.35);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -845,6 +859,16 @@ dialog.modal-dialog.is-drawer {
 .status-card h1 { font-size: 18px; letter-spacing: -0.01em; }
 .status-card p { color: var(--ink-2); font-size: 13px; }
 .status-card .btn { width: 100%; min-height: 44px; margin-top: 4px; text-decoration: none; }
+
+/* ---------- Liquid glass surfaces ---------- */
+.telemetry, .category-breakdown, .ticket-row, .ticket-card, .rank-card, .manage-row, .panel,
+.mon-team, .mon-stat, .team-spotlight {
+  background: var(--glass-card-bg);
+  border-color: var(--glass-card-border);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: var(--glass-card-shadow);
+}
 
 /* ---------- Analisis & draft RFO (drawer tiket) ---------- */
 .rfo-panel .rfo-verdict { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -946,7 +970,7 @@ dialog.modal-dialog.is-drawer {
     position: sticky; top: 0; z-index: 30;
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     min-height: 68px; padding: 0 28px;
-    border-bottom: 0.5px solid var(--line); background: var(--glass-strong);
+    border-bottom: 0.5px solid var(--line); background: var(--glass-bar-bg);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     box-shadow: inset 0 1px 0 var(--glass-edge);
@@ -1050,7 +1074,7 @@ dialog.modal-dialog.is-drawer {
 /* ---------- Team monitoring ---------- */
 .monitor-page { display: grid; gap: 14px; min-width: 0; }
 .mon-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.mon-stat { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); min-width: 0; }
+.mon-stat { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid var(--glass-card-border); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: var(--glass-card-shadow); min-width: 0; }
 .mon-stat span { color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .mon-stat b { font-family: var(--mono); font-size: 24px; line-height: 1; }
 .mon-stat.is-progress b { color: var(--brand); }
@@ -1059,7 +1083,7 @@ dialog.modal-dialog.is-drawer {
 .mon-controls .seg { flex-wrap: wrap; }
 .mon-controls .search-box.compact { flex: 0 1 280px; }
 .mon-list { display: grid; gap: 10px; min-width: 0; }
-.mon-team { min-width: 0; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 14px; background: var(--surface); }
+.mon-team { min-width: 0; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--glass-card-border); border-left: 3px solid var(--ok); border-radius: 14px; background: var(--glass-card-bg); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: var(--glass-card-shadow); }
 .mon-team.is-idle { border-left-color: var(--line-strong); }
 .mon-team-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mon-team-id { min-width: 0; display: grid; gap: 2px; }
