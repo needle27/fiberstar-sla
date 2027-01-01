@@ -33,7 +33,7 @@ const doneOnlyText = /^(?:team|tiket|tt)?\s*(?:done|finish(?:ed)?|selesai|comple
 const explicitTtCloseRe = /\b(?:tt\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|tiket\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|close\s*tt)\b/i;
 const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 // "TT release" = tiket mulai (SLA dimulai). "link up" = link sudah up (SLA berhenti, tunggu RFO).
-const ttReleaseRe = /\btt\s*release\b/i;
+const ttReleaseRe = /\btt\s*re[lk]ease\b/i;
 const linkUpRe = /\blink\s*up\b|\binfo\w*\s+link\s+up\b/i;
 const linkUpPrefixRe = /^link\s*up\b\s*[:\-–]?\s*(.*)$/i;
 
@@ -128,6 +128,16 @@ function parseKeyValue(line: string): [string, string] | null {
   const canon = mapKey(key);
   if (!canon) return null;
   return [canon, line.slice(ci + 1).trim()];
+}
+
+/** Key-value laporan lapangan yang boleh memakai * atau _ dan muncul setelah Action item. */
+function parseReportKeyValue(line: string): [string, string] | null {
+  const clean = line.replace(/[*_`]/g, "").trim();
+  const ci = clean.indexOf(":");
+  if (ci <= 0) return null;
+  const key = clean.slice(0, ci).trim().toLowerCase().replace(/\s+/g, " ");
+  if (!key) return null;
+  return [key, clean.slice(ci + 1).trim()];
 }
 
 function parseDateOnlyLine(line: string): Ymd | null {
@@ -270,6 +280,11 @@ function parseBlock(block: string, now: number): Incident | null {
   let bodyClosed = false;
   let inRfo = false;
   let rfoProblem = "";
+  let rfoExplicit = "";
+  let impactNote = "";
+  const idTeamCodes: string[] = [];
+  let selesaiExplicit: number | null = null;
+  let selesaiTime: [number, number, number] | null = null;
   const mentions: string[] = [];
   let seenKV = false;
   const teamLines: string[] = [];
@@ -305,6 +320,77 @@ function parseBlock(block: string, now: number): Incident | null {
     }
 
     const normalizedLine = t.replace(/[*_`]/g, "").trim();
+
+    const reportKV = parseReportKeyValue(t);
+    if (reportKV) {
+      const [key, value] = reportKV;
+      if (key === "rfo") {
+        if (value) {
+          rfoExplicit = value;
+          return;
+        }
+      }
+      if (key === "problem") {
+        if (value) {
+          if (section === "header" && !fields["description"]) fields["description"] = value;
+          if (!rfoProblem) rfoProblem = value;
+        }
+        return;
+      }
+      if (key === "action" || key === "act") {
+        if (value) actionItems.push(`ACTION: ${value}`);
+        if (section !== "complaints") section = "actions";
+        lastKey = null;
+        return;
+      }
+      if (key === "impact") {
+        if (value) {
+          if (/\d/.test(value)) {
+            if (!fields["impact"] || !/\d/.test(fields["impact"])) fields["impact"] = value;
+          } else if (!impactNote) {
+            impactNote = value;
+          }
+        }
+        return;
+      }
+      if (key === "area") {
+        if (value) fields["area"] = value;
+        return;
+      }
+      if (key === "pic") {
+        if (value && !fields["pic"]) fields["pic"] = value;
+        return;
+      }
+      if (key === "id team") {
+        const code = value.match(/\b[A-Z]{2,4}\d?-[A-Z]{2,4}\d?\b/i)?.[0];
+        if (code) idTeamCodes.push(code.toUpperCase());
+        return;
+      }
+      if (key === "selesai") {
+        const ts = parseExplicit(value);
+        if (ts !== null) {
+          selesaiExplicit = ts;
+        } else {
+          const hm = value.match(/^(\d{1,2})\s*[:.]\s*(\d{1,2})(?:\s*[:.]\s*(\d{1,2}))?/);
+          if (hm) {
+            const hh = +hm[1], mi = +hm[2], ss = hm[3] ? +hm[3] : 0;
+            if (between(hh, 0, 23) && between(mi, 0, 59) && between(ss, 0, 59)) selesaiTime = [hh, mi, ss];
+          }
+        }
+        return;
+      }
+      if (key === "keterangan") {
+        if (value && (value.includes("🆙") || /^(?:up|closed?|done|clear|selesai)\b/i.test(value))) {
+          bodyClosed = true;
+          return;
+        }
+        if (section === "header" && value && !fields["description"]) {
+          fields["description"] = value;
+          return;
+        }
+      }
+    }
+
     const linkUpPrefix = normalizedLine.match(linkUpPrefixRe);
     if (linkUpPrefix) {
       const timestamp = parseExplicit(linkUpPrefix[1]);
@@ -381,7 +467,8 @@ function parseBlock(block: string, now: number): Incident | null {
     if (/^=+.*=+$/.test(t)) return;
 
     const heading = t.replace(/\*/g, "").trim().toLowerCase();
-    if (heading.startsWith("list user complaint") || heading.startsWith("list complaint") || heading.startsWith("user complaint")) {
+    const headingClean = heading.replace(/^[>\s]+/, "");
+    if (headingClean.startsWith("impact lms") || headingClean.startsWith("list user complaint") || headingClean.startsWith("list complaint") || headingClean.startsWith("user complaint")) {
       section = "complaints"; lastKey = null; return;
     }
     if (
@@ -512,9 +599,10 @@ function parseBlock(block: string, now: number): Incident | null {
     }
     return out;
   };
-  const allTeamCodes = teamLines
-    .flatMap((line) => [...line.matchAll(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g)].map((m) => m[1]))
-    .filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
+  const allTeamCodes = [
+    ...teamLines.flatMap((line) => [...line.matchAll(/\b([A-Z]{2,4}\d?-[A-Z]{2,4}\d?)\b/g)].map((m) => m[1])),
+    ...idTeamCodes,
+  ].filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
   const firstTeamLine = teamLines[0];
   const teamName = firstTeamLine
     ? firstTeamLine
@@ -553,10 +641,18 @@ function parseBlock(block: string, now: number): Incident | null {
   else { openedAt = now; src = "Waktu Paste"; }
 
   const explicitClose = fields["close_datetime"] ? parseExplicit(fields["close_datetime"]) : null;
+  let selesaiAt: number | null = selesaiExplicit;
+  if (selesaiAt === null && selesaiTime) {
+    const dp = jakartaParts(openedAt);
+    let built = makeJakartaDate(dp.year, dp.month, dp.day, selesaiTime[0], selesaiTime[1], selesaiTime[2]);
+    if (built !== null && built < openedAt) built += 86_400_000;
+    selesaiAt = built;
+  }
   let resolvedAt: number | null = null;
   if (isResolved) {
     if (explicitClose !== null) resolvedAt = explicitClose;
     else if (explicitCloseLog !== null && explicitCloseLog >= openedAt) resolvedAt = explicitCloseLog;
+    else if (selesaiAt !== null && selesaiAt >= openedAt) resolvedAt = selesaiAt;
     else if (linkUpAt !== null && linkUpAt >= openedAt) resolvedAt = linkUpAt;
     else if (latest !== null && latest >= openedAt) resolvedAt = latest;
     else resolvedAt = now;
@@ -568,6 +664,10 @@ function parseBlock(block: string, now: number): Incident | null {
   const slaM = fields["sla"]?.match(/(\d+)/);
   const slaN = slaM ? parseFloat(slaM[1]) : NaN;
   const slaHours = slaN > 0 && slaN <= 168 ? slaN : DEFAULT_SLA_HOURS;
+  const rfoValue = rfoExplicit || rfoProblem;
+  const noteParts: string[] = [];
+  if (rfoValue) noteParts.push(`RFO: ${rfoValue}`);
+  if (impactNote) noteParts.push(`Catatan: ${impactNote}`);
 
   return {
     id: crypto.randomUUID(),
@@ -597,7 +697,7 @@ function parseBlock(block: string, now: number): Incident | null {
     isResolved,
     resolvedAt,
     restoredAt,
-    notes: rfoProblem ? `RFO: ${rfoProblem}` : "",
+    notes: noteParts.join("\n"),
     createdAt: now,
     updatedAt: now,
   };

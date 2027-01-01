@@ -251,7 +251,8 @@ export function analyzeIncident(i: Incident): RfoAnalysis | null {
   const effectiveSec = totalMs / 1000 - (i.pausedSeconds ?? 0) - logHoldSec;
   const overSla = effectiveSec > slaSec;
 
-  const root = detectRfo(within);
+  const storedRfo = i.notes?.match(/(?:^|\n)\s*RFO:\s*([^\n]+)/i)?.[1]?.trim();
+  const root = storedRfo ? { label: storedRfo, evidence: "Diisi dari laporan tiket" } : detectRfo(within);
   const keyLines = within.filter((e) => e.msg && (DISPATCH_RE.test(e.msg) || ONSITE_RE.test(e.msg) || HOLD_START_RE.test(e.msg) || TECH_RE.test(e.msg) || LINK_UP_RE.test(e.msg))).slice(0, 8);
   const causeLines = causes.map((c) => `- ${c.category}${c.evidence[0] ? `: ${c.evidence[0]}` : ""}`);
   const draft = [
