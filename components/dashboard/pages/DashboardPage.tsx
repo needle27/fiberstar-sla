@@ -253,7 +253,7 @@ function useCountUp(value: number | null, ms = 900) {
   return value == null ? null : v;
 }
 
-const UPDATE_WINDOW_MS = 30 * 60_000;
+const UPDATE_WINDOW_MS = 60 * 60_000; // Belum ada update baru setelah 1 jam tanpa log.
 
 const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
 

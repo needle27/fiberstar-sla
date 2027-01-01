@@ -3,7 +3,7 @@ import { fmtWIB, formatDurationShort } from "./sla";
 
 const H = 3600_000;
 const DAY = 24 * H;
-const PAUSE_GAP_MS = H / 2;
+const PAUSE_GAP_MS = H; // Jeda tanpa update baru dihitung setelah 1 jam tanpa log.
 const DISPATCH_FLAG_MS = 2 * H;
 const PAUSE_CONTEXT_MS = 6 * H;
 
