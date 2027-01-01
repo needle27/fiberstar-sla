@@ -35,6 +35,7 @@ const closeJbText = /\bclose\s+(?:jb|joint)\b/i;
 // "TT release" = tiket mulai (SLA dimulai). "link up" = link sudah up (SLA berhenti, tunggu RFO).
 const ttReleaseRe = /\btt\s*release\b/i;
 const linkUpRe = /\blink\s*up\b|\binfo\w*\s+link\s+up\b/i;
+const linkUpPrefixRe = /^link\s*up\b\s*[:\-–]?\s*(.*)$/i;
 
 type Ymd = { year: number; month: number; day: number };
 
@@ -304,6 +305,14 @@ function parseBlock(block: string, now: number): Incident | null {
     }
 
     const normalizedLine = t.replace(/[*_`]/g, "").trim();
+    const linkUpPrefix = normalizedLine.match(linkUpPrefixRe);
+    if (linkUpPrefix) {
+      const timestamp = parseExplicit(linkUpPrefix[1]);
+      if (timestamp !== null && (linkUpAt === null || timestamp > linkUpAt)) linkUpAt = timestamp;
+      if (section !== "complaints") section = "diagnostics";
+      lastKey = null;
+      return;
+    }
     const explicitClose = normalizedLine.match(/^(?:(?:tt|tiket)\s*(?:close[ds]?|closed|selesai|complete[d]?|done)|close\s*tt)\b\s*(?:[:\-–]|dengan\b)?\s*(.*)$/i);
     if (explicitClose) {
       const detail = explicitClose[1].trim();
@@ -548,11 +557,13 @@ function parseBlock(block: string, now: number): Incident | null {
   if (isResolved) {
     if (explicitClose !== null) resolvedAt = explicitClose;
     else if (explicitCloseLog !== null && explicitCloseLog >= openedAt) resolvedAt = explicitCloseLog;
+    else if (linkUpAt !== null && linkUpAt >= openedAt) resolvedAt = linkUpAt;
     else if (latest !== null && latest >= openedAt) resolvedAt = latest;
     else resolvedAt = now;
   }
-  // Link up: waktu SLA berhenti sementara (menunggu RFO / close).
-  const restoredAt = !isResolved && linkUpAt !== null && linkUpAt >= openedAt ? linkUpAt : null;
+  // Link up menyimpan waktu SLA berhenti. Bila tiket sudah close, resolvedAt
+  // tetap menjadi tanggal administrasi, sedangkan SLA memakai restoredAt.
+  const restoredAt = linkUpAt !== null && linkUpAt >= openedAt ? linkUpAt : null;
 
   const slaM = fields["sla"]?.match(/(\d+)/);
   const slaN = slaM ? parseFloat(slaM[1]) : NaN;

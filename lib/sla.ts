@@ -22,9 +22,13 @@ export const slaDurationSec = (i: Incident) => Math.max(60, i.slaHours * 3600);
 /** Link up / close sudah terjadi: SLA berhenti (tiket Done atau menunggu RFO). */
 export const isStopped = (i: Incident) => i.isResolved || (i.restoredAt ?? null) !== null;
 
-/** Waktu SLA berhenti: close (Done) atau link up (waiting RFO). */
-export const stopTime = (i: Incident): number | null =>
-  i.isResolved && i.resolvedAt != null ? i.resolvedAt : i.restoredAt ?? null;
+/** Waktu SLA berhenti: link up bila ada, lalu close. */
+export const stopTime = (i: Incident): number | null => {
+  const close = i.isResolved && i.resolvedAt != null ? i.resolvedAt : null;
+  const restore = i.restoredAt ?? null;
+  if (close != null && restore != null) return Math.min(close, restore);
+  return close ?? restore;
+};
 
 /** Total detik Hold (termasuk sesi Hold yang sedang berjalan). */
 export function totalPausedSec(i: Incident, now: number): number {
@@ -48,10 +52,11 @@ export function signedRemaining(i: Incident, now: number): number {
   return (deadline - ref) / 1000 + i.pausedSeconds;
 }
 
-/** Durasi kerja efektif (detik) dari open sampai selesai, dikurangi waktu Hold. */
+/** Durasi kerja efektif (detik) dari open sampai link up/close, dikurangi waktu Hold. */
 export function repairDurationSec(i: Incident): number | null {
-  if (!i.isResolved || i.resolvedAt == null) return null;
-  return Math.max(0, (i.resolvedAt - i.openedAt) / 1000 - i.pausedSeconds);
+  const stop = stopTime(i);
+  if (!i.isResolved || stop == null) return null;
+  return Math.max(0, (stop - i.openedAt) / 1000 - i.pausedSeconds);
 }
 
 /** Tiket masih berjalan dan berstatus Over SLA (belum link up / close). */
