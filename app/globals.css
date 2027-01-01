@@ -312,6 +312,14 @@ html.pwa-standalone .sidebar {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+@media (max-width: 767px) {
+  /* Header & nav mobile selalu solid agar tidak ada blur bergantung pada mode tampilan iOS. */
+  .mobile-header, .bottom-nav {
+    background: var(--surface);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
 
 /* ---------- Bottom nav (mobile) ---------- */
 .bottom-nav {
