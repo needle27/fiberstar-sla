@@ -9,7 +9,7 @@ export function isAllAreaPlaceholder(a: Pick<Area, "id" | "code" | "name"> | { i
 
 /**
  * Kode area untuk tampilan: id dipetakan ke kode, duplikat (termasuk beda huruf besar/kecil
- * atau baris area ganda) dibuang supaya label tidak tampil dobel seperti "JAK1, JAK1".
+ * atau baris area ganda) dibuang supaya label tidak tampil dobel (mis. "JKT, JKT").
  */
 export function areaCodes(areaIds: string[], areas: Area[]): string[] {
   const seen = new Set<string>();
@@ -27,7 +27,7 @@ export function areaCodes(areaIds: string[], areas: Area[]): string[] {
   return out;
 }
 
-/** Label cakupan area akun, mis. "JAK1, JAK2" atau "Semua area". */
+/** Label cakupan area akun, mis. "JKT" / "Jakarta Raya" atau "Semua area". */
 export function areaLabel(areaIds: string[], areas: Area[], empty = "Semua area"): string {
   const codes = areaCodes(areaIds, areas);
   return codes.length ? codes.join(", ") : empty;

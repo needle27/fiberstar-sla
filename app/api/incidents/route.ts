@@ -119,7 +119,7 @@ export async function POST(req: Request) {
       }
 
       if (!areaId || !allAreaIds.has(areaId)) {
-        return `Ticket ${incoming.ticket || incoming.id}: select area JAK1/JAK2 for this ticket.`;
+        return `Ticket ${incoming.ticket || incoming.id}: pilih area Jakarta Raya untuk tiket ini.`;
       }
       if (!canAccessArea(session, areaId)) return "Forbidden";
 

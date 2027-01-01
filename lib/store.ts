@@ -628,14 +628,63 @@ async function listIncidentsRaw(): Promise<Incident[]> {
 
 export async function ensureBootstrapUsers() {
   const now = Date.now();
-  const areas: Area[] = [
-    { id: "jak1", code: "JAK1", name: "JAK1", active: true, createdAt: now, updatedAt: now },
-    { id: "jak2", code: "JAK2", name: "JAK2", active: true, createdAt: now, updatedAt: now },
-  ];
+  const jakarta: Area = { id: "jkt", code: "JKT", name: "Jakarta Raya", active: true, createdAt: now, updatedAt: now };
   const currentAreas = await listAreas();
   const knownAreaIds = new Set(currentAreas.map((a) => a.id));
-  const missingAreas = areas.filter((a) => !knownAreaIds.has(a.id));
-  if (missingAreas.length) await upsertAreas(missingAreas);
+  const legacyJakIds = ["jak1", "jak2"].filter((id) => knownAreaIds.has(id));
+
+  // Migrate legacy JAK1/JAK2 -> single Jakarta Raya area.
+  if (legacyJakIds.length) {
+    if (!knownAreaIds.has(jakarta.id)) await upsertAreas([jakarta]);
+    if (usePg) {
+      for (const oldId of legacyJakIds) {
+        await query(`update incidents set area_id = $3 where namespace = $1 and area_id = $2`, [NS, oldId, jakarta.id]);
+        await query(`update teams set area_id = $3 where namespace = $1 and area_id = $2`, [NS, oldId, jakarta.id]);
+      }
+      await query(`update users set area_ids = (
+        select coalesce(jsonb_agg(distinct mapped_id), '[]'::jsonb) from (
+          select case when value #>> '{}' in ('jak1', 'jak2') then $2 else value #>> '{}' end as mapped_id
+          from jsonb_array_elements(coalesce(area_ids, '[]'::jsonb)) as t(value)
+        ) s where mapped_id is not null and mapped_id <> ''
+      ), updated_at = $3 where namespace = $1 and (area_ids ? 'jak1' or area_ids ? 'jak2')`, [NS, jakarta.id, now]);
+      await query(`delete from areas where namespace = $1 and id in ('jak1','jak2')`, [NS]);
+    } else {
+      await upsertAreas([{ ...jakarta, updatedAt: now }]);
+      const rawIncidents = await listIncidentsRaw();
+      const remappedIncidents = rawIncidents.map((i) => legacyJakIds.includes(i.areaId ?? "") ? { ...i, areaId: jakarta.id, updatedAt: now } : i);
+      const changedIncidents = remappedIncidents.filter((i, idx) => i.areaId !== rawIncidents[idx]?.areaId);
+      if (changedIncidents.length) {
+        if (useRedis) await getRedis().hset(INC_KEY, Object.fromEntries(remappedIncidents.map((i) => [i.id, JSON.stringify(i)])));
+        else await writeFile(incFile, remappedIncidents);
+      }
+      const rawTeams = await listTeams();
+      const changedTeams = rawTeams.flatMap((t) => legacyJakIds.includes(t.areaId ?? "") ? [{ ...t, areaId: jakarta.id, updatedAt: now }] : []);
+      if (changedTeams.length) await upsertTeams(changedTeams);
+      const beforeUsers = await listUsers();
+      const changedUsers = beforeUsers.flatMap((u) => {
+        const hasLegacy = u.areaIds.some((id) => legacyJakIds.includes(id));
+        if (!hasLegacy) return [];
+        const next = Array.from(new Set(u.areaIds.map((id) => legacyJakIds.includes(id) ? jakarta.id : id)));
+        return [{ ...u, areaIds: next, updatedAt: now }];
+      });
+      if (changedUsers.length) await upsertUsers(changedUsers);
+      // Remove legacy area rows from store
+      if (useRedis) {
+        for (const id of legacyJakIds) await getRedis().hdel(AREA_KEY, id);
+      } else {
+        const remaining = (await listAreas()).filter((a) => !legacyJakIds.includes(a.id));
+        await writeFile(areaFile, remaining.map((a) => a.id === jakarta.id ? { ...a, code: "JKT", name: "Jakarta Raya", updatedAt: now } : a));
+      }
+    }
+  } else if (!knownAreaIds.has(jakarta.id)) {
+    await upsertAreas([jakarta]);
+  } else {
+    // Ensure canonical name/code for the merged area.
+    const current = currentAreas.find((a) => a.id === jakarta.id);
+    if (current && (current.code !== "JKT" || current.name !== "Jakarta Raya")) {
+      await upsertAreas([{ ...current, code: "JKT", name: "Jakarta Raya", updatedAt: now }]);
+    }
+  }
 
   const existing = await listUsers();
   const adminPassword = process.env.APP_PASSWORD;
@@ -651,10 +700,9 @@ export async function ensureBootstrapUsers() {
   if (oldDemoUsers.length) await upsertUsers(oldDemoUsers.map((u) => ({ ...u, active: false, updatedAt: now })));
 
   const roster: Array<{ name: string; username: string; role: User["role"]; areaIds: string[] }> = [
-    ...["Randi", "Sam", "Eway", "Syarifuddin", "Eri", "Agiel"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak1"] })),
-    ...["Wahidin", "Deri", "Ilham"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jak2"] })),
-    { name: "Zaenal Arifin", username: "zaenal.arifin", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
-    { name: "Aby Munir", username: "aby.munir", role: "LEADER_AREA", areaIds: ["jak1", "jak2"] },
+    ...["Randi", "Sam", "Eway", "Syarifuddin", "Eri", "Agiel", "Wahidin", "Deri", "Ilham"].map((name) => ({ name, username: name.toLowerCase(), role: "PIC_AREA" as const, areaIds: ["jkt"] })),
+    { name: "Zaenal Arifin", username: "zaenal.arifin", role: "LEADER_AREA", areaIds: ["jkt"] },
+    { name: "Aby Munir", username: "aby.munir", role: "LEADER_AREA", areaIds: ["jkt"] },
   ];
   const currentUsers = await listUsers();
   const existingNames = new Set(currentUsers.map((u) => u.username));

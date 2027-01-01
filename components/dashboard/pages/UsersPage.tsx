@@ -86,9 +86,8 @@ export function UsersPage() {
   }, [d.users, d.areas, status, areaFilter, query, onlineIdSet]);
 
   const groups = [
-    { title: "PIC JAK1", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak1")) },
-    { title: "PIC JAK2", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jak2")) },
-    { title: "PIC area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.some((id) => id === "jak1" || id === "jak2")) },
+    { title: "PIC Jakarta Raya", items: filtered.filter((u) => u.role === "PIC_AREA" && u.areaIds.includes("jkt")) },
+    { title: "PIC area lain", items: filtered.filter((u) => u.role === "PIC_AREA" && !u.areaIds.includes("jkt")) },
     { title: "Leader & Superuser", items: filtered.filter((u) => u.role !== "PIC_AREA") },
   ].map((g) => ({
     ...g,
