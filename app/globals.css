@@ -36,6 +36,7 @@
   --sidebar: 236px;
   --nav-h: 66px;
   --mh-h: 54px;
+  --mh-top-extra: 0px;
   --shadow: 0 1px 2px rgba(18, 19, 22, 0.04), 0 12px 32px rgba(18, 19, 22, 0.06);
   /* Liquid Glass: blur + tint + specular edge. Nilai --glass menjaga kompositnya
      di atas --canvas tetap serasi dengan meta theme-color. */
@@ -276,8 +277,8 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .mobile-header {
   position: fixed; top: 0; left: 0; right: 0; z-index: 30;
   display: flex; align-items: center; gap: 8px;
-  min-height: calc(var(--mh-h) + env(safe-area-inset-top));
-  padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
+  min-height: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
+  padding: calc(8px + env(safe-area-inset-top) + var(--mh-top-extra)) 14px 8px;
   border-bottom: 0.5px solid var(--line); background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -311,7 +312,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .dot.off { background: var(--warn); }
 .topbar { display: none; }
 .content {
-  padding: calc(var(--mh-h) + env(safe-area-inset-top) + 14px) 14px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+  padding: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra) + 14px) 14px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
   max-width: 1500px; margin: 0 auto; min-width: 0;
 }
 .page { display: grid; gap: 14px; min-width: 0; }
@@ -325,6 +326,9 @@ html.pwa-standalone .sidebar {
   background: var(--glass-bar-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+@media (max-width: 767px) {
+  html.pwa-standalone { --mh-top-extra: 18px; }
 }
 @media (max-width: 767px) {
   /* Header & nav mobile selalu solid agar tidak ada blur bergantung pada mode tampilan iOS. */
@@ -364,7 +368,7 @@ html.pwa-standalone .sidebar {
 .ptr {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   overflow: hidden; color: var(--ink-2); font-size: 11.5px;
-  margin-top: calc(var(--mh-h) + env(safe-area-inset-top));
+  margin-top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
 }
 .ptr-ico { font-family: var(--mono); transition: transform 120ms ease; }
 .ptr-ico.ready { transform: rotate(180deg); color: var(--brand); }
@@ -1029,14 +1033,14 @@ dialog.modal-dialog.is-drawer {
 .boot-overlay.is-leaving { pointer-events: none; animation: brand-fade-out 320ms var(--ease-soft) both; }
 .brand-loader-overlay {
   position: absolute; inset: 0; display: grid; place-items: center;
-  padding: calc(env(safe-area-inset-top) + var(--mh-h) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px);
+  padding: calc(env(safe-area-inset-top) + var(--mh-h) + var(--mh-top-extra) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px);
   background: radial-gradient(60% 50% at 50% 38%, var(--brand-tint), transparent 72%);
   color: var(--ink);
 }
 .brand-loader-head {
   position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center;
-  min-height: calc(var(--mh-h) + env(safe-area-inset-top));
-  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  min-height: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
+  padding: calc(env(safe-area-inset-top) + var(--mh-top-extra) + 8px) 16px 8px;
   background: var(--canvas); border-bottom: 1px solid var(--line);
 }
 .brand-loader-brand {
@@ -1058,7 +1062,7 @@ dialog.modal-dialog.is-drawer {
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
 }
 .brand-loader-route { position: relative; min-height: 42vh; display: grid; place-items: center; }
-.brand-loader-route .brand-loader-progress { position: fixed; top: calc(var(--mh-h) + env(safe-area-inset-top)); left: 0; right: 0; bottom: auto; z-index: 25; }
+.brand-loader-route .brand-loader-progress { position: fixed; top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra)); left: 0; right: 0; bottom: auto; z-index: 25; }
 .brand-loader-inline {
   display: grid; justify-items: center; gap: 8px;
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
