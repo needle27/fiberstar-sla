@@ -409,7 +409,9 @@ export function DashboardProvider({
     if (!presenceUserId) return;
     const heartbeat = () => {
       if (document.visibilityState !== "visible") return;
-      void fetch("/api/presence", { method: "POST", keepalive: true }).catch(() => {});
+      void fetch("/api/presence", { method: "POST", keepalive: true })
+        .then((res) => { if (res.status === 401) unauth(); })
+        .catch(() => {});
     };
     heartbeat();
     const timer = window.setInterval(heartbeat, 30_000);
@@ -418,7 +420,34 @@ export function DashboardProvider({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", heartbeat);
     };
-  }, [presenceUserId]);
+  }, [presenceUserId, unauth]);
+
+  useEffect(() => {
+    if (!presenceUserId) return;
+    let lastTouch = 0;
+    let inFlight = false;
+    const touch = () => {
+      const now = Date.now();
+      if (inFlight || now - lastTouch < 60_000) return;
+      lastTouch = now;
+      inFlight = true;
+      void fetch("/api/session/touch", { method: "POST", keepalive: true })
+        .then((res) => { if (res.status === 401) unauth(); })
+        .catch(() => {})
+        .finally(() => { inFlight = false; });
+    };
+    const onActivity = () => touch();
+    window.addEventListener("pointerdown", onActivity, { passive: true });
+    window.addEventListener("keydown", onActivity);
+    window.addEventListener("touchstart", onActivity, { passive: true });
+    window.addEventListener("scroll", onActivity, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("touchstart", onActivity);
+      window.removeEventListener("scroll", onActivity);
+    };
+  }, [presenceUserId, unauth]);
 
   useEffect(() => {
     if (!canUsers) return;

@@ -10,7 +10,7 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jet
 export const metadata: Metadata = {
   title: "TRIDENT JKT · SLA Fiber",
   description:
-    "West, north, center — do better. Pantau countdown tiket dan KPI SLA 95% untuk tim lapangan Jakarta Raya.",
+    "Do Better. Monitoring tiket gangguan, SLA, dan kesiapan tim lapangan Jakarta Raya.",
   applicationName: "TRIDENT JKT",
   appleWebApp: {
     capable: true,

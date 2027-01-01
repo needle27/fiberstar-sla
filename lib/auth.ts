@@ -5,6 +5,9 @@ import { isRole } from "./users";
 import { getUserById } from "./store";
 
 export const COOKIE = "fs_session";
+/** Batas idle sesi: 24 jam sejak aktivitas terakhir. */
+export const SESSION_IDLE_SECONDS = 60 * 60 * 24;
+export const SESSION_IDLE_MS = SESSION_IDLE_SECONDS * 1000;
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -30,7 +33,7 @@ export function safeEqual(a: string, b: string) {
 }
 
 export function createSessionToken(user: SessionUser) {
-  const payload = b64url(JSON.stringify({ ...user, v: 1 }));
+  const payload = b64url(JSON.stringify({ ...user, v: 1, exp: Date.now() + SESSION_IDLE_MS }));
   return `${payload}.${sign(payload)}`;
 }
 
@@ -46,8 +49,9 @@ export function verifySessionToken(token: string | undefined): SessionUser | nul
   }
   if (!safeEqual(sig, expected)) return null;
   try {
-    const data = JSON.parse(unb64url(payload)) as Partial<SessionUser>;
+    const data = JSON.parse(unb64url(payload)) as Partial<SessionUser> & { exp?: unknown };
     if (typeof data.id !== "string" || typeof data.username !== "string" || !isRole(data.role)) return null;
+    if (typeof data.exp !== "number" || !Number.isFinite(data.exp) || data.exp <= Date.now()) return null;
     return {
       id: data.id,
       username: data.username,
@@ -96,6 +100,6 @@ export function sessionCookieOptions() {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_IDLE_SECONDS,
   };
 }

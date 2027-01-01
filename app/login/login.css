@@ -546,6 +546,38 @@
   .fo-password-toggle { height: 40px; }
   .fo-form .fo-cta { min-height: 40px; }
 }
+/* ---------- Coarse pointer / iPhone: kurangi beban blur saat keyboard aktif ---------- */
+@media (pointer: coarse) {
+  .fo-card-glass,
+  .fo-modal,
+  .fo-scrim {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .fo-card-glass {
+    background:
+      linear-gradient(158deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022) 46%, rgba(255, 255, 255, 0.045)),
+      rgba(26, 28, 32, 0.9);
+  }
+  .fo-scrim { background: rgba(6, 6, 8, 0.72); }
+  .fo-modal {
+    background:
+      linear-gradient(158deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)),
+      rgba(26, 28, 32, 0.98);
+  }
+  :root[data-theme="light"] .fo-card-glass {
+    background:
+      linear-gradient(158deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.56) 46%, rgba(255, 255, 255, 0.72)),
+      rgba(255, 255, 255, 0.88);
+  }
+  :root[data-theme="light"] .fo-scrim { background: rgba(35, 30, 25, 0.36); }
+  :root[data-theme="light"] .fo-modal {
+    background:
+      linear-gradient(158deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.76)),
+      rgba(255, 255, 255, 0.97);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fo-page *,
   .fo-page *::before,

@@ -1,6 +1,6 @@
 {
   "name": "fiberstar-sla",
-  "version": "1.5.11",
+  "version": "1.6.3",
   "private": true,
   "scripts": {
     "prebuild": "node scripts/make-icons.mjs",

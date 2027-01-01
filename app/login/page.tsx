@@ -7,8 +7,10 @@ import "./login.css";
 
 /* ---------- Fiber optic inner-city field (canvas) ---------- */
 
-function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: number }> }) {
+function FiberField({ pointer, paused }: { pointer: React.RefObject<{ x: number; y: number }>; paused: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -167,10 +169,17 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
       }
     };
 
+    let needsLayout = false;
     const loop = (time: number) => {
-      const dt = lastTime ? Math.min(48, time - lastTime) : 16;
-      lastTime = time;
-      paint(time, dt);
+      if (!pausedRef.current) {
+        if (needsLayout) {
+          needsLayout = false;
+          layout();
+        }
+        const dt = lastTime ? Math.min(48, time - lastTime) : 16;
+        lastTime = time;
+        paint(time, dt);
+      }
       frame = window.requestAnimationFrame(loop);
     };
 
@@ -190,6 +199,10 @@ function FiberField({ pointer }: { pointer: React.RefObject<{ x: number; y: numb
     else start();
 
     const onResize = () => {
+      if (pausedRef.current) {
+        needsLayout = true;
+        return;
+      }
       layout();
       if (reduced) paint(0, 0);
     };
@@ -217,7 +230,7 @@ function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 
   const [show, setShow] = useState(false);
   return (
     <span className="fo-password">
-      <input {...props} type={show ? "text" : "password"} />
+      <input {...props} type={show ? "text" : "password"} autoCorrect="off" autoCapitalize="none" spellCheck={false} />
       <button
         type="button"
         className="fo-password-toggle"
@@ -268,10 +281,10 @@ function LoginForm() {
   useEffect(() => {
     if (sessionStorage.getItem("fs_pw_changed") === "1") {
       sessionStorage.removeItem("fs_pw_changed");
-      setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
+      setNotice("Password berhasil diganti. Silakan masuk dengan password baru.");
       setLoginOpen(true);
     } else if (search.get("force") === "1") {
-      setNotice("Akun Anda wajib mengganti password sebelum melanjutkan. Masuk dengan password saat ini, lalu buat password baru.");
+      setNotice("Akun ini wajib mengganti password. Masuk dengan password saat ini untuk melanjutkan.");
       setLoginOpen(true);
     }
   }, [search]);
@@ -325,6 +338,8 @@ function LoginForm() {
 
   /** Sheen + micro-tilt follow the pointer; the fiber layer drifts the other way. */
   function trackPointer(event: React.PointerEvent<HTMLDivElement>) {
+    // Jangan ganggu input saat modal login terbuka atau pada perangkat sentuh.
+    if (loginOpen || event.pointerType !== "mouse") return;
     pointer.current = {
       x: (event.clientX / window.innerWidth) * 2 - 1,
       y: (event.clientY / window.innerHeight) * 2 - 1,
@@ -363,12 +378,12 @@ function LoginForm() {
     const j = (await r.json().catch(() => ({}))) as { error?: string; mustSetPassword?: boolean };
     setBusy(false);
     if (!r.ok) {
-      setErr(j.error ?? "Login gagal.");
+      setErr(j.error ?? "Login gagal. Coba lagi.");
       return;
     }
     if (j.mustSetPassword) {
       setMustChange(true);
-      setNotice("Ini login pertama Anda. Buat password baru untuk melanjutkan.");
+      setNotice("Login pertama berhasil. Buat password baru untuk melanjutkan.");
       if (!window.matchMedia("(pointer: coarse)").matches) {
         window.requestAnimationFrame(() => modalRef.current?.querySelector<HTMLElement>("[data-modal-initial-focus]")?.focus());
       }
@@ -381,8 +396,8 @@ function LoginForm() {
   async function submitChange(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
-    if (newPw.length < 8) { setErr("Password baru harus berisi minimal 8 karakter."); return; }
-    if (newPw !== confirmPw) { setErr("Konfirmasi password baru tidak cocok."); return; }
+    if (newPw.length < 8) { setErr("Password baru minimal 8 karakter."); return; }
+    if (newPw !== confirmPw) { setErr("Konfirmasi password tidak sama."); return; }
     if (newPw === pw) { setErr("Password baru harus berbeda dari password saat ini."); return; }
     setBusy(true);
     const r = await fetch("/api/me/password", {
@@ -393,14 +408,14 @@ function LoginForm() {
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     setBusy(false);
     if (!r.ok) {
-      setErr(j.error ?? "Password gagal diubah.");
+      setErr(j.error ?? "Password gagal diganti. Coba lagi.");
       return;
     }
     setMustChange(false);
     setPw("");
     setNewPw("");
     setConfirmPw("");
-    setNotice("Password berhasil diubah. Masuk dengan password baru Anda.");
+    setNotice("Password berhasil diganti. Silakan masuk dengan password baru.");
   }
 
   function closeLogin() {
@@ -415,7 +430,7 @@ function LoginForm() {
 
   return (
     <div className="fo-page" onPointerMove={trackPointer} onPointerLeave={resetPointer}>
-      <FiberField pointer={pointer} />
+      <FiberField pointer={pointer} paused={loginOpen} />
       <div className="fo-ambient" aria-hidden="true" />
       <div className="fo-veil" aria-hidden="true" />
 
@@ -430,16 +445,16 @@ function LoginForm() {
 
           <p className="fo-badge">
             <span className="fo-badge-dot" aria-hidden="true" />
-            FIBERSTAR
+            TRIDENT JKT
           </p>
 
           <h1 className="fo-title">
-            <span>Operasi Lapangan</span>
+            <span>Field Operation</span>
             <span>Jakarta Raya</span>
           </h1>
 
           <p className="fo-moto">Do Better.</p>
-          <p className="fo-tagline">Pantau tiket, SLA, dan KPI tim lapangan dalam satu layar.</p>
+          <p className="fo-tagline">Pantau tiket gangguan dan SLA tim lapangan.</p>
 
           <div className="fo-metrics">
             <div className="fo-metric">
@@ -466,7 +481,7 @@ function LoginForm() {
       </main>
 
       <footer className="fo-foot">
-        Akun dibuat oleh Superuser. Login pertama wajib mengganti password.
+        Akun dikelola Superuser. Ganti password saat login pertama.
       </footer>
 
       {loginOpen && (
@@ -494,23 +509,23 @@ function LoginForm() {
               <BrandGlyph size={24} />
               <span>TRIDENT JKT · Jakarta Raya</span>
             </div>
-            <h2 id="login-dialog-title">{mustChange ? "Buat password baru" : "Masuk"}</h2>
+            <h2 id="login-dialog-title">{mustChange ? "Ganti password" : "Masuk"}</h2>
             <p id="login-dialog-description">
               {mustChange
-                ? "Password lama tidak berlaku lagi setelah ini. Minimal 8 karakter."
-                : "Gunakan akun yang diberikan administrator."}
+                ? "Buat password baru minimal 8 karakter. Password lama tidak berlaku setelah disimpan."
+                : "Masukkan username dan password akun Anda."}
             </p>
 
             <form className="fo-form" onSubmit={mustChange ? submitChange : submit}>
               {!mustChange ? (
                 <>
                   <label className="fo-field">
-                    <span>Nama pengguna</span>
-                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" placeholder="Nama pengguna" required data-modal-initial-focus />
+                    <span>Username</span>
+                    <input className="fo-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" autoCorrect="off" spellCheck={false} enterKeyHint="next" placeholder="Masukkan username" required data-modal-initial-focus />
                   </label>
                   <label className="fo-field">
                     <span>Password</span>
-                    <PasswordInput className="fo-input" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" placeholder="Password" required />
+                    <PasswordInput className="fo-input" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" placeholder="Masukkan password" required />
                   </label>
                 </>
               ) : (
@@ -520,8 +535,8 @@ function LoginForm() {
                     <PasswordInput className="fo-input" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" placeholder="Minimal 8 karakter" minLength={8} required data-modal-initial-focus />
                   </label>
                   <label className="fo-field">
-                    <span>Ulangi password baru</span>
-                    <PasswordInput className="fo-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" placeholder="Ulangi password" minLength={8} required />
+                    <span>Konfirmasi password baru</span>
+                    <PasswordInput className="fo-input" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" placeholder="Ketik ulang password baru" minLength={8} required />
                   </label>
                 </>
               )}
@@ -530,7 +545,7 @@ function LoginForm() {
               {err && <p className="fo-message error" role="alert">{err}</p>}
 
               <button className="fo-cta" type="submit" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
-                {busy ? "Memproses…" : mustChange ? "Simpan password baru" : "Masuk"}
+                {busy ? "Memeriksa…" : mustChange ? "Simpan password" : "Masuk"}
               </button>
             </form>
           </section>
