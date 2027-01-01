@@ -164,10 +164,12 @@ function normIncident(i, unambiguousTeamAreaByCode) {
     !explicitAreaId && tim.trim()
       ? unambiguousTeamAreaByCode.get(tim.trim().toLowerCase()) ?? null
       : null;
+  let areaId = explicitAreaId ? String(explicitAreaId) : inferredAreaId;
+  if (areaId === "jak1" || areaId === "jak2") areaId = "jkt";
   return {
     row: {
       id: String(i.id ?? "").trim(),
-      area_id: explicitAreaId ? String(explicitAreaId) : inferredAreaId,
+      area_id: areaId,
       created_by_id: n(i.createdById, null),
       created_by_name: n(i.createdByName, null),
       updated_by_id: n(i.updatedById, null),
@@ -319,33 +321,49 @@ async function main() {
     const existingTeamsRes = await client.query(`select id, area_id, lower(code) as code_lc from teams where namespace=$1`, [targetNamespace]);
 
     const A = areas.map(normArea).filter((r) => r.id && r.code);
+    // Map legacy JAK1/JAK2 to merged Jakarta Raya (JKT).
     const areaCodeToId = new Map([
-      ["jak1", "jak1"],
-      ["jak2", "jak2"],
+      ["jak1", "jkt"],
+      ["jak2", "jkt"],
+      ["jkt", "jkt"],
+      ["jakarta raya", "jkt"],
     ]);
     for (const a of existingAreasRes.rows) areaCodeToId.set(String(a.code).toLowerCase(), String(a.id));
-    for (const a of A) areaCodeToId.set(a.code.toLowerCase(), a.id);
+    for (const a of A) {
+      const code = a.code.toLowerCase();
+      if (code === "jak1" || code === "jak2") { areaCodeToId.set(code, "jkt"); continue; }
+      areaCodeToId.set(code, a.id);
+    }
 
-    const U = users.map(normUser).filter((r) => r.id && r.username);
-    const T = teams.map((t) => normTeam(t, areaCodeToId)).filter((r) => r.id && r.code);
+    const U = users.map(normUser).filter((r) => r.id && r.username).map((u) => {
+      const ids = Array.from(new Set((JSON.parse(u.area_ids) || []).map((id) => (id === "jak1" || id === "jak2" ? "jkt" : id))));
+      return { ...u, area_ids: JSON.stringify(ids) };
+    });
+    const T = teams.map((t) => normTeam(t, areaCodeToId)).filter((r) => r.id && r.code).map((t) => ({
+      ...t,
+      area_id: t.area_id === "jak1" || t.area_id === "jak2" ? "jkt" : t.area_id,
+    }));
 
-    // If legacy Redis had no fiberstar:areas hash yet and target namespace has no areas yet,
-    // bootstrap standard areas referenced by teams/users/incidents so FK teams(namespace, area_id) succeeds.
+    // Bootstrap Jakarta Raya area when referenced / when migrating legacy areas.
     const existingAreaIds = new Set([...existingAreasRes.rows.map((a) => String(a.id)), ...A.map((a) => a.id)]);
     const now = Date.now();
-    for (const std of [
-      { id: "jak1", code: "JAK1", name: "JAK1", active: true, created_at: now, updated_at: now },
-      { id: "jak2", code: "JAK2", name: "JAK2", active: true, created_at: now, updated_at: now },
-    ]) {
-      const referenced =
-        T.some((t) => t.area_id === std.id) ||
-        U.some((u) => JSON.parse(u.area_ids).includes(std.id)) ||
-        incidents.some((i) => (i.areaId ?? i.area_id) === std.id);
-      if (referenced && !existingAreaIds.has(std.id)) {
-        A.push(std);
-        existingAreaIds.add(std.id);
-        console.log(`INFO: Bootstrapping standard area "${std.id}" (${std.code}) referenced by source records.`);
-      }
+    const std = { id: "jkt", code: "JKT", name: "Jakarta Raya", active: true, created_at: now, updated_at: now };
+    const referenced =
+      T.some((t) => t.area_id === std.id) ||
+      U.some((u) => JSON.parse(u.area_ids).includes(std.id)) ||
+      incidents.some((i) => {
+        const aid = String(i.areaId ?? i.area_id ?? "").toLowerCase();
+        return aid === "jkt" || aid === "jak1" || aid === "jak2";
+      }) ||
+      A.some((a) => ["jak1", "jak2"].includes(String(a.id).toLowerCase()));
+    if (referenced && !existingAreaIds.has(std.id)) {
+      A.push(std);
+      existingAreaIds.add(std.id);
+      console.log(`INFO: Bootstrapping merged area "${std.id}" (${std.code}) for Jakarta Raya.`);
+    }
+    // Drop legacy jak1/jak2 area rows from the migrated set (incidents/users/teams remapped to jkt).
+    for (let i = A.length - 1; i >= 0; i--) {
+      if (["jak1", "jak2"].includes(String(A[i].id).toLowerCase())) A.splice(i, 1);
     }
 
     // Build unambiguous team code -> area_id map (same rule as app/api/incidents/route.ts).

@@ -4,7 +4,7 @@
 
 ## 1. Executive Summary
 
-Aplikasi ini adalah **dashboard operasional SLA tiket gangguan fiber** (target 95%, area JAK1/JAK2) berbasis **Next.js App Router** dengan tiga lapis utama: `app/` (routing + 8 API route), `components/dashboard/` (UI + state klien + sinkronisasi offline), dan `lib/` (domain rules + akses penyimpanan). Produksi ditargetkan ke **Supabase PostgreSQL (database-only, tanpa Supabase Auth)** dengan mode transisi `redis` (Upstash) dan `file` (`.data/*.json`) (`README.md:5`, `lib/backend.ts:3-13`).
+Aplikasi ini adalah **dashboard operasional SLA tiket gangguan fiber** (target 95%, area Jakarta Raya/JKT) berbasis **Next.js App Router** dengan tiga lapis utama: `app/` (routing + 8 API route), `components/dashboard/` (UI + state klien + sinkronisasi offline), dan `lib/` (domain rules + akses penyimpanan). Produksi ditargetkan ke **Supabase PostgreSQL (database-only, tanpa Supabase Auth)** dengan mode transisi `redis` (Upstash) dan `file` (`.data/*.json`) (`README.md:5`, `lib/backend.ts:3-13`).
 
 Arsitektur saat ini **berfungsi secara logis dan cukup aman di sisi server** (sesi HMAC + reload user dari DB, cakupan area ditegakkan di API, optimistic concurrency via `version`, ETag digest, antrean offline), tetapi **terkonsentrasi pada dua "god module"**: `components/dashboard/DashboardContext.tsx` (854 baris, ~60 field context) dan `lib/sla.ts` (912 baris, mencampur matematika SLA, filter, KPI, template WhatsApp, CSV, dan link). Hampir seluruh UI bergantung pada satu context tunggal yang me-render ulang setiap 15 detik akibat `setNow(Date.now())` (`DashboardContext.tsx:371-374`).
 
@@ -20,7 +20,7 @@ Tidak ada unit/integration test maupun linter; CI hanya menjalankan `npm ci`, `n
 | Tujuan | Countdown SLA tiket gangguan fiber, alarm ≤1 jam / ≤30 menit / Over SLA, KPI 95% per tim (`README.md:3-17`, `components/dashboard/alerts.ts:4`) |
 | Stack | Next.js `^15.1.0`, React `^19.0.0`, TypeScript `^5.6.0` strict, `pg ^8.23.1` (devDep), `@upstash/redis ^1.41.1` (`package.json:11-24`, `tsconfig.json:7-9`) |
 | Peran | `PIC_AREA`, `LEADER_AREA`, `SUPER_ADMIN` (`lib/types.ts:97`, `lib/permissions.ts:3-17`) |
-| Area | `jak1` (JAK1), `jak2` (JAK2) di-bootstrap otomatis (`lib/store.ts:590-599`) |
+| Area | `jkt` (Jakarta Raya / JKT) di-bootstrap otomatis; bootstrap juga memigrasikan `jak1`/`jak2` lama ke `jkt` (`lib/store.ts`) |
 | Deploy | Vercel (target utama) + Dockerfile untuk preview FreeMilk (`README.md:73-84`, `Dockerfile:1-23`) |
 | PWA | `app/manifest.ts:3-24`, `public/sw.js:1-38` (network-first shell, `/api/` tidak dicache), `beforeinstallprompt` di `DashboardContext.tsx:281-299` |
 | Observabilitas | Tidak ada logging terstruktur / APM; `console.error` hanya di `app/error.tsx:7` |

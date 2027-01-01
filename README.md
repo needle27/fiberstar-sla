@@ -1,6 +1,6 @@
 # TRIDENT JKT
 
-Dashboard operasional untuk memantau countdown SLA tiket gangguan fiber: sisa waktu terhadap target, penanda tiket berstatus Over SLA, dan KPI 95% per tim di area JAK1 dan JAK2.
+Dashboard operasional untuk memantau countdown SLA tiket gangguan fiber: sisa waktu terhadap target, penanda tiket berstatus Over SLA, dan KPI 95% per tim di area Jakarta Raya (JKT).
 
 Next.js 15 (App Router) + TypeScript, deploy ke Vercel. Penyimpanan produksi **Supabase PostgreSQL** (database saja, tanpa Supabase Auth). Mode Redis dan file tersedia untuk transisi dan pengembangan lokal.
 
@@ -106,7 +106,7 @@ npm run build       # build produksi
 
 ## Akun dan peran
 
-Saat pertama dijalankan, aplikasi membuat area JAK1 dan JAK2, akun `superadmin` dari `APP_PASSWORD`, dan daftar awal PIC serta City Leader berstatus belum aktif. Aktifkan akun dan atur password dari halaman **Akun**; pengguna wajib mengganti password saat login pertama.
+Saat pertama dijalankan, aplikasi membuat area Jakarta Raya (JKT), akun `superadmin` dari `APP_PASSWORD`, dan daftar awal PIC serta City Leader berstatus belum aktif. Aktifkan akun dan atur password dari halaman **Akun**; pengguna wajib mengganti password saat login pertama.
 
 | Peran | Cakupan |
 | --- | --- |
