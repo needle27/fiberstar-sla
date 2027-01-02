@@ -35,8 +35,10 @@ const WIB = 7 * 3600_000;
 const nf1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat("id-ID");
 
-/** Durasi ringkas berbahasa Indonesia, mis. "2j 14m". */
+/** Durasi ringkas berbahasa Indonesia, mis. "2j 14m" (menerima detik). */
 const dur = formatDurationShort;
+/** Konversi milidetik (satuan di rfoAnalysis) ke durasi ringkas. */
+const msDur = (ms: number) => dur(Math.max(0, Math.round(ms / 1000)));
 
 const remLabel = (sec: number) => (sec < 0 ? `Over ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
 
@@ -314,7 +316,7 @@ function BottleneckRow({
                 ticket.location && ticket.location !== ticket.title ? ticket.location : "",
               ].filter(Boolean).join(" · ");
               const td = ticket.bottleneck && Number.isFinite(ticket.bottleneck.ms) && ticket.bottleneck.ms > 0
-                ? dur(ticket.bottleneck.ms)
+                ? msDur(ticket.bottleneck.ms)
                 : "—";
               return (
                 <li key={ticket.id}>
@@ -766,7 +768,7 @@ export function DashboardPage() {
                         key={s.key}
                         label={s.label}
                         count={s.count}
-                        duration={s.avgMs != null ? dur(s.avgMs) : null}
+                        duration={s.avgMs != null ? msDur(s.avgMs) : null}
                         longest={idx === 0 && s.avgMs != null}
                         tickets={s.tickets}
                         onOpen={overlay.setDetailId}
