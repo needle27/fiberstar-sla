@@ -62,6 +62,7 @@ type Insight = {
   evidence: string;
   action?: string;
   ticketId?: string;
+  teamCode?: string;
 };
 
 function hasUpdate(i: Incident) {
@@ -351,33 +352,35 @@ export function DashboardPage() {
   const metrics = useMemo(() => {
     const now = d.now;
     let noTeamCount = 0, noUpdateCount = 0, waiting = 0, holdLong = 0, critical = 0, overdue = 0, hold = 0;
-    let oldestOverdue: { ticket: string; rem: number } | null = null;
-    let oldestWaiting: { ticket: string; hours: number } | null = null;
+    let oldestOverdue: { id: string; ticket: string; rem: number } | null = null;
+    let oldestWaiting: { id: string; ticket: string; hours: number } | null = null;
+    let criticalId: string | null = null, noTeamId: string | null = null, noUpdateId: string | null = null, holdId: string | null = null;
     const reasonMap = new Map<string, number>();
     for (const i of activeItems) {
       const rem = signedRemaining(i, now);
       const wait = waitingRfo(i);
       if (isOverdue(i, now) && !wait) {
         overdue++;
-        if (!oldestOverdue || rem < oldestOverdue.rem) oldestOverdue = { ticket: i.ticket || "-", rem };
+        if (!oldestOverdue || rem < oldestOverdue.rem) oldestOverdue = { id: i.id, ticket: i.ticket || "-", rem };
       }
-      if (isCritical(i, now)) critical++;
+      if (isCritical(i, now)) { critical++; if (!criticalId) criticalId = i.id; }
       if (wait) {
         waiting++;
         const hrs = i.restoredAt ? Math.max(0, (now - i.restoredAt) / 3600000) : 0;
-        if (!oldestWaiting || hrs > oldestWaiting.hours) oldestWaiting = { ticket: i.ticket || "-", hours: hrs };
+        if (!oldestWaiting || hrs > oldestWaiting.hours) oldestWaiting = { id: i.id, ticket: i.ticket || "-", hours: hrs };
       }
       if (i.isPaused) {
         hold++;
+        if (!holdId) holdId = i.id;
         if (totalPausedSec(i, now) >= 3600) holdLong++;
         const reason = (i.holdReason || "").trim().toLowerCase();
         if (reason) reasonMap.set(reason, (reasonMap.get(reason) || 0) + 1);
       }
-      if (noTeam(i) && !wait) noTeamCount++;
-      if (!hasUpdate(i) && !i.isPaused && !wait) noUpdateCount++;
+      if (noTeam(i) && !wait) { noTeamCount++; if (!noTeamId) noTeamId = i.id; }
+      if (!hasUpdate(i) && !i.isPaused && !wait) { noUpdateCount++; if (!noUpdateId) noUpdateId = i.id; }
     }
     const topReason = [...reasonMap.entries()].sort((a, b) => b[1] - a[1])[0];
-    return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, topReason };
+    return { noTeamCount, noUpdateCount, waiting, holdLong, critical, overdue, hold, oldestOverdue, oldestWaiting, criticalId, noTeamId, noUpdateId, holdId, topReason };
   }, [activeItems, d.now]);
 
   type QueueRow = { id: string; ticket: string; site: string; team: string; codes: string[]; reason: string; kendala: string; rem: number; tone: Tone; rank: number; kind: RiskKey; noTeam: boolean; isHold: boolean };
@@ -443,22 +446,28 @@ export function DashboardPage() {
   const insights = useMemo<Insight[]>(() => {
     const m = metrics;
     const out: Insight[] = [];
-    const pick = (kind: RiskKey) => queue.find((r) => r.kind === kind)?.id;
-    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala dan ETA, lalu eskalasi ke koordinator.", ticketId: pick("overdue") });
-    if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", ticketId: pick("critical") });
-    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa penanggung jawab`, action: "Tetapkan tim/PIC segera.", ticketId: pick("no_team") });
-    if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", ticketId: pick("no_update") });
-    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Waiting RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan tutup tiket.", ticketId: pick("waiting_rfo") });
-    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Tinjau alasan hold dan lanjutkan.", ticketId: pick("hold") });
+    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala dan ETA, lalu eskalasi ke koordinator.", ticketId: m.oldestOverdue?.id });
+    if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", ticketId: m.criticalId ?? undefined });
+    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa penanggung jawab`, action: "Tetapkan tim/PIC segera.", ticketId: m.noTeamId ?? undefined });
+    if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", ticketId: m.noUpdateId ?? undefined });
+    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Waiting RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan tutup tiket.", ticketId: m.oldestWaiting?.id });
+    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Tinjau alasan hold dan lanjutkan.", ticketId: m.holdId ?? undefined });
     const weak = d.kTeams.filter((t) => t.code !== "Unassigned" && (t.breached > 0 || (t.pct != null && t.pct < SLA_TARGET)));
     if (weak.length) {
       const worst = [...weak].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.breached - a.breached)[0];
       const code = worst.code.toLowerCase();
-      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} over SLA`, action: "Cek beban dan kendala lapangan.", ticketId: queue.find((r) => r.codes.includes(code))?.id });
+      const inTeam = (i: Incident) => splitTeamCodes(i.tim).some((c) => c.toLowerCase() === code);
+      out.push({
+        id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn",
+        title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} over SLA`,
+        action: "Cek beban dan kendala lapangan.",
+        ticketId: activeItems.find(inTeam)?.id ?? d.periodItems.find(inTeam)?.id,
+        teamCode: worst.code,
+      });
     }
     const rank = { crit: 0, warn: 1, info: 2, good: 3 } as const;
     return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, 6);
-  }, [metrics, queue, d.kTeams]);
+  }, [metrics, activeItems, d.periodItems, d.kTeams]);
 
   const filteredQueue = useMemo(() => {
     let rows = queue;
@@ -712,7 +721,7 @@ export function DashboardPage() {
           </div>
           <div className="tj-signals-list">
             {insights.map((ins) => (
-              <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => ins.ticketId && overlay.setDetailId(ins.ticketId)} title={ins.action} aria-label={`${ins.title}: ${ins.evidence}. ${ins.action ?? "Buka detail tiket"}`}>
+              <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => ins.ticketId ? overlay.setDetailId(ins.ticketId) : ins.teamCode && setSelectedTeamCode(ins.teamCode)} title={ins.action} aria-label={`${ins.title}: ${ins.evidence}. ${ins.action ?? "Buka detail tiket"}`}>
                 <i aria-hidden="true" />
                 <span className="tj-signal-copy">
                   <b>{ins.title}</b>
