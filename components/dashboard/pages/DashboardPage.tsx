@@ -61,8 +61,7 @@ type Insight = {
   title: string;
   evidence: string;
   action?: string;
-  filter?: RiskKey;
-  teamCode?: string;
+  ticketId?: string;
 };
 
 function hasUpdate(i: Incident) {
@@ -444,20 +443,22 @@ export function DashboardPage() {
   const insights = useMemo<Insight[]>(() => {
     const m = metrics;
     const out: Insight[] = [];
-    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala dan ETA, lalu eskalasi ke koordinator.", filter: "overdue" });
-    if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", filter: "critical" });
-    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa penanggung jawab`, action: "Tetapkan tim/PIC segera.", filter: "no_team" });
-    if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", filter: "no_update" });
-    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Waiting RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan tutup tiket.", filter: "waiting_rfo" });
-    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Tinjau alasan hold dan lanjutkan.", filter: "hold" });
+    const pick = (kind: RiskKey) => queue.find((r) => r.kind === kind)?.id;
+    if (m.overdue) out.push({ id: "overdue", tone: "crit", title: "Over SLA", evidence: `${m.overdue} tiket${m.oldestOverdue ? ` · terparah ${m.oldestOverdue.ticket}` : ""}`, action: "Minta kendala dan ETA, lalu eskalasi ke koordinator.", ticketId: pick("overdue") });
+    if (m.critical) out.push({ id: "critical", tone: "warn", title: "Mendekati deadline", evidence: `${m.critical} tiket ≤1 jam`, action: "Pastikan tim on-site dan progres jelas.", ticketId: pick("critical") });
+    if (m.noTeamCount) out.push({ id: "noteam", tone: "warn", title: "Belum ada tim/PIC", evidence: `${m.noTeamCount} tiket tanpa penanggung jawab`, action: "Tetapkan tim/PIC segera.", ticketId: pick("no_team") });
+    if (m.noUpdateCount) out.push({ id: "noupdate", tone: "warn", title: "Belum ada update", evidence: `${m.noUpdateCount} tiket tanpa progres`, action: "Minta update progres pertama.", ticketId: pick("no_update") });
+    if (m.waiting) out.push({ id: "waiting", tone: "info", title: "Waiting RFO", evidence: `${m.waiting} tiket${m.oldestWaiting ? ` · terlama ${dur(Math.round(m.oldestWaiting.hours * 3600))}` : ""}`, action: "Lengkapi RFO dan tutup tiket.", ticketId: pick("waiting_rfo") });
+    if (m.hold) out.push({ id: "hold", tone: "info", title: "Hold", evidence: `${m.hold} tiket${m.holdLong ? ` · ${m.holdLong} ≥1 jam` : ""}${m.topReason ? ` · ${m.topReason[0]}` : ""}`, action: "Tinjau alasan hold dan lanjutkan.", ticketId: pick("hold") });
     const weak = d.kTeams.filter((t) => t.code !== "Unassigned" && (t.breached > 0 || (t.pct != null && t.pct < SLA_TARGET)));
     if (weak.length) {
       const worst = [...weak].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101) || b.breached - a.breached)[0];
-      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} over SLA`, action: "Cek beban dan kendala lapangan.", teamCode: worst.code });
+      const code = worst.code.toLowerCase();
+      out.push({ id: "team", tone: worst.pct != null && worst.pct < 90 ? "crit" : "warn", title: "Tim perlu dukungan", evidence: `${worst.team} · ${pctText(worst.pct)} · ${worst.breached} over SLA`, action: "Cek beban dan kendala lapangan.", ticketId: queue.find((r) => r.codes.includes(code))?.id });
     }
     const rank = { crit: 0, warn: 1, info: 2, good: 3 } as const;
     return out.sort((a, b) => rank[a.tone] - rank[b.tone]).slice(0, 6);
-  }, [metrics, d.kTeams]);
+  }, [metrics, queue, d.kTeams]);
 
   const filteredQueue = useMemo(() => {
     let rows = queue;
@@ -711,7 +712,7 @@ export function DashboardPage() {
           </div>
           <div className="tj-signals-list">
             {insights.map((ins) => (
-              <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => goQueue(ins.filter ?? "all", ins.teamCode ?? "all")} title={ins.action} aria-label={`${ins.title}: ${ins.evidence}. ${ins.action ?? "Lihat tiket terkait"}`}>
+              <button key={ins.id} className={`tj-signal tone-${ins.tone}`} onClick={() => ins.ticketId && overlay.setDetailId(ins.ticketId)} title={ins.action} aria-label={`${ins.title}: ${ins.evidence}. ${ins.action ?? "Buka detail tiket"}`}>
                 <i aria-hidden="true" />
                 <span className="tj-signal-copy">
                   <b>{ins.title}</b>
