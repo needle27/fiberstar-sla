@@ -402,8 +402,21 @@ textarea.field { resize: vertical; line-height: 1.5; }
   overflow: hidden; color: var(--ink-2); font-size: 11.5px;
   margin-top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
 }
-.ptr-ico { font-family: var(--mono); transition: transform 120ms ease; }
+.ptr-ico { display: inline-flex; align-items: center; font-family: var(--mono); transition: transform 120ms ease; }
+.ptr:not(.is-pull):not(.is-ready) { transition: height 180ms var(--ease-out); }
 .ptr-ico.ready { transform: rotate(180deg); color: var(--brand); }
+.ptr.is-refreshing { color: var(--brand); font-weight: 600; }
+.ptr.is-success { color: #0E7C5A; font-weight: 600; }
+.ptr.is-error { color: #B0173C; font-weight: 600; }
+[data-theme="dark"] .ptr.is-success { color: #5EE0A8; }
+[data-theme="dark"] .ptr.is-error { color: #FF8FA3; }
+.ptr-spin {
+  width: 13px; height: 13px; flex: none; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--brand) 26%, transparent);
+  border-top-color: var(--brand);
+  animation: ptrSpin .7s linear infinite;
+}
+@keyframes ptrSpin { to { transform: rotate(360deg); } }
 
 /* ---------- Toast ---------- */
 .toast {
@@ -1167,6 +1180,13 @@ dialog.modal-dialog.is-drawer {
 }
 
 .bottom-nav.no-dashboard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---------- Lenis smooth scroll ---------- */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+.lenis.lenis-scrolling iframe { pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

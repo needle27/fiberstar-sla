@@ -27,6 +27,18 @@ const NAV: NavItem[] = [
 
 const PULL_MAX = 96;
 const PULL_TRIGGER = 48;
+const PTR_HEIGHT = 44;
+const PTR_SUCCESS_MS = 1400;
+const PTR_ERROR_MS = 2600;
+
+type PullPhase = "pull" | "ready" | "refreshing" | "success" | "error";
+const PTR_LABEL: Record<PullPhase, string> = {
+  pull: "Tarik ke bawah untuk memperbarui data",
+  ready: "Lepas untuk memperbarui data",
+  refreshing: "Memperbarui data…",
+  success: "Data berhasil diperbarui.",
+  error: "Gagal memperbarui data. Coba lagi.",
+};
 
 /**
  * Isolasi seluruh toast, drawer, dan modal ke komponen tersendiri sehingga
@@ -134,9 +146,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const canDashboard = isSuper || d.me?.role === "LEADER_AREA" || d.me?.role === "PIC_AREA";
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
-  const [pullHeight, setPullHeight] = useState(0);
+  const [ptr, setPtr] = useState<{ phase: PullPhase; height: number } | null>(null);
   const pullPx = useRef(0);
   const refreshingRef = useRef(false);
+  const ptrTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
 
@@ -189,49 +202,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let startY: number | null = null;
-    const reset = () => { startY = null; pullPx.current = 0; setPullHeight(0); };
+    const cancel = () => {
+      startY = null;
+      pullPx.current = 0;
+      if (!refreshingRef.current) setPtr(null);
+    };
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY > 0 || e.touches.length !== 1) return;
+      if (refreshingRef.current || window.scrollY > 0 || e.touches.length !== 1) return;
       if (document.querySelector("dialog[open], .overlay")) return;
       for (let el = e.target as HTMLElement | null; el && el !== document.body; el = el.parentElement) {
         const oy = getComputedStyle(el).overflowY;
         if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return;
       }
+      clearTimeout(ptrTimer.current);
       startY = e.touches[0].clientY;
     };
     const onMove = (e: TouchEvent) => {
       if (startY === null || e.touches.length !== 1) return;
       const dy = e.touches[0].clientY - startY;
-      if (dy <= 0 || window.scrollY > 0) { reset(); return; }
+      if (dy <= 0 || window.scrollY > 0) { cancel(); return; }
       const px = Math.min(PULL_MAX, Math.round(dy * 0.5));
       pullPx.current = px;
-      setPullHeight(px);
+      setPtr({ phase: px >= PULL_TRIGGER ? "ready" : "pull", height: px });
     };
     const onEnd = () => {
+      if (startY === null) return;
       const px = pullPx.current;
-      reset();
-      if (px < PULL_TRIGGER || refreshingRef.current) return;
+      startY = null;
+      pullPx.current = 0;
+      if (refreshingRef.current) return;
+      if (px < PULL_TRIGGER) { setPtr(null); return; }
       const cur = latestRef.current;
       refreshingRef.current = true;
-      cur.say("Memperbarui data…");
+      clearTimeout(ptrTimer.current);
+      setPtr({ phase: "refreshing", height: PTR_HEIGHT });
       void (async () => {
+        let phase: PullPhase = "error";
         try {
           const ok = cur.pendingCount > 0 ? await cur.flushQueue() : await cur.pull();
-          cur.say(ok ? "Data berhasil diperbarui." : "Gagal memperbarui data. Coba lagi.", !ok);
+          phase = ok ? "success" : "error";
+        } catch {
+          phase = "error";
         } finally {
           refreshingRef.current = false;
         }
+        setPtr({ phase, height: PTR_HEIGHT });
+        ptrTimer.current = setTimeout(() => setPtr(null), phase === "success" ? PTR_SUCCESS_MS : PTR_ERROR_MS);
       })();
     };
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
     window.addEventListener("touchend", onEnd);
-    window.addEventListener("touchcancel", reset);
+    window.addEventListener("touchcancel", cancel);
     return () => {
+      clearTimeout(ptrTimer.current);
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
-      window.removeEventListener("touchcancel", reset);
+      window.removeEventListener("touchcancel", cancel);
     };
   }, []);
 
@@ -239,10 +267,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell">
-      {pullHeight > 0 && (
-        <div className="ptr" style={{ height: pullHeight }}>
-          <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
-          {pullHeight >= PULL_TRIGGER ? "Lepas untuk memperbarui data" : "Tarik ke bawah untuk memperbarui data"}
+      {ptr && (
+        <div
+          className={`ptr is-${ptr.phase}`}
+          style={{ height: ptr.height }}
+          role={ptr.phase === "pull" || ptr.phase === "ready" ? undefined : "status"}
+          aria-live={ptr.phase === "pull" || ptr.phase === "ready" ? "off" : "polite"}
+        >
+          {ptr.phase === "pull" || ptr.phase === "ready" ? (
+            <span className={`ptr-ico${ptr.phase === "ready" ? " ready" : ""}`} aria-hidden="true">↓</span>
+          ) : ptr.phase === "refreshing" ? (
+            <span className="ptr-spin" aria-hidden="true" />
+          ) : ptr.phase === "success" ? (
+            <span className="ptr-ico" aria-hidden="true"><Icon name="check" size={14} /></span>
+          ) : (
+            <span className="ptr-ico" aria-hidden="true"><Icon name="close" size={13} /></span>
+          )}
+          {PTR_LABEL[ptr.phase]}
         </div>
       )}
 
