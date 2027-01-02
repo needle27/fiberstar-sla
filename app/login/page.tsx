@@ -546,7 +546,7 @@ function LoginForm() {
               {err && <p className="fo-message error" role="alert">{err}</p>}
 
               <button className="fo-cta" type="submit" disabled={busy || (!mustChange && (!pw || !username.trim())) || (mustChange && (newPw.length < 8 || confirmPw.length < 8))}>
-                {busy ? "Memeriksa…" : mustChange ? "Simpan password" : "Masuk"}
+                {busy ? (mustChange ? "Menyimpan password…" : "Memverifikasi akses…") : mustChange ? "Simpan password" : "Masuk"}
               </button>
             </form>
           </section>

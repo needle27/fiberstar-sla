@@ -1089,15 +1089,20 @@ dialog.modal-dialog.is-drawer {
 .brand-loader-center { display: grid; justify-items: center; gap: 16px; text-align: center; }
 .brand-loader-mark { display: grid; place-items: center; width: 76px; height: 76px; padding: 6px; }
 .brand-loader-mark .brand-mark { width: 100%; height: 100%; border-radius: 18px; }
+.brand-loader-copy-group { display: grid; justify-items: center; gap: 6px; }
 .brand-loader-copy {
-  font-family: var(--mono); font-size: 11px; font-weight: 500;
-  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
+  font-family: var(--mono); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.04em; color: var(--ink);
+}
+.brand-loader-sub {
+  font-family: var(--sans); font-size: 12.5px; line-height: 1.5;
+  letter-spacing: 0.01em; color: var(--ink-3);
 }
 .brand-loader-route { position: relative; min-height: 42vh; display: grid; place-items: center; }
 .brand-loader-route .brand-loader-progress { position: fixed; top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra)); left: 0; right: 0; bottom: auto; z-index: 25; }
 .brand-loader-inline {
   display: grid; justify-items: center; gap: 8px;
-  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--ink-2);
 }
 .brand-loader-inline .brand-mark { width: 32px; height: 32px; border-radius: 8px; }
 @keyframes brand-progress { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }

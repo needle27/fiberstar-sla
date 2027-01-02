@@ -30,7 +30,7 @@ export function BootLoader() {
 
   return (
     <div className={`boot-overlay${phase === "leaving" ? " is-leaving" : ""}`}>
-      <BrandLoader overlay label="Memuat tiket dan tim lapangan" />
+      <BrandLoader overlay label="Menyiapkan dashboard" sublabel="Mohon tunggu sebentar…" />
     </div>
   );
 }

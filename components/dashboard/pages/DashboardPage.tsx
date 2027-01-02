@@ -558,7 +558,7 @@ export function DashboardPage() {
               <option key={p.key} value={p.key}>{p.label}</option>
             ))}
           </select>
-          <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Muat ulang" title="Muat ulang"><Icon name="refresh" size={17} /></button>
+          <button className="tj-icon-btn" onClick={() => void d.pull()} aria-label="Perbarui data" title="Perbarui data"><Icon name="refresh" size={17} /></button>
         </div>
       </header>
 

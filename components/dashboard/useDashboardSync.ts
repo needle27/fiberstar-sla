@@ -57,20 +57,24 @@ export function useDashboardSync({
     setPendingCount(queue.length);
   }, []);
 
-  const pull = useCallback(async () => {
-    if (!userId || !hasStorageUser()) return;
-    if (inflight.current > 0 || flushing.current || pulling.current) return;
-    if (readQueue().length > 0) return; // Do not overwrite local edits waiting to sync.
+  const pull = useCallback(async (): Promise<boolean> => {
+    if (!userId || !hasStorageUser()) return false;
+    if (inflight.current > 0 || flushing.current || pulling.current) return true;
+    if (readQueue().length > 0) return false; // Do not overwrite local edits waiting to sync.
 
     pulling.current = true;
+    let ok = false;
     try {
       const headers: HeadersInit = {};
       if (lastEtag.current) headers["If-None-Match"] = lastEtag.current;
       const response = await fetch("/api/incidents", { cache: "no-store", headers });
-      if (response.status === 401) return unauth();
+      if (response.status === 401) {
+        unauth();
+        return false;
+      }
       if (response.status === 304) {
         setOnline(true);
-        return;
+        return true;
       }
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error);
@@ -88,6 +92,7 @@ export function useDashboardSync({
         writeIncidentCache(incidents);
       }
       setOnline(true);
+      ok = true;
     } catch (error) {
       setOnline(false);
       if (itemsRef.current.length === 0) {
@@ -97,17 +102,20 @@ export function useDashboardSync({
       pulling.current = false;
       setLoaded(true);
     }
+    return ok;
   }, [adoptTeams, say, unauth, userId]);
 
-  const flushQueue = useCallback(async (quiet = false) => {
-    if (!userId || flushing.current) return;
+  const flushQueue = useCallback(async (quiet = false): Promise<boolean> => {
+    if (!userId) return false;
+    if (flushing.current) return true;
     if (!readQueue().length) {
       setPendingCount(0);
-      return;
+      return true;
     }
 
     flushing.current = true;
     setSyncing(true);
+    let ok = true;
     let sent = 0;
     const rejectedMessages: string[] = [];
     try {
@@ -122,7 +130,7 @@ export function useDashboardSync({
         });
         if (response.status === 401) {
           unauth();
-          return;
+          return false;
         }
         const payload = await response.json().catch(() => ({})) as { error?: string };
         const serverMessage = typeof payload?.error === "string" && payload.error ? payload.error : "";
@@ -156,6 +164,7 @@ export function useDashboardSync({
         say(`${parts.join(", ")}.`, rejectedMessages.length > 0);
       }
     } catch (e) {
+      ok = false;
       setOnline(false);
       const message = e instanceof Error ? e.message : "Sinkronisasi gagal";
       const text = `Sinkronisasi gagal: ${message}. Perubahan tetap di antrean dan dicoba lagi.`;
@@ -165,8 +174,12 @@ export function useDashboardSync({
     } finally {
       flushing.current = false;
       setSyncing(false);
-      if (readQueue().length === 0) void pull();
+      if (readQueue().length === 0) {
+        const pulled = await pull();
+        ok = ok && pulled;
+      }
     }
+    return ok;
   }, [pull, say, unauth, userId]);
 
   const call = useCallback(async (method: "POST" | "DELETE", body: unknown) => {

@@ -137,8 +137,8 @@ type DashboardContextValue = {
   online: boolean;
   pendingCount: number;
   syncing: boolean;
-  pull: () => Promise<void>;
-  flushQueue: (quiet?: boolean) => Promise<void>;
+  pull: () => Promise<boolean>;
+  flushQueue: (quiet?: boolean) => Promise<boolean>;
   discardQueue: () => void;
   call: (method: "POST" | "DELETE", body: unknown) => Promise<void>;
 

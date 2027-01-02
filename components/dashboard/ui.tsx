@@ -36,10 +36,10 @@ export function BrandMark() {
   );
 }
 
-export function BrandLoader({ overlay = false, label = "Memuat halaman" }: { overlay?: boolean; label?: string }) {
+export function BrandLoader({ overlay = false, label = "Menyiapkan halaman…", sublabel }: { overlay?: boolean; label?: string; sublabel?: string }) {
   if (overlay) {
     return (
-      <div className="brand-loader brand-loader-overlay" role="status" aria-live="polite" aria-label={label}>
+      <div className="brand-loader brand-loader-overlay" role="status" aria-live="polite" aria-label={sublabel ? `${label} ${sublabel}` : label}>
         <div className="brand-loader-head">
           <span className="brand-loader-brand">
             <BrandMark />
@@ -49,7 +49,10 @@ export function BrandLoader({ overlay = false, label = "Memuat halaman" }: { ove
         </div>
         <div className="brand-loader-center">
           <span className="brand-loader-mark"><BrandMark /></span>
-          <p className="brand-loader-copy">{label}</p>
+          <div className="brand-loader-copy-group">
+            <p className="brand-loader-copy">{label}</p>
+            {sublabel && <p className="brand-loader-sub">{sublabel}</p>}
+          </div>
         </div>
       </div>
     );
@@ -67,7 +70,7 @@ export function BrandLoader({ overlay = false, label = "Memuat halaman" }: { ove
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="skeleton-list" aria-busy="true" aria-label="Memuat data">
+    <div className="skeleton-list" aria-busy="true" aria-label="Memuat data…">
       {Array.from({ length: rows }, (_, i) => (
         <div className="skeleton-row" key={i}>
           <span className="sk sk-rail" />

@@ -136,6 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [pullHeight, setPullHeight] = useState(0);
   const pullPx = useRef(0);
+  const refreshingRef = useRef(false);
 
   const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
 
@@ -209,11 +210,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const onEnd = () => {
       const px = pullPx.current;
       reset();
-      if (px < PULL_TRIGGER) return;
+      if (px < PULL_TRIGGER || refreshingRef.current) return;
       const cur = latestRef.current;
-      cur.say("Memuat ulang data…");
-      if (cur.pendingCount > 0) void cur.flushQueue();
-      else void cur.pull();
+      refreshingRef.current = true;
+      cur.say("Memperbarui data…");
+      void (async () => {
+        try {
+          const ok = cur.pendingCount > 0 ? await cur.flushQueue() : await cur.pull();
+          cur.say(ok ? "Data berhasil diperbarui." : "Gagal memperbarui data. Coba lagi.", !ok);
+        } finally {
+          refreshingRef.current = false;
+        }
+      })();
     };
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
@@ -234,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {pullHeight > 0 && (
         <div className="ptr" style={{ height: pullHeight }}>
           <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
-          {pullHeight >= PULL_TRIGGER ? "Lepas untuk memuat ulang" : "Tarik ke bawah untuk memuat ulang"}
+          {pullHeight >= PULL_TRIGGER ? "Lepas untuk memperbarui data" : "Tarik ke bawah untuk memperbarui data"}
         </div>
       )}
 
@@ -333,7 +341,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Icon name="plus" size={22} />
           </button>
         ) : (
-          <button className="bn-add" onClick={flush} aria-label="Muat ulang data">
+          <button className="bn-add" onClick={flush} aria-label="Perbarui data">
             <Icon name="refresh" size={21} />
           </button>
         )}
