@@ -8,6 +8,7 @@ import {
   filterByDateRange,
   formatDurationShort,
   kpiPeriodOptions,
+  pctText,
   periodDateRange,
   ticketCategory,
   ticketCategoryCounts,
@@ -85,7 +86,7 @@ export function TicketsPage() {
   const categoryCounts = useMemo(() => ticketCategoryCounts(d.periodItems), [d.periodItems]);
 
   const telemetry = [
-    { key: "sla", label: "SLA", value: d.kAll.pct == null ? "–" : `${d.kAll.pct.toFixed(d.kAll.pct === 100 ? 0 : 1)}%`, tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn", title: `KPI (${d.periodLabel})` },
+    { key: "sla", label: "SLA", value: d.kAll.pct == null ? "–" : pctText(d.kAll.pct), tone: d.kAll.pct == null ? "na" : d.kAll.pct >= SLA_TARGET ? "good" : "warn", title: `KPI (${d.periodLabel})` },
     { key: "total", label: "Total tiket", value: String(d.kAll.total), tone: "na", title: `Total tiket pada periode KPI (${d.periodLabel}). Klik untuk rincian kategori.` },
     { key: "running", label: "Running", value: String(d.c.active), tone: "na" },
     { key: "critical", label: "≤1 Jam", value: String(d.c.critical), tone: d.c.critical ? "warn" : "na" },

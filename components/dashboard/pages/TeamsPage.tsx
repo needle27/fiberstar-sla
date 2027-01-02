@@ -303,7 +303,7 @@ export function TeamsPage() {
                     </header>
                     <h3>{t.team}</h3>
                     {t.team !== t.code && <p className="rank-code mono">{t.code}</p>}
-                    <div className="rank-pct mono">{t.pct == null ? "–" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`}</div>
+                    <div className="rank-pct mono">{t.pct == null ? "–" : pctText(t.pct)}</div>
                     <div className="rank-meter"><i style={{ width: `${t.pct ?? 0}%` }} /></div>
                     <p className="rank-motivation">{t.motivation}</p>
                     <dl className="rank-stats">

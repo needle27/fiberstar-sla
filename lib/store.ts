@@ -3,7 +3,7 @@ import path from "path";
 import { assertServerOnlyStorageConfig, dataNamespace, storageBackend } from "./backend";
 import { query, withTransaction } from "./postgres";
 import { getRedis, hasRedis, redisKey } from "./redis";
-import { DEFAULT_SLA_HOURS, normalizeIncident } from "./sla";
+import { DEFAULT_SLA_HOURS, normalizeIncident, normalizeTicketKey } from "./sla";
 import { normalizeTeam } from "./teams";
 import { hashPassword, normalizeUser, sanitizeUsername } from "./users";
 import type { Area, Incident, IncidentActivity, SessionUser, Team, User } from "./types";
@@ -256,10 +256,6 @@ async function pgUpsertUsers(items: User[]) {
   });
 }
 
-async function pgDeleteUsers(ids: string[]) {
-  if (!ids.length) return;
-  await query(`delete from users where namespace = $1 and id = any($2::text[])`, [NS, ids]);
-}
 
 async function pgUpsertTeams(items: Team[]) {
   if (!items.length) return;
@@ -412,7 +408,6 @@ async function kvListUsers(): Promise<User[]> { if (!hasRedis()) return (await r
 async function kvGetUserByUsername(username: string): Promise<User | null> { const u = sanitizeUsername(username); if (!u) return null; return (await kvListUsers()).find((x) => x.username === u) ?? null; }
 async function kvGetUserById(id: string): Promise<User | null> { return (await kvListUsers()).find((x) => x.id === id) ?? null; }
 async function kvUpsertUsers(items: User[]) { if (!items.length) return; const list = items.map(normalizeUser); if (!hasRedis()) { const map = new Map((await readFile<User>(userFile)).map((u) => [u.id, normalizeUser(u as Partial<User>)] as [string, User])); list.forEach((u) => map.set(u.id, u)); return writeFile(userFile, [...map.values()]); } const record: Record<string, User> = {}; list.forEach((u) => { record[String(u.id)] = u; }); await getRedis().hset(USER_KEY, record); }
-async function kvDeleteUsers(ids: string[]) { if (!ids.length) return; if (!hasRedis()) return writeFile(userFile, (await readFile<User>(userFile)).filter((u) => !ids.includes(u.id))); await getRedis().hdel(USER_KEY, ...ids); }
 async function kvListAreas(): Promise<Area[]> { if (!hasRedis()) return readFile<Area>(areaFile); const map = await getRedis().hgetall<Record<string, unknown>>(AREA_KEY); if (!map) return []; return Object.values(map).map(parseItem<Area>).filter((a): a is Area => a !== null); }
 async function kvUpsertAreas(items: Area[]) { if (!items.length) return; if (!hasRedis()) { const map = new Map((await readFile<Area>(areaFile)).map((a) => [a.id, a])); items.forEach((a) => map.set(a.id, a)); return writeFile(areaFile, [...map.values()]); } const record: Record<string, Area> = {}; items.forEach((a) => { record[a.id] = a; }); await getRedis().hset(AREA_KEY, record); }
 
@@ -487,36 +482,18 @@ export async function listIncidents(areaIds?: string[] | null): Promise<Incident
   const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
   return res.rows.map(rowToIncident).map(stripRaw);
 }
-export async function listIncidentsForServer(areaIds?: string[] | null): Promise<Incident[]> {
-  if (!usePg) {
-    const all = await listIncidentsRaw();
-    if (areaIds === null || areaIds === undefined) return all;
-    const set = new Set(areaIds);
-    return all.filter((i) => i.areaId && set.has(i.areaId));
-  }
-  if (areaIds === null || areaIds === undefined) {
-    const res = await query<any>(`select * from incidents where namespace = $1 order by opened_at desc`, [NS]);
-    return res.rows.map(rowToIncident);
-  }
-  if (areaIds.length === 0) return [];
-  const res = await query<any>(`select * from incidents where namespace = $1 and area_id = any($2::text[]) order by opened_at desc`, [NS, areaIds]);
-  return res.rows.map(rowToIncident);
-}
-
-/** Normalisasi nomor tiket: harus identik dengan sisi SQL (`upper(btrim(ticket, E' \t\r\n'))`). */
-const normTicketKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
 
 /**
  * Cari tiket yang sudah ada berdasarkan nomor tiket (case-insensitive, trim) di seluruh namespace.
  * Hanya mengembalikan kolom minimal — tanpa raw_text/activity — untuk cek duplikat di POST.
  */
 export async function findIncidentsByTicketNumbers(tickets: string[]): Promise<Pick<Incident, "id" | "ticket" | "areaId">[]> {
-  const keys = [...new Set(tickets.map(normTicketKey).filter((k) => k && k !== "-"))];
+  const keys = [...new Set(tickets.map(normalizeTicketKey).filter((k) => k && k !== "-"))];
   if (!keys.length) return [];
   if (!usePg) {
     const set = new Set(keys);
     return (await listIncidentsRaw())
-      .filter((i) => set.has(normTicketKey(i.ticket)))
+      .filter((i) => set.has(normalizeTicketKey(i.ticket)))
       .map((i) => ({ id: i.id, ticket: i.ticket, areaId: i.areaId }));
   }
   const res = await query<any>(
@@ -594,22 +571,20 @@ export async function listUserPresence(cutoff: number): Promise<{ id: string; la
     return activeIds.has(id) && Number.isFinite(lastSeenAt) && lastSeenAt >= cutoff ? [{ id, lastSeenAt }] : [];
   });
 }
-export async function deleteUsers(ids: string[]) { return usePg ? pgDeleteUsers(ids) : kvDeleteUsers(ids); }
 export async function upsertTeams(items: Team[]) { return usePg ? pgUpsertTeams(items) : kvUpsertTeams(items); }
 export async function deleteTeams(ids: string[]) { return usePg ? pgDeleteTeams(ids) : kvDeleteTeams(ids); }
 export async function deleteIncidents(ids: string[]) { return usePg ? pgDeleteIncidents(ids) : kvDeleteIncidents(ids); }
 
-export async function upsertIncidents(items: Incident[], actor?: SessionUser): Promise<UpsertIncidentResult> {
-  return usePg ? pgUpsertIncidents(items, actor) : kvUpsertIncidents(items, actor);
-}
 
 // Used by API routes to enforce area/permission checks atomically against stored rows.
 export async function upsertIncidentsChecked(items: Incident[], actor: SessionUser, validate: (prev: Incident | null, next: Incident) => string | null): Promise<UpsertIncidentResult> {
   if (!items.length) return { conflicts: [] };
   if (usePg) return pgUpsertIncidents(items, actor, validate);
   // Redis/file transition mode: keep previous behavior (best-effort; no single-row lock available in Upstash REST).
+  const existing = await listIncidentsRaw();
+  const byId = new Map(existing.map((i) => [i.id, i]));
   for (const incoming of items) {
-    const prev = (await listIncidentsRaw()).find((i) => i.id === incoming.id) ?? null;
+    const prev = byId.get(incoming.id) ?? null;
     const err = validate(prev, incoming);
     if (err) throw new ValidationError(err);
   }

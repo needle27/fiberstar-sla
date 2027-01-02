@@ -34,6 +34,7 @@
   --sans: var(--font-body);
   --mono: var(--font-mono);
   --sidebar: 236px;
+  --sidebar-collapsed: 76px;
   --nav-h: 66px;
   --mh-h: 54px;
   --mh-top-extra: 0px;
@@ -248,13 +249,17 @@ textarea.field { resize: vertical; line-height: 1.5; }
   filter: blur(1.2px);
   opacity: 0.7;
 }
+.side-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 60px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line);
+}
 .side-brand {
-  display: flex; align-items: center; gap: 10px;
-  height: 60px; padding: 0 16px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 10px; min-width: 0;
   font-family: var(--display);
   font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
   text-decoration: none; color: inherit;
 }
+.side-toggle { width: 34px; height: 34px; flex: none; }
 .side-brand b { color: var(--brand); }
 .side-brand:hover, .mh-brand:hover { opacity: 0.85; }
 .brand-mark {
@@ -346,6 +351,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; transition: background-color 300ms var(--ease-soft), box-shadow 300ms var(--ease-soft); }
 .dot.off { background: var(--warn); }
 .topbar { display: none; }
+.sidebar-toggle { display: none; }
 .content {
   padding: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra) + 14px) 14px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
   max-width: 1500px; margin: 0 auto; min-width: 0;
@@ -1009,8 +1015,8 @@ dialog.modal-dialog.is-drawer {
 }
 
 @media (min-width: 768px) {
-  .sidebar { display: flex; }
-  .workspace { margin-left: var(--sidebar); }
+  .sidebar { display: flex; transition: width 180ms var(--ease-soft); }
+  .workspace { margin-left: var(--sidebar); transition: margin-left 180ms var(--ease-soft); }
   .mobile-header { display: none; }
   .bottom-nav { display: none; }
   .ptr { margin-top: 0; }
@@ -1024,6 +1030,22 @@ dialog.modal-dialog.is-drawer {
     backdrop-filter: var(--glass-blur);
     box-shadow: inset 0 1px 0 var(--glass-edge);
   }
+  .sidebar-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 38px; height: 38px; flex: none; padding: 0; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--surface); color: var(--ink-2); cursor: pointer;
+  }
+  .sidebar-toggle:hover { background: var(--hover); color: var(--ink); }
+  .app-shell.sidebar-collapsed { --sidebar: var(--sidebar-collapsed); }
+  .app-shell.sidebar-collapsed .side-top { flex-direction: column; justify-content: center; padding: 10px 0; gap: 8px; }
+  .app-shell.sidebar-collapsed .side-brand { justify-content: center; padding: 0; }
+  .app-shell.sidebar-collapsed .side-brand-text,
+  .app-shell.sidebar-collapsed .side-item-label,
+  .app-shell.sidebar-collapsed .side-user-meta { display: none; }
+  .app-shell.sidebar-collapsed .side-item { justify-content: center; padding: 0; width: 44px; margin-left: auto; margin-right: auto; }
+  .app-shell.sidebar-collapsed .side-item .nav-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 3px; font-size: 9px; }
+  .app-shell.sidebar-collapsed .side-user { justify-content: center; padding: 10px 0; }
+  .app-shell.sidebar-collapsed .side-foot { padding: 8px; }
   .tb-title h1 { font-size: 17px; }
   .tb-title p { color: var(--ink-3); font-size: 11.5px; }
   .tb-right { display: flex; align-items: center; gap: 10px; }
@@ -1122,7 +1144,7 @@ dialog.modal-dialog.is-drawer {
 @keyframes brand-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes brand-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (min-width: 768px) {
-  .brand-loader-route .brand-loader-progress { top: 68px; left: var(--sidebar); }
+  .brand-loader-route .brand-loader-progress { top: 68px; left: var(--sidebar); transition: left 180ms var(--ease-soft); }
 }
 
 /* ---------- Team monitoring ---------- */
@@ -1183,10 +1205,6 @@ dialog.modal-dialog.is-drawer {
 
 /* ---------- Lenis smooth scroll ---------- */
 html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
-.lenis.lenis-stopped { overflow: hidden; }
-.lenis.lenis-scrolling iframe { pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

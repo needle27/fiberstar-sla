@@ -69,30 +69,4 @@ export function verifyPassword(password: string, stored: string) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export function canManageIncidents(role: Role) {
-  return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
-}
-
-export function canManageTeams(role: Role) {
-  return role === "PIC_AREA" || role === "LEADER_AREA" || role === "SUPER_ADMIN";
-}
-
-export function canViewKpi(_role: Role) {
-  return true;
-}
-
-export function canManageUsers(role: Role) {
-  return role === "LEADER_AREA" || role === "SUPER_ADMIN";
-}
-
-export function canManageAllUsers(role: Role) {
-  return role === "SUPER_ADMIN";
-}
-
-export function roleLabel(role: Role) {
-  switch (role) {
-    case "PIC_AREA": return "PIC Area";
-    case "LEADER_AREA": return "Leader Area";
-    case "SUPER_ADMIN": return "Superuser";
-  }
-}
+// Permission/role helpers live in ./permissions.ts (single source of truth).

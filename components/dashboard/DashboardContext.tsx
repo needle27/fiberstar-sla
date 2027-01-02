@@ -12,6 +12,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { Area, CompletionDetails, Filter, Incident, KpiPeriod, SessionUser, Sort, Team, UserPublic } from "@/lib/types";
 import { isAllAreaPlaceholder } from "@/lib/areas";
+import { apiFetch } from "@/lib/client-api";
 import { canDeleteTickets, canManageIncidents, canManageTeams, canManageUsers } from "@/lib/permissions";
 import { parseAll } from "@/lib/parser";
 import { SAMPLE_TEXT } from "@/lib/samples";
@@ -37,7 +38,9 @@ import {
   ALERT_KEY,
   THEME_KEY,
   VIEW_KEY,
+  readPref,
   writeIncidentCache,
+  writePref,
   writeQueue,
   writeTeamCache,
 } from "./storage";
@@ -254,7 +257,7 @@ export function DashboardProvider({
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window === "undefined") return "dark";
-    const v = localStorage.getItem(THEME_KEY);
+    const v = readPref(THEME_KEY);
     return v === "light" || v === "dark" || v === "system" ? v : "dark";
   });
   const [alertsOn, setAlertsOn] = useState(false);
@@ -304,14 +307,10 @@ export function DashboardProvider({
     const merged = teamsFromTickets(list, current);
     if (merged.length === current.length) return merged;
     const added = merged.slice(current.length);
-    void fetch("/api/teams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teams: added }),
-    })
-      .then(async (response) => {
-        if (response.status === 401) return unauth();
-        if (!response.ok) throw new Error("Gagal menyimpan tim.");
+    void apiFetch("/api/teams", { method: "POST", json: { teams: added } }, "Gagal menyimpan tim.")
+      .then(({ status, ok }) => {
+        if (status === 401) return unauth();
+        if (!ok) throw new Error("Gagal menyimpan tim.");
       })
       .catch(() => {
         // Pull berikutnya akan mencoba kembali.
@@ -330,13 +329,9 @@ export function DashboardProvider({
   }, [say]);
 
   useEffect(() => {
-    try {
-      const view = localStorage.getItem(VIEW_KEY);
-      if (view === "compact" || view === "card") setViewMode(view);
-      if (localStorage.getItem(ALERT_KEY) === "1") setAlertsOn(true);
-    } catch {
-      // Preferensi lokal tidak wajib.
-    }
+    const view = readPref(VIEW_KEY);
+    if (view === "compact" || view === "card") setViewMode(view);
+    if (readPref(ALERT_KEY) === "1") setAlertsOn(true);
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as InstallPromptEvent);
@@ -381,15 +376,13 @@ export function DashboardProvider({
     if (hasServerBootstrap) return;
     void (async () => {
       try {
-        const response = await fetch("/api/me", { cache: "no-store" });
-        if (response.status === 401) return unauth();
-        const payload = await response.json();
-        if (!response.ok || !payload.user) return;
-        const user = payload.user as SessionUser;
+        const { status, ok, data } = await apiFetch<{ user?: SessionUser }>("/api/me", { cache: "no-store" });
+        if (status === 401) return unauth();
+        if (!ok || !data.user) return;
+        const user = data.user;
         setMe(user);
-        const areaResponse = await fetch("/api/areas", { cache: "no-store" });
-        const areaPayload = await areaResponse.json().catch(() => ({}));
-        const availableAreas = (Array.isArray(areaPayload.areas) ? areaPayload.areas as Area[] : [])
+        const { data: areaPayload } = await apiFetch<{ areas?: Area[] }>("/api/areas", { cache: "no-store" });
+        const availableAreas = (Array.isArray(areaPayload.areas) ? areaPayload.areas : [])
           .filter((a) => !isAllAreaPlaceholder(a));
         setAreas(availableAreas);
         setSelectedAreaId(
@@ -409,8 +402,8 @@ export function DashboardProvider({
     if (!presenceUserId) return;
     const heartbeat = () => {
       if (document.visibilityState !== "visible") return;
-      void fetch("/api/presence", { method: "POST", keepalive: true })
-        .then((res) => { if (res.status === 401) unauth(); })
+      void apiFetch("/api/presence", { method: "POST", keepalive: true })
+        .then(({ status }) => { if (status === 401) unauth(); })
         .catch(() => {});
     };
     heartbeat();
@@ -453,10 +446,8 @@ export function DashboardProvider({
     if (!canUsers) return;
     void (async () => {
       try {
-        const r = await fetch("/api/users", { cache: "no-store" });
-        if (!r.ok) return;
-        const j = await r.json();
-        if (Array.isArray(j.users)) setUsers(j.users as UserPublic[]);
+        const { ok, data } = await apiFetch<{ users?: UserPublic[] }>("/api/users", { cache: "no-store" });
+        if (ok && Array.isArray(data.users)) setUsers(data.users);
       } catch {
         // abaikan
       }
@@ -527,14 +518,14 @@ export function DashboardProvider({
 
   const switchView = useCallback((mode: ViewMode) => {
     setViewMode(mode);
-    try { localStorage.setItem(VIEW_KEY, mode); } catch { /* abaikan */ }
+    writePref(VIEW_KEY, mode);
   }, []);
 
   const toggleAlerts = useCallback(async () => {
     const next = !alertsOn;
     setAlertsOn(next);
     baselineSeeded.current = false;
-    try { localStorage.setItem(ALERT_KEY, next ? "1" : "0"); } catch { /* abaikan */ }
+    writePref(ALERT_KEY, next ? "1" : "0");
     if (next) {
       playAlertTone("confirm");
       if (typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -787,9 +778,32 @@ export function DashboardProvider({
   }, [say, teams]);
 
   const logout = useCallback(async () => {
-    await fetch("/api/login", { method: "DELETE" });
+    await apiFetch("/api/login", { method: "DELETE" }).catch(() => {});
     router.replace("/login");
   }, [router]);
+
+  /** Optimistic update tim dengan rollback otomatis bila request gagal. */
+  const commitTeams = useCallback((
+    next: Team[],
+    request: ReturnType<typeof apiFetch>,
+    onSuccess: () => void,
+    fallbackError: string,
+  ) => {
+    const prev = teams;
+    setTeams(next);
+    writeTeamCache(next);
+    void request
+      .then(({ status, ok, error }) => {
+        if (status === 401) return unauth();
+        if (!ok) throw new Error(error ?? fallbackError);
+        onSuccess();
+      })
+      .catch((e) => {
+        setTeams(prev);
+        writeTeamCache(prev);
+        say(e instanceof Error ? e.message : `${fallbackError} Coba lagi saat online.`, true);
+      });
+  }, [say, setTeams, teams, unauth]);
 
   const saveTeam = useCallback((next: Team, msg: string) => {
     if (!canTeam) { say("Akun ini tidak memiliki izin untuk mengelola tim.", true); return; }
@@ -798,12 +812,9 @@ export function DashboardProvider({
       areaId: next.areaId || selectedAreaId,
       area: areas.find((area) => area.id === (next.areaId || selectedAreaId))?.code || "",
     });
-    const prev = teams;
-    const before = prev.find((t) => t.id === item.id);
+    const before = teams.find((t) => t.id === item.id);
     const exists = !!before;
-    const list = exists ? prev.map((t) => (t.id === item.id ? item : t)) : [...prev, item];
-    setTeams(list);
-    writeTeamCache(list);
+    const list = exists ? teams.map((t) => (t.id === item.id ? item : t)) : [...teams, item];
     if (before && before.code !== item.code) {
       const from = before.code.trim().toLowerCase();
       const to = item.code.trim();
@@ -821,81 +832,41 @@ export function DashboardProvider({
         return { ...i, tim: out.length ? out.join(", ") : "-" };
       }, `${ids.length} tiket dipindahkan ke ${item.code}.`);
     }
-    void fetch("/api/teams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teams: [item] }),
-    })
-      .then(async (r) => {
-        if (r.status === 401) return unauth();
-        if (!r.ok) {
-          const j = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Gagal menyimpan tim.");
-        }
-        say(msg);
-      })
-      .catch((e) => {
-        setTeams(prev);
-        writeTeamCache(prev);
-        say(e instanceof Error ? e.message : "Gagal menyimpan tim. Coba lagi saat online.", true);
-      });
-  }, [areas, canTeam, itemsRef, mutateMany, say, selectedAreaId, setTeams, teams, unauth]);
+    commitTeams(
+      list,
+      apiFetch("/api/teams", { method: "POST", json: { teams: [item] } }, "Gagal menyimpan tim."),
+      () => say(msg),
+      "Gagal menyimpan tim.",
+    );
+  }, [areas, canTeam, commitTeams, itemsRef, mutateMany, say, selectedAreaId, teams]);
 
   const removeTeam = useCallback((id: string) => {
     if (!canTeam) { say("Akun ini tidak memiliki izin untuk mengelola tim.", true); return; }
     const cur = teams.find((t) => t.id === id);
     if (!cur) return;
-    const prev = teams;
-    const list = prev.filter((t) => t.id !== id);
-    setTeams(list);
-    writeTeamCache(list);
-    void fetch("/api/teams", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: [id] }),
-    })
-      .then(async (r) => {
-        if (r.status === 401) return unauth();
-        if (!r.ok) throw new Error("Gagal menonaktifkan tim.");
-        say(`Tim ${cur.name || cur.code} dinonaktifkan.`);
-      })
-      .catch(() => {
-        setTeams(prev);
-        writeTeamCache(prev);
-        say("Gagal menonaktifkan tim. Coba lagi saat online.", true);
-      });
-  }, [canTeam, say, setTeams, teams, unauth]);
+    commitTeams(
+      teams.filter((t) => t.id !== id),
+      apiFetch("/api/teams", { method: "DELETE", json: { ids: [id] } }, "Gagal menonaktifkan tim."),
+      () => say(`Tim ${cur.name || cur.code} dinonaktifkan.`),
+      "Gagal menonaktifkan tim.",
+    );
+  }, [canTeam, commitTeams, say, teams]);
 
   const deactivateTeams = useCallback((ids: string[]) => {
     if (!canTeam) { say("Akun ini tidak memiliki izin untuk mengelola tim.", true); return; }
     if (!ids.length) return;
     const idSet = new Set(ids);
-    const prev = teams;
     const stamp = Date.now();
-    const changed = prev.filter((t) => idSet.has(t.id)).map((t) => ({ ...t, isActive: false, updatedAt: stamp }));
+    const changed = teams.filter((t) => idSet.has(t.id)).map((t) => ({ ...t, isActive: false, updatedAt: stamp }));
     if (!changed.length) return;
-    const next = prev.map((t) => (idSet.has(t.id) ? changed.find((c) => c.id === t.id)! : t));
-    setTeams(next);
-    writeTeamCache(next);
-    void fetch("/api/teams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teams: changed }),
-    })
-      .then(async (r) => {
-        if (r.status === 401) return unauth();
-        if (!r.ok) {
-          const j = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error ?? "Gagal menonaktifkan tim.");
-        }
-        say(`${changed.length} tim dinonaktifkan.`);
-      })
-      .catch((e) => {
-        setTeams(prev);
-        writeTeamCache(prev);
-        say(e instanceof Error ? e.message : "Gagal menonaktifkan tim. Coba lagi saat online.", true);
-      });
-  }, [canTeam, say, setTeams, teams, unauth]);
+    const byId = new Map(changed.map((c) => [c.id, c]));
+    commitTeams(
+      teams.map((t) => byId.get(t.id) ?? t),
+      apiFetch("/api/teams", { method: "POST", json: { teams: changed } }, "Gagal menonaktifkan tim."),
+      () => say(`${changed.length} tim dinonaktifkan.`),
+      "Gagal menonaktifkan tim.",
+    );
+  }, [canTeam, commitTeams, say, teams]);
 
   const teamMap = useMemo(() => buildTeamMap(teams), [teams]);
   const periodItems = useMemo(() => filterByPeriod(items, period, now), [items, period, now]);

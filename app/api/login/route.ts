@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
+import { clientIp } from "@/lib/api-helpers";
 import { COOKIE, createSessionToken, sessionCookieOptions } from "@/lib/auth";
 import { clearFailures, recordFailure, tooManyAttempts } from "@/lib/rate-limit";
 import { ensureBootstrapUsers, getUserByUsername } from "@/lib/store";
 import { verifyPassword, toPublicUser } from "@/lib/users";
 
-const ipOf = (req: Request) =>
-  req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
-
 export async function POST(req: Request) {
-  const ip = ipOf(req);
+  const ip = clientIp(req);
   try {
     if (await tooManyAttempts(ip)) {
       return NextResponse.json(

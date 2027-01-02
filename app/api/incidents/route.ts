@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { forbidden, withSession } from "@/lib/api-helpers";
+import { normalizeTicketKey } from "@/lib/sla";
 import { deleteIncidents, findIncidentsByIds, findIncidentsByTicketNumbers, listAreas, listIncidents, listIncidentsDigest, listTeams, upsertIncidentsChecked, ValidationError } from "@/lib/store";
 import type { Incident, SessionUser } from "@/lib/types";
 import { canDeleteTickets } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-const unauthorized = () => NextResponse.json({ error: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 });
-const forbidden = () => NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
 const fail = (e: unknown) => {
   const message = e instanceof Error ? e.message : "Server error";
   // Validation problems are client-correctable: 400, not 500. The sync hook treats
@@ -35,9 +34,7 @@ function canAccessArea(session: SessionUser, areaId: string | undefined) {
   return !!areaId && session.areaIds.includes(areaId);
 }
 
-export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return unauthorized();
+export const GET = withSession(async (session, req) => {
   try {
     const areaScope = session.role === "SUPER_ADMIN" ? null : session.areaIds;
     // Cheap digest first: avoid transferring full incident/team rows when nothing changed.
@@ -57,11 +54,9 @@ export async function GET(req: Request) {
   } catch (e) {
     return fail(e);
   }
-}
+});
 
-export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return unauthorized();
+export const POST = withSession(async (session, req) => {
   try {
     const body = (await req.json()) as { incidents?: unknown; targetAreaId?: string };
     if (!Array.isArray(body.incidents) || body.incidents.length > 500) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
@@ -70,8 +65,6 @@ export async function POST(req: Request) {
 
     const areas = await listAreas(null);
     const allAreaIds = new Set(areas.map((a) => a.id));
-
-    const normTicket = (v: unknown) => String(v ?? "").trim().toUpperCase();
 
     // Prepare request-side area assignment; authoritative stored-row checks happen in upsertIncidentsChecked.
     const prepared: Incident[] = [];
@@ -87,11 +80,11 @@ export async function POST(req: Request) {
     const existingRows = await findIncidentsByTicketNumbers(prepared.map((x) => x.ticket));
     const byTicket = new Map<string, Pick<Incident, "id" | "ticket" | "areaId">>();
     for (const it of existingRows) {
-      const k = normTicket(it.ticket);
+      const k = normalizeTicketKey(it.ticket);
       if (k && k !== "-" && !byTicket.has(k)) byTicket.set(k, it);
     }
     for (const x of prepared) {
-      const k = normTicket(x.ticket);
+      const k = normalizeTicketKey(x.ticket);
       const existing = byTicket.get(k);
       if (existing && existing.id !== x.id) {
         const existingArea = existing.areaId;
@@ -136,11 +129,9 @@ export async function POST(req: Request) {
   } catch (e) {
     return fail(e);
   }
-}
+});
 
-export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return unauthorized();
+export const DELETE = withSession(async (session, req) => {
   try {
     const body = (await req.json()) as { ids?: unknown; permanent?: unknown };
     if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
@@ -177,7 +168,7 @@ export async function DELETE(req: Request) {
         // legacy ambiguous row: do not archive via blind area expansion
         if (session.role !== "SUPER_ADMIN") return forbidden();
       }
-      updates.push({ ...item, areaId: areaId || item.areaId, isArchived: true, archivedAt: Date.now(), version: (item.version ?? 0) + 1, updatedAt: Date.now() });
+      updates.push({ ...item, isArchived: true, archivedAt: Date.now(), version: (item.version ?? 0) + 1, updatedAt: Date.now() });
     }
 
     if (updates.length) {
@@ -195,4 +186,4 @@ export async function DELETE(req: Request) {
   } catch (e) {
     return fail(e);
   }
-}
+});

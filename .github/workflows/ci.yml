@@ -17,6 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run check:css
       - run: npm run build
         env:
           # Nilai tiruan: build tidak memanggil Redis/password, hanya perlu agar env wajib tidak kosong.

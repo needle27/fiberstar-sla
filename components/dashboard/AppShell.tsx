@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readPref, writePref } from "./storage";
 import { useDashboard, useOverlay, useOverlayActions } from "./DashboardContext";
 import { BrandMark, Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
@@ -38,6 +39,13 @@ const PTR_LABEL: Record<PullPhase, string> = {
   refreshing: "Memperbarui data…",
   success: "Data berhasil diperbarui.",
   error: "Gagal memperbarui data. Coba lagi.",
+};
+const PTR_CLASS: Record<PullPhase, string> = {
+  pull: "is-pull",
+  ready: "is-ready",
+  refreshing: "is-refreshing",
+  success: "is-success",
+  error: "is-error",
 };
 
 /**
@@ -147,9 +155,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [ptr, setPtr] = useState<{ phase: PullPhase; height: number } | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pullPx = useRef(0);
   const refreshingRef = useRef(false);
   const ptrTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    setSidebarCollapsed(readPref("trident_sidebar_collapsed_v1") === "1");
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((v) => {
+      const next = !v;
+      writePref("trident_sidebar_collapsed_v1", next ? "1" : "0");
+      return next;
+    });
+  }, []);
 
   const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
 
@@ -266,10 +287,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       {ptr && (
         <div
-          className={`ptr is-${ptr.phase}`}
+          className={`ptr ${PTR_CLASS[ptr.phase]}`}
           style={{ height: ptr.height }}
           role={ptr.phase === "pull" || ptr.phase === "ready" ? undefined : "status"}
           aria-live={ptr.phase === "pull" || ptr.phase === "ready" ? "off" : "polite"}
@@ -288,14 +309,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <aside className="sidebar">
-        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard"><BrandMark /><span>TRIDENT <b>JKT</b></span></Link>
+        <div className="side-top">
+          <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard" title="TRIDENT JKT"><BrandMark /><span className="side-brand-text">TRIDENT <b>JKT</b></span></Link>
+          <button
+            type="button"
+            className="sidebar-toggle side-toggle"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+            aria-pressed={!sidebarCollapsed}
+            title={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+          >
+            <Icon name="list" size={18} />
+          </button>
+        </div>
         <nav className="side-nav" aria-label="Navigasi utama">
           {navItems.map((n) => {
             const active = pathname === n.href;
             return (
-              <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
+              <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`} title={n.label} aria-label={n.label}>
                 <Icon name={n.icon} size={19} />
-                <span>{n.label}</span>
+                <span className="side-item-label">{n.label}</span>
                 {n.href === "/users" && pendingUsers > 0 && (
                   <span className="nav-badge mono" title={`${pendingUsers} akun menunggu aktivasi`}>{pendingUsers}</span>
                 )}

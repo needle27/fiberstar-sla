@@ -291,7 +291,9 @@ export function fromWibInputValue(val: string): number | null {
   return Date.UTC(y, mo - 1, d, h, mi) - WIB_OFFSET_MS;
 }
 
-const ticketKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+/** Kunci nomor tiket/INC yang dinormalisasi (dipakai bersama oleh klien, server, dan API). */
+export const normalizeTicketKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+const ticketKey = normalizeTicketKey;
 const realTicket = (v: unknown) => {
   const k = ticketKey(v);
   return k && k !== "-" ? k : "";
@@ -300,65 +302,99 @@ const realTicket = (v: unknown) => {
 /** Gabungkan hasil parse ke daftar yang ada (cocokkan lewat nomor tiket global). */
 export function mergeIngest(existing: Incident[], parsed: Incident[], now: number) {
   const list = [...existing];
+  const byTicket = new Map<string, number[]>();
+  list.forEach((e, idx) => {
+    const k = realTicket(e.ticket);
+    if (!k) return;
+    const bucket = byTicket.get(k);
+    if (bucket) bucket.push(idx);
+    else byTicket.set(k, [idx]);
+  });
   const touched: Incident[] = [];
+  const inserted: Incident[] = [];
+  const insertedByTicket = new Map<string, number[]>();
   let added = 0;
   let updated = 0;
+
+  const mergeInto = (e: Incident, p: Incident) => {
+    // Pertahankan areaId yang sudah ada; isi bila record lama belum punya.
+    if (!e.areaId && p.areaId) e.areaId = p.areaId;
+    e.kind = p.kind;
+    if (p.title) e.title = p.title;
+    if (p.secondaryTicket) e.secondaryTicket = p.secondaryTicket;
+    if (p.crt) e.crt = p.crt;
+    if (p.location !== "-") e.location = p.location;
+    if (p.address) e.address = p.address;
+    if (p.device !== "-") e.device = p.device;
+    if (p.portPon !== "-") e.portPon = p.portPon;
+    if (p.impact > 0) e.impact = p.impact;
+    if (p.pic !== "-") e.pic = p.pic;
+    if (p.tim !== "-") e.tim = p.tim;
+    if (p.contact) e.contact = p.contact;
+    if (p.openTimeSource === "Open Date/Time" || e.openTimeSource === "Waktu Paste") {
+      e.openedAt = p.openedAt;
+      e.openTimeSource = p.openTimeSource;
+    }
+    e.status = p.status;
+    if (p.complaints.length) e.complaints = p.complaints;
+    if (p.actionItems.length) e.actionItems = p.actionItems;
+    e.rawText = p.rawText;
+    if (p.notes && !e.notes) e.notes = p.notes;
+    if (p.isResolved) {
+      e.isResolved = true;
+      e.resolvedAt = p.resolvedAt ?? e.resolvedAt ?? now;
+    } else if (!p.isResolved && e.isArchived) {
+      e.isArchived = false;
+      e.archivedAt = null;
+    }
+    e.restoredAt = p.restoredAt ?? null;
+    e.version = (e.version ?? 0) + 1;
+    e.updatedAt = now;
+  };
+
   for (const p of parsed) {
     const key = realTicket(p.ticket);
-    const idx = key
-      ? list.findIndex((e) => {
-          if (realTicket(e.ticket) !== key) return false;
-          // Nomor tiket/INC dianggap unik global. Kecocokan tetap diterima bila
-          // salah satu record lama belum punya areaId (data legacy) agar tidak dobel.
-          return !e.areaId || !p.areaId || e.areaId === p.areaId;
-        })
-      : -1;
-    if (idx >= 0) {
+    const idx = key ? byTicket.get(key)?.find((i) => {
+      const e = list[i];
+      // Nomor tiket/INC dianggap unik global. Kecocokan tetap diterima bila
+      // salah satu record lama belum punya areaId (data legacy) agar tidak dobel.
+      return !e.areaId || !p.areaId || e.areaId === p.areaId;
+    }) : undefined;
+
+    if (idx !== undefined) {
       const e = { ...list[idx] };
-      // Pertahankan areaId yang sudah ada; isi bila record lama belum punya.
-      if (!e.areaId && p.areaId) e.areaId = p.areaId;
-      e.kind = p.kind;
-      if (p.title) e.title = p.title;
-      if (p.secondaryTicket) e.secondaryTicket = p.secondaryTicket;
-      if (p.crt) e.crt = p.crt;
-      if (p.location !== "-") e.location = p.location;
-      if (p.address) e.address = p.address;
-      if (p.device !== "-") e.device = p.device;
-      if (p.portPon !== "-") e.portPon = p.portPon;
-      if (p.impact > 0) e.impact = p.impact;
-      if (p.pic !== "-") e.pic = p.pic;
-      if (p.tim !== "-") e.tim = p.tim;
-      if (p.contact) e.contact = p.contact;
-      if (p.openTimeSource === "Open Date/Time" || e.openTimeSource === "Waktu Paste") {
-        e.openedAt = p.openedAt;
-        e.openTimeSource = p.openTimeSource;
-      }
-      e.status = p.status;
-      if (p.complaints.length) e.complaints = p.complaints;
-      if (p.actionItems.length) e.actionItems = p.actionItems;
-      e.rawText = p.rawText;
-      if (p.notes && !e.notes) e.notes = p.notes;
-      if (p.isResolved) {
-        e.isResolved = true;
-        e.resolvedAt = p.resolvedAt ?? e.resolvedAt ?? now;
-      } else if (!p.isResolved && e.isArchived) {
-        e.isArchived = false;
-        e.archivedAt = null;
-      }
-      e.restoredAt = p.restoredAt ?? null;
-      e.version = (e.version ?? 0) + 1;
-      e.updatedAt = now;
+      mergeInto(e, p);
       list[idx] = e;
       touched.push(e);
       updated++;
-    } else {
-      const item = { ...p, version: 1 };
-      list.unshift(item);
-      touched.push(item);
-      added++;
+      continue;
+    }
+
+    const insIdx = key ? insertedByTicket.get(key)?.find((i) => {
+      const e = inserted[i];
+      return !e.areaId || !p.areaId || e.areaId === p.areaId;
+    }) : undefined;
+    if (insIdx !== undefined) {
+      const e = inserted[insIdx];
+      mergeInto(e, p);
+      // `touched` sudah menyimpan referensi item ini saat pertama kali ditambahkan.
+      updated++;
+      continue;
+    }
+
+    const item = { ...p, version: 1 };
+    const newIdx = inserted.length;
+    inserted.push(item);
+    touched.push(item);
+    added++;
+    if (key) {
+      const bucket = insertedByTicket.get(key);
+      if (bucket) bucket.push(newIdx);
+      else insertedByTicket.set(key, [newIdx]);
     }
   }
-  return { list, touched, added, updated };
+  // Pertahankan urutan asli: item baru di depan (seperti unshift), lalu item lama.
+  return { list: inserted.length ? [...inserted.reverse(), ...list] : list, touched, added, updated };
 }
 
 const WEEK_PERIOD_RE = /^w[1-5]$/;
@@ -662,12 +698,11 @@ export function kpiByTeam(list: Incident[], now: number, extraTeams: Team[] = []
 
 /** Ringkasan performa tim siap kirim ke grup WA. */
 export function buildTeamAppreciationWA(t: TeamKpi, periodLabel: string, now: number): string {
-  const pctStr = t.pct == null ? "-" : `${t.pct.toFixed(t.pct === 100 ? 0 : 1)}%`;
   return [
     `REKAP SLA: TRIDENT JKT`,
     `Periode: ${periodLabel} (${fmtWIB(now)})`,
     `Tim: ${t.team}${t.team !== t.code ? ` (${t.code})` : ""}`,
-    `SLA: ${pctStr} (${t.tierLabel})`,
+    `SLA: ${pctText(t.pct)} (${t.tierLabel})`,
     `Tepat waktu: ${t.met} | Over SLA: ${t.breached} | MTTR: ${formatDurationShort(t.mttrSeconds)}`,
     t.neededForTarget > 0
       ? `Target ${SLA_TARGET}%: perlu +${t.neededForTarget} tiket tepat waktu.`
@@ -837,7 +872,6 @@ export function buildKpiRecapWA(
   periodLabel: string,
   now: number,
 ): string {
-  const pctStr = (v: number | null) => (v == null ? "-" : `${v.toFixed(v === 100 ? 0 : 1)}%`);
   const neededArea = neededForSlaTarget(all.met, all.breached);
   const status =
     all.pct == null
@@ -851,7 +885,7 @@ export function buildKpiRecapWA(
     `Periode: ${periodLabel}`,
     `Diperbarui: ${fmtWIB(now)}`,
     `Area: Jakarta Raya (JKT)`,
-    `SLA: ${pctStr(all.pct)} (${status})`,
+    `SLA: ${pctText(all.pct)} (${status})`,
     `MTTR: ${formatDurationShort(all.mttrSeconds)}`,
     `Tiket: ${all.total} total | ${all.met} tepat waktu | ${all.breached} over SLA | ${all.running} running | ${all.paused} hold`,
   ];
@@ -859,7 +893,7 @@ export function buildKpiRecapWA(
     lines.push("", "Per tim:");
     for (const t of teams) {
       lines.push(
-        `${t.team}: ${pctStr(t.pct)} (${t.met} tepat waktu, ${t.breached} over SLA, MTTR ${formatDurationShort(t.mttrSeconds)})`,
+        `${t.team}: ${pctText(t.pct)} (${t.met} tepat waktu, ${t.breached} over SLA, MTTR ${formatDurationShort(t.mttrSeconds)})`,
       );
     }
   }

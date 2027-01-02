@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/client-api";
 import { useDialog } from "../useDialog";
 
 export function ChangePasswordModal({
@@ -34,13 +35,11 @@ export function ChangePasswordModal({
     }
     setBusy(true);
     try {
-      const r = await fetch("/api/me/password", {
+      const { ok, error } = await apiFetch("/api/me/password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const j = await r.json().catch(() => ({})) as { error?: string; requireLogin?: boolean };
-      if (!r.ok) throw new Error(j.error ?? "Gagal mengubah password.");
+        json: { currentPassword, newPassword },
+      }, "Gagal mengubah password.");
+      if (!ok) throw new Error(error ?? "Gagal mengubah password.");
 
       // The API bumps sessionVersion, so this session is already invalid. Send the
       // user to login and show a durable message there (toast would vanish on navigate).

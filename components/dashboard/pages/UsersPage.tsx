@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Role, UserPublic } from "@/lib/types";
 import { roleLabel } from "@/lib/permissions";
 import { areaLabel, isAllAreaPlaceholder } from "@/lib/areas";
+import { apiFetch } from "@/lib/client-api";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
 import { useDialog } from "../useDialog";
@@ -49,12 +50,9 @@ export function UsersPage() {
     const refreshPresence = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const response = await fetch("/api/presence", { cache: "no-store" });
-        if (!response.ok) return;
-        const payload = await response.json();
-        const ids = Array.isArray(payload.onlineUsers)
-          ? payload.onlineUsers.map((user: { id: string }) => user.id)
-          : [];
+        const { ok, data } = await apiFetch<{ onlineUsers?: { id: string }[] }>("/api/presence", { cache: "no-store" });
+        if (!ok) return;
+        const ids = Array.isArray(data.onlineUsers) ? data.onlineUsers.map((user) => user.id) : [];
         if (!cancelled) setOnlineIds(ids);
       } catch {
         // Presence is best-effort; keep the last successful result.
@@ -214,13 +212,11 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
     setConfirming(false);
     setBusy(true);
     try {
-      const r = await fetch("/api/users", {
+      const { ok, error } = await apiFetch("/api/users", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [user.id] }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal menonaktifkan pengguna.");
+        json: { ids: [user.id] },
+      }, "Gagal menonaktifkan pengguna.");
+      if (!ok) throw new Error(error ?? "Gagal menonaktifkan pengguna.");
       d.setUsers((prev) => prev.filter((x) => x.id !== user.id));
       say(`Pengguna ${user.username} dinonaktifkan.`);
     } catch (e) {
@@ -264,14 +260,12 @@ function AddUserModal({ areas, onClose }: { areas: { id: string; code: string; n
     setBusy(true);
     try {
       const areaIds = role === "SUPER_ADMIN" ? [] : role === "LEADER_AREA" ? areas.map((a) => a.id) : [areaId];
-      const r = await fetch("/api/users", {
+      const { ok, data, error } = await apiFetch<{ user?: UserPublic }>("/api/users", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), name: name.trim(), password, role, areaIds }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal menambahkan pengguna.");
-      if (j.user) d.setUsers((prev) => [...prev, j.user as UserPublic]);
+        json: { username: username.trim(), name: name.trim(), password, role, areaIds },
+      }, "Gagal menambahkan pengguna.");
+      if (!ok) throw new Error(error ?? "Gagal menambahkan pengguna.");
+      if (data.user) d.setUsers((prev) => [...prev, data.user as UserPublic]);
       say(`Pengguna ${username.trim()} ditambahkan.`);
       onClose();
     } catch (e) {
@@ -340,15 +334,13 @@ function SetPasswordModal({ user, onClose }: { user: UserPublic; onClose: () => 
     if (busy || password.length < 8 || password !== confirm) return;
     setBusy(true);
     try {
-      const r = await fetch("/api/users", {
+      const { ok, data, error } = await apiFetch<{ user?: UserPublic }>("/api/users", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: user.id, password, active: true }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Gagal mengatur password.");
-      if (j.user) {
-        const updated = j.user as UserPublic;
+        json: { id: user.id, password, active: true },
+      }, "Gagal mengatur password.");
+      if (!ok) throw new Error(error ?? "Gagal mengatur password.");
+      if (data.user) {
+        const updated = data.user;
         d.setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       }
       say(`Password ${user.username} diperbarui dan akun diaktifkan.`);
