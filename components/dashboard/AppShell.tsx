@@ -328,21 +328,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <header className="topbar">
-          <div className="tb-left">
-            <button
-              type="button"
-              className="sidebar-toggle"
-              onClick={toggleSidebar}
-              aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
-              aria-pressed={!sidebarCollapsed}
-              title={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
-            >
-              <Icon name="list" size={18} />
-            </button>
-            <div className="tb-title">
-              <h1>{current.title}</h1>
-              <p>{current.sub}</p>
-            </div>
+          <div className="tb-title">
+            <h1>{current.title}</h1>
+            <p>{current.sub}</p>
           </div>
           <div className="tb-right">
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
