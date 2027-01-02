@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Incident, Team } from "@/lib/types";
+import { apiFetch } from "@/lib/client-api";
 import { normalizeIncident } from "@/lib/sla";
 import { normalizeTeam } from "@/lib/teams";
 import {
@@ -63,11 +64,13 @@ export function useDashboardSync({
     if (readQueue().length > 0) return false; // Do not overwrite local edits waiting to sync.
 
     pulling.current = true;
-    let ok = false;
+    let succeeded = false;
     try {
-      const headers: HeadersInit = {};
-      if (lastEtag.current) headers["If-None-Match"] = lastEtag.current;
-      const response = await fetch("/api/incidents", { cache: "no-store", headers });
+      const headers: HeadersInit = lastEtag.current ? { "If-None-Match": lastEtag.current } : {};
+      const { response, ok: reqOk, data, error } = await apiFetch<{
+        incidents?: Incident[];
+        teams?: Team[];
+      }>("/api/incidents", { cache: "no-store", headers }, "Gagal memuat data");
       if (response.status === 401) {
         unauth();
         return false;
@@ -76,14 +79,13 @@ export function useDashboardSync({
         setOnline(true);
         return true;
       }
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error);
+      if (!reqOk) throw new Error(error ?? "Gagal memuat data");
       const etag = response.headers.get("etag");
       if (etag) lastEtag.current = etag;
 
       if (inflight.current === 0 && readQueue().length === 0) {
-        const incidents = (Array.isArray(payload.incidents) ? payload.incidents : []).map(normalizeIncident);
-        const remoteTeams = (Array.isArray(payload.teams) ? payload.teams : []).map(normalizeTeam);
+        const incidents = (Array.isArray(data.incidents) ? data.incidents : []).map(normalizeIncident);
+        const remoteTeams = (Array.isArray(data.teams) ? data.teams : []).map(normalizeTeam);
         itemsRef.current = incidents;
         setItems(incidents);
         const nextTeams = adoptTeams(incidents, remoteTeams);
@@ -92,7 +94,7 @@ export function useDashboardSync({
         writeIncidentCache(incidents);
       }
       setOnline(true);
-      ok = true;
+      succeeded = true;
     } catch (error) {
       setOnline(false);
       if (itemsRef.current.length === 0) {
@@ -102,7 +104,7 @@ export function useDashboardSync({
       pulling.current = false;
       setLoaded(true);
     }
-    return ok;
+    return succeeded;
   }, [adoptTeams, say, unauth, userId]);
 
   const flushQueue = useCallback(async (quiet = false): Promise<boolean> => {
@@ -123,23 +125,20 @@ export function useDashboardSync({
       for (let guard = 0; guard < 200; guard++) {
         const operation = readQueue()[0];
         if (!operation) break;
-        const response = await fetch("/api/incidents", {
+        const { status, ok, error } = await apiFetch("/api/incidents", {
           method: operation.method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(operation.body),
-        });
-        if (response.status === 401) {
+          json: operation.body,
+        }, "");
+        if (status === 401) {
           unauth();
           return false;
         }
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        const serverMessage = typeof payload?.error === "string" && payload.error ? payload.error : "";
-        const permanentlyRejected =
-          response.status >= 400 && response.status < 500 && response.status !== 429;
+        const serverMessage = error ?? "";
+        const permanentlyRejected = status >= 400 && status < 500 && status !== 429;
 
-        if (!response.ok && !permanentlyRejected) {
+        if (!ok && !permanentlyRejected) {
           // 5xx/429: keep the operation queued, but make the failure explicit.
-          throw new Error(serverMessage || `Server mengembalikan HTTP ${response.status}`);
+          throw new Error(error ?? `Server mengembalikan HTTP ${status}`);
         }
 
         const remaining = readQueue().filter((entry) => entry.id !== operation.id);
@@ -147,7 +146,7 @@ export function useDashboardSync({
         setPendingCount(remaining.length);
         if (permanentlyRejected) {
           // 4xx will never succeed on retry: drop it and surface the server reason.
-          rejectedMessages.push(serverMessage || `Perubahan ditolak (HTTP ${response.status})`);
+          rejectedMessages.push(serverMessage || `Perubahan ditolak (HTTP ${status})`);
         } else {
           sent++;
         }
@@ -192,28 +191,24 @@ export function useDashboardSync({
 
     inflight.current++;
     try {
-      const response = await fetch("/api/incidents", {
+      const { status, ok, data, error } = await apiFetch<{ conflicts?: Incident[] }>("/api/incidents", {
         method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (response.status === 401) return unauth();
-      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
-        const payload = await response.json().catch(() => ({})) as { error?: string };
+        json: body,
+      }, "");
+      if (status === 401) return unauth();
+      if (status >= 400 && status < 500 && status !== 429) {
         setOnline(true);
-        say(payload.error ?? "Perubahan ditolak oleh server.", true);
+        say(error || "Perubahan ditolak oleh server.", true);
         return;
       }
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(payload.error ?? `Gagal menyimpan perubahan (HTTP ${response.status})`);
+      if (!ok) {
+        throw new Error(error || `Gagal menyimpan perubahan (HTTP ${status})`);
       }
 
-      const payload = await response.json().catch(() => ({})) as { conflicts?: Incident[] };
-      if (method === "POST" && payload.conflicts?.length) {
+      if (method === "POST" && data.conflicts?.length) {
         setOnline(true);
         refreshAfterMutation.current = true;
-        say(`${payload.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
+        say(`${data.conflicts.length} tiket berubah di perangkat lain. Data terbaru dimuat.`, true);
         return;
       }
       setOnline(true);

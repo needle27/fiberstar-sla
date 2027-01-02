@@ -21,7 +21,3 @@ export const FILTER_SPECS: FilterSpec[] = [
 ];
 
 export const FILTER_KEYS: Filter[] = FILTER_SPECS.map((f) => f.key);
-
-export function filterLabel(key: Filter): string {
-  return FILTER_SPECS.find((f) => f.key === key)?.label ?? key;
-}

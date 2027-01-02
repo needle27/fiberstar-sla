@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ICON_VERSION } from "@/lib/version";
+import { apiFetch } from "@/lib/client-api";
+import { PW_CHANGED_KEY, readSessionPref, removeSessionPref } from "@/components/dashboard/storage";
 import "./login.css";
 
 /* ---------- Fiber optic inner-city field (canvas) ---------- */
@@ -279,8 +281,8 @@ function LoginForm() {
   }, [mustChange]);
 
   useEffect(() => {
-    if (sessionStorage.getItem("fs_pw_changed") === "1") {
-      sessionStorage.removeItem("fs_pw_changed");
+    if (readSessionPref(PW_CHANGED_KEY) === "1") {
+      removeSessionPref(PW_CHANGED_KEY);
       setNotice("Password berhasil diganti. Silakan masuk dengan password baru.");
       setLoginOpen(true);
     } else if (search.get("force") === "1") {
@@ -370,18 +372,16 @@ function LoginForm() {
     setBusy(true);
     setErr("");
     setNotice("");
-    const r = await fetch("/api/login", {
+    const { ok, data, error } = await apiFetch<{ mustSetPassword?: boolean }>("/api/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: username.trim(), password: pw }),
-    });
-    const j = (await r.json().catch(() => ({}))) as { error?: string; mustSetPassword?: boolean };
+      json: { username: username.trim(), password: pw },
+    }, "Login gagal.");
     setBusy(false);
-    if (!r.ok) {
-      setErr(j.error ?? "Login gagal. Coba lagi.");
+    if (!ok) {
+      setErr(error ?? "Login gagal. Coba lagi.");
       return;
     }
-    if (j.mustSetPassword) {
+    if (data.mustSetPassword) {
       setMustChange(true);
       setNotice("Login pertama berhasil. Buat password baru untuk melanjutkan.");
       if (!window.matchMedia("(pointer: coarse)").matches) {
@@ -400,15 +400,13 @@ function LoginForm() {
     if (newPw !== confirmPw) { setErr("Konfirmasi password tidak sama."); return; }
     if (newPw === pw) { setErr("Password baru harus berbeda dari password saat ini."); return; }
     setBusy(true);
-    const r = await fetch("/api/me/password", {
+    const { ok, error } = await apiFetch("/api/me/password", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword: pw, newPassword: newPw }),
-    });
-    const j = (await r.json().catch(() => ({}))) as { error?: string };
+      json: { currentPassword: pw, newPassword: newPw },
+    }, "Password gagal diubah.");
     setBusy(false);
-    if (!r.ok) {
-      setErr(j.error ?? "Password gagal diganti. Coba lagi.");
+    if (!ok) {
+      setErr(error ?? "Password gagal diganti. Coba lagi.");
       return;
     }
     setMustChange(false);

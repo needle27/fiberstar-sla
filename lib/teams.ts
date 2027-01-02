@@ -48,11 +48,6 @@ export function splitTeamCodes(value: string | undefined | null): string[] {
   return out;
 }
 
-export function joinTeamCodes(codes: string[]): string {
-  const clean = splitTeamCodes(codes.join(","));
-  return clean.length ? clean.join(", ") : "-";
-}
-
 /** Nama tampilan tim: nama manusia bila ada, kalau tidak kodenya. */
 export const teamLabel = (t: Team) => (t.name.trim() || t.code.trim());
 

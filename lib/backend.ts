@@ -12,17 +12,6 @@ export function storageBackend(): StorageBackend {
   return "file";
 }
 
-export function usePostgres() {
-  return storageBackend() === "postgres";
-}
-
-export function useRedisBackend() {
-  return storageBackend() === "redis";
-}
-
-export function useFileBackend() {
-  return storageBackend() === "file";
-}
 
 /**
  * Separate preview/production data when a single database is shared.

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   SLA_TARGET,
   filterByResolvedPeriod,
+  formatDurationShort,
   isCritical,
   isOverdue,
   kpiAll,
@@ -35,14 +36,7 @@ const nf1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1, minimumFr
 const nf0 = new Intl.NumberFormat("id-ID");
 
 /** Durasi ringkas berbahasa Indonesia, mis. "2j 14m". */
-function dur(sec: number | null) {
-  if (sec == null) return "—";
-  const mins = Math.max(0, Math.round(sec / 60));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}j` : `${h}j ${m}m`;
-}
+const dur = formatDurationShort;
 
 const remLabel = (sec: number) => (sec < 0 ? `Over ${dur(Math.abs(sec))}` : `Sisa ${dur(sec)}`);
 

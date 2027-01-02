@@ -90,9 +90,6 @@ export async function getSession(opts?: { allowMustSetPassword?: boolean }): Pro
   }
 }
 
-export async function isAuthed() {
-  return (await getSession()) !== null;
-}
 
 export function sessionCookieOptions() {
   return {
