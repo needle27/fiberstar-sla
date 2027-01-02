@@ -294,38 +294,12 @@ article.tj-risk { cursor: default; }
   .tj-period-select { height: 44px; }
   .tj-seg { flex: 1; }
   .tj-seg button { padding: 9px 4px; font-size: 12px; }
-  .tj-hero-row { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
-  .tj-hero { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; padding: 11px 10px; border-radius: 16px; }
-  .tj-hero-stats { min-width: 0; gap: 5px; }
-  .tj-hero-label { font-size: 11.5px; gap: 5px; }
-  .tj-hero-label svg { width: 15px; height: 13px; }
-  .tj-hero-value { gap: 5px; }
-  .tj-big { font-size: 30px; }
-  .tj-gap { padding: 3px 6px; font-size: 9px; }
-  .tj-hero-meta { font-size: 9.5px; line-height: 1.4; }
-  .tj-dist { flex-direction: column; gap: 4px; padding-top: 3px; }
-  .tj-dist div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px; }
-  .tj-dist span { font-size: 9.5px; gap: 5px; }
-  .tj-dist i { width: 7px; height: 7px; }
-  .tj-dist b { font-size: 14px; }
-  .tj-chart { width: 100%; flex: none; margin-top: 2px; }
-  .tj-axis { font-size: 8.5px; }
-  .tj-axis-avg { font-size: 8.5px; }
-  .tj-target-tag { right: 4px; padding: 2px 5px; font-size: 9px; }
-  .tj-tooltip { min-width: 140px; max-width: 176px; padding: 7px 8px; border-radius: 10px; gap: 2px; font-size: 10px; }
-  .tj-tooltip span { gap: 8px; }
-  .tj-chart-empty { min-height: 96px; font-size: 11px; padding: 8px; border-radius: 12px; }
-  .tj-ai { min-width: 0; padding: 11px 10px; border-radius: 16px; gap: 8px; }
-  .tj-ai-head { gap: 6px; }
-  .tj-ai-badge { width: 24px; height: 24px; border-radius: 8px; }
-  .tj-ai-badge svg { width: 14px; height: 14px; }
-  .tj-ai-name { font-size: 12.5px; }
-  .tj-wave { display: none; }
-  .tj-ai-body { gap: 4px; }
-  .tj-ai-body h3 { font-size: 13.5px; line-height: 1.25; }
-  .tj-ai-body p { font-size: 10.5px; line-height: 1.42; }
-  .tj-ai-cta { width: 100%; justify-content: space-between; min-height: 32px; padding: 6px 8px; font-size: 10.5px; gap: 5px; border-radius: 9px; }
-  .tj-ai-cta svg { width: 13px; height: 11px; }
+  .tj-hero, .tj-ai { padding: 20px; border-radius: 20px; }
+  .tj-big { font-size: 52px; }
+  .tj-ai-body h3 { font-size: 21px; }
+  .tj-ai-body p { font-size: 14px; }
+  .tj-ai-cta { min-height: 44px; }
+  .tj-wave i:nth-child(n+16) { display: none; }
   .tj-section-head h3 { font-size: 15px; }
   .tj-section-head > span, .tj-signals-head > span { font-size: 11px; }
   .tj-risks { gap: 9px; }

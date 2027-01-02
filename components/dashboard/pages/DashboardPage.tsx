@@ -147,7 +147,7 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
   }, []);
 
   const narrow = w < 220;
-  const H = narrow ? 100 : w < 400 ? 136 : 176;
+  const H = narrow ? 136 : w < 400 ? 180 : 228;
   const L = narrow ? 28 : 42, R = narrow ? 6 : 18, T = narrow ? 12 : 16, B = narrow ? 20 : 30;
   const vals = points.map((p) => p.pct).filter((v): v is number => v != null);
   const minV = Math.min(90, Math.floor(Math.min(...(vals.length ? vals : [90])) / 5) * 5);
