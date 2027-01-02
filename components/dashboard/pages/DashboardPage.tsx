@@ -146,7 +146,7 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
     return () => ro.disconnect();
   }, []);
 
-  const H = w < 400 ? 180 : 228;
+  const H = w < 400 ? 136 : 176;
   const L = 42, R = 18, T = 16, B = 30;
   const vals = points.map((p) => p.pct).filter((v): v is number => v != null);
   const minV = Math.min(90, Math.floor(Math.min(...(vals.length ? vals : [90])) / 5) * 5);
@@ -190,8 +190,8 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
       <svg width={w} height={H} aria-hidden="true">
         <defs>
           <linearGradient id="tjArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#68FAD5" stopOpacity=".49" />
-            <stop offset="1" stopColor="#68FAD5" stopOpacity="0" />
+            <stop offset="0" stopColor="#F2541B" stopOpacity=".22" />
+            <stop offset="1" stopColor="#F2541B" stopOpacity="0" />
           </linearGradient>
         </defs>
         {points.map((_, i) => <line key={`v${i}`} x1={X(i)} x2={X(i)} y1={T} y2={H - B} className="tj-grid-v" />)}
@@ -584,7 +584,7 @@ export function DashboardPage() {
         <article className="tj-card tj-hero" aria-label="Capaian SLA">
           <div className="tj-hero-stats">
             <div className="tj-hero-label">
-              <svg width="22" height="20" viewBox="0 0 23 20" aria-hidden="true"><path d="M1 11H6L10 2L14 18L17 11H22" stroke="white" strokeWidth="2" fill="none" strokeLinejoin="round" /></svg>
+              <svg width="22" height="20" viewBox="0 0 23 20" aria-hidden="true"><path d="M1 11H6L10 2L14 18L17 11H22" stroke="currentColor" strokeWidth="2" fill="none" strokeLinejoin="round" /></svg>
               Capaian SLA
             </div>
             <div className="tj-hero-value">
@@ -597,8 +597,8 @@ export function DashboardPage() {
             </div>
             <p className="tj-hero-meta">Target {SLA_TARGET}% · {nf0.format(totalFinal)} tiket selesai{gap > 0 ? ` · perlu +${gap} tepat waktu` : ""}</p>
             <div className="tj-dist">
-              <div><span><i style={{ background: "#87FFCB" }} />Tepat waktu</span><b>{nf0.format(d.kAll.met)}</b></div>
-              <div><span><i style={{ background: "#FFBEA7" }} />Over SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
+              <div><span><i style={{ background: "#12A150" }} />Tepat waktu</span><b>{nf0.format(d.kAll.met)}</b></div>
+              <div><span><i style={{ background: "#F34763" }} />Over SLA</span><b>{nf0.format(d.kAll.breached)}</b></div>
             </div>
           </div>
           {pct == null && totalFinal === 0 ? (
