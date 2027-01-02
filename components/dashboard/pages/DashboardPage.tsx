@@ -160,7 +160,6 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
     const mid = (X(prev.i) + X(p.i)) / 2;
     line += ` C${mid} ${Y(prev.pct)} ${mid} ${Y(p.pct)} ${X(p.i)} ${Y(p.pct)}`;
   });
-  const area = defined.length > 1 ? `${line} L${X(defined[defined.length - 1].i)} ${H - B} L${X(defined[0].i)} ${H - B} Z` : "";
   const ticks = [minV, ...(minV < target ? [target] : []), maxV].filter((v, i, a) => a.indexOf(v) === i);
   const lastIdx = defined.length ? defined[defined.length - 1].i : -1;
   const labelEvery = Math.max(1, Math.ceil(points.length / (narrow ? 3 : w < 400 ? 6 : 8)));
@@ -186,12 +185,6 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
     >
       <p className="sr-only" aria-live="polite">{hp ? `${hp.full}: capaian ${pctText(hp.pct)}, target ${target}%, ${nf0.format(hp.done)} tiket selesai` : ""}</p>
       <svg width={w} height={H} aria-hidden="true">
-        <defs>
-          <linearGradient id="tjArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#F2541B" stopOpacity=".22" />
-            <stop offset="1" stopColor="#F2541B" stopOpacity="0" />
-          </linearGradient>
-        </defs>
         {points.map((_, i) => <line key={`v${i}`} x1={X(i)} x2={X(i)} y1={T} y2={H - B} className="tj-grid-v" />)}
         {ticks.map((v) => (
           <g key={`t${v}`}>
@@ -205,13 +198,9 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
             {!narrow && <text x={w - R} y={Y(avgInRange) - 6} textAnchor="end" className="tj-axis tj-axis-avg">Rata-rata {pctText(avgInRange)}</text>}
           </g>
         )}
-        {area && <path d={area} fill="url(#tjArea)" className="tj-area" />}
         {line && <path d={line} className="tj-line" pathLength={1} />}
         {defined.map((p) => (
-          <g key={`p${p.i}`}>
-            {p.i === lastIdx && <circle cx={X(p.i)} cy={Y(p.pct)} r={narrow ? 9 : 14} className="tj-pulse" />}
-            <circle cx={X(p.i)} cy={Y(p.pct)} r={p.i === lastIdx ? (narrow ? 4.5 : 6) : hover === p.i ? (narrow ? 4.5 : 6) : (narrow ? 3 : 4)} className={p.i === lastIdx ? "tj-dot-last" : "tj-dot"} />
-          </g>
+          <circle key={`p${p.i}`} cx={X(p.i)} cy={Y(p.pct)} r={p.i === lastIdx || hover === p.i ? (narrow ? 4.5 : 5.5) : (narrow ? 2.5 : 3.5)} className={p.i === lastIdx ? "tj-dot-last" : "tj-dot"} />
         ))}
         {points.map((p, i) => (i % labelEvery === 0 || i === points.length - 1) && (
           <text key={`x${i}`} x={X(i)} y={H - 8} textAnchor="middle" className="tj-axis">{p.label}</text>
@@ -260,8 +249,6 @@ function useCountUp(value: number | null, ms = 900) {
 }
 
 const UPDATE_WINDOW_MS = 60 * 60_000; // Belum ada update baru setelah 1 jam tanpa log.
-
-const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
 
 type BottleneckTicketView = BottleneckTicket & {
   area: string;
@@ -451,7 +438,7 @@ export function DashboardPage() {
       const worst = [...d.kTeams].filter((t) => t.pct != null).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101))[0];
       return { tone: "warn" as Tone, title: `SLA masih ${nf1.format(SLA_TARGET - d.kAll.pct)} poin di bawah target`, desc: `Perlu +${gap} tiket selesai tepat waktu tanpa Over SLA baru.${worst ? ` Capaian terendah ada di ${worst.team} (${pctText(worst.pct)}).` : ""}`, cta: "Lihat semua tiket" };
     }
-    return { tone: "good" as Tone, title: "Seluruh tiket prioritas terkendali", desc: "Tidak ada tiket berstatus Over SLA atau mendekati batas waktu dalam satu jam ke depan.", cta: "Lihat semua tiket" };
+    return { tone: "good" as Tone, title: "Tidak ada tiket mendesak", desc: "Tidak ada Over SLA atau tiket yang mendekati batas 1 jam.", cta: "Lihat semua tiket" };
   }, [focusRows, metrics.oldestOverdue, d.kAll.pct, d.kTeams, gap]);
 
   const insights = useMemo<Insight[]>(() => {
@@ -592,10 +579,10 @@ export function DashboardPage() {
   const updated = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(d.now));
 
   const risks = [
-    { key: "overdue" as RiskKey, label: "Over SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", c: "#F34763", b: "#FFE7EC", spark: riskSpark.overdue },
-    { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", c: "#EA870F", b: "#FFF0D6", spark: riskSpark.critical },
-    { key: "waiting_rfo" as RiskKey, label: "Waiting RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", c: "#8053E9", b: "#F0E9FF", spark: riskSpark.rfo },
-    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", c: "#009D89", b: "#D6FAF1", spark: riskSpark.mttr },
+    { key: "overdue" as RiskKey, label: "Over SLA", value: nf0.format(metrics.overdue), icon: "M12 3L22 21H2ZM12 9V14M12 17V17.2", spark: riskSpark.overdue },
+    { key: "critical" as RiskKey, label: "Kritis ≤ 1 jam", value: nf0.format(metrics.critical), icon: "M9 2H15M12 2V5M20.5 13.5A8.5 8.5 0 1 1 3.5 13.5A8.5 8.5 0 1 1 20.5 13.5M12 9V14L15 16", spark: riskSpark.critical },
+    { key: "waiting_rfo" as RiskKey, label: "Waiting RFO", value: nf0.format(metrics.waiting), icon: "M5 2H15L20 7V22H5ZM14 2V8H20M9 12H16M9 16H14", spark: riskSpark.rfo },
+    { key: "all" as RiskKey, label: "MTTR", value: dur(d.kAll.mttrSeconds), icon: "M3 12A9 9 0 1 0 6 5L3 8M3 3V8H8M12 7V12L16 14", spark: riskSpark.mttr },
   ];
 
   const chips: { key: RiskKey; label: string; count: number }[] = [
@@ -633,17 +620,14 @@ export function DashboardPage() {
         <button type="button" className="tj-card tj-total-main" onClick={() => openTickets("all")} title={`Lihat semua tiket ${d.periodLabel.toLowerCase()}`}>
           <span>Total tiket · {d.periodLabel}</span>
           <b>{nf0.format(d.kAll.total)}</b>
-          <small>Klik untuk melihat semua tiket pada periode ini</small>
         </button>
         <button type="button" className="tj-card tj-total-cat" onClick={() => openTickets("BB/FB")} title={`Lihat tiket BB/FB ${d.periodLabel.toLowerCase()}`}>
           <span>BB/FB</span>
           <b>{nf0.format(categoryTotals["BB/FB"])}</b>
-          <small>Tiket INC</small>
         </button>
         <button type="button" className="tj-card tj-total-cat" onClick={() => openTickets("LMS")} title={`Lihat tiket LMS ${d.periodLabel.toLowerCase()}`}>
           <span>LMS</span>
           <b>{nf0.format(categoryTotals.LMS)}</b>
-          <small>Tiket TT</small>
         </button>
       </section>
 
@@ -675,15 +659,10 @@ export function DashboardPage() {
           )}
         </article>
 
-        <article className={`tj-card tj-ai tone-${ai.tone}`} aria-label="Analisis">
+        <article className={`tj-card tj-ai tone-${ai.tone}`} aria-label="Status operasional">
           <div className="tj-ai-head">
-            <span className="tj-ai-badge" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 22 22"><path d="M9 2Q10 10 18 11Q10 12 9 21Q8 12 0 11Q8 10 9 2M18 0Q18 4 22 4Q18 5 18 9Q17 5 14 4Q17 4 18 0" fill="white" /></svg>
-            </span>
-            <span className="tj-ai-name">Analisis</span>
-            <span className="tj-wave" aria-hidden="true">
-              {WAVE.map((h, j) => <i key={j} style={{ height: h, opacity: 0.3 + 0.6 * Math.sin((j * Math.PI) / 23), animationDelay: `${j * 60}ms` }} />)}
-            </span>
+            <span className="tj-ai-badge" aria-hidden="true" />
+            <span className="tj-ai-name">Status operasional</span>
           </div>
           <div className="tj-ai-body">
             <h3>{ai.title}</h3>
@@ -691,7 +670,7 @@ export function DashboardPage() {
           </div>
           <button className="tj-ai-cta" onClick={() => (focusRows.length ? goQueue("focus") : router.push("/tickets"))}>
             {ai.cta}
-            <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M1 8H16M10 2L16 8L10 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>
+            <Icon name="chevron" size={14} />
           </button>
         </article>
       </section>
@@ -699,7 +678,6 @@ export function DashboardPage() {
       <section className="tj-risk-section" aria-label="Ringkasan risiko aktif">
         <div className="tj-section-head">
           <h3>Ringkasan operasional</h3>
-          <span>Kondisi tiket dan SLA</span>
         </div>
         <div className="tj-risks">
           {risks.map((r) => {
@@ -708,15 +686,15 @@ export function DashboardPage() {
             return (
               <Tag key={r.label} className="tj-card tj-risk" onClick={r.key === "all" ? undefined : () => goQueue(r.key)}>
                 <span className="tj-risk-top">
-                  <span className="tj-risk-icon" style={{ background: r.b }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke={r.c} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  <span className="tj-risk-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={r.icon} stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
                   {r.label}
                 </span>
                 <span className="tj-risk-line">
                   <b>{r.value}</b>
                   <span className="tj-spark" aria-hidden="true">
-                    {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%`, background: r.c, opacity: j === 6 ? 1 : 0.25 + 0.055 * j }} />)}
+                    {r.spark.map((v, j) => <i key={j} style={{ height: `${12 + (88 * v) / max}%` }} />)}
                   </span>
                 </span>
               </Tag>
