@@ -146,8 +146,9 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
     return () => ro.disconnect();
   }, []);
 
-  const H = w < 400 ? 136 : 176;
-  const L = 42, R = 18, T = 16, B = 30;
+  const narrow = w < 220;
+  const H = narrow ? 100 : w < 400 ? 136 : 176;
+  const L = narrow ? 28 : 42, R = narrow ? 6 : 18, T = narrow ? 12 : 16, B = narrow ? 20 : 30;
   const vals = points.map((p) => p.pct).filter((v): v is number => v != null);
   const minV = Math.min(90, Math.floor(Math.min(...(vals.length ? vals : [90])) / 5) * 5);
   const maxV = 100;
@@ -166,8 +167,9 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
   const area = defined.length > 1 ? `${line} L${X(defined[defined.length - 1].i)} ${H - B} L${X(defined[0].i)} ${H - B} Z` : "";
   const ticks = [minV, ...(minV < target ? [target] : []), maxV].filter((v, i, a) => a.indexOf(v) === i);
   const lastIdx = defined.length ? defined[defined.length - 1].i : -1;
-  const labelEvery = Math.max(1, Math.ceil(points.length / (w < 400 ? 6 : 8)));
+  const labelEvery = Math.max(1, Math.ceil(points.length / (narrow ? 3 : w < 400 ? 6 : 8)));
   const hp = hover != null ? points[hover] : null;
+  const tipHalf = narrow ? 72 : 90;
 
   return (
     <div
@@ -204,15 +206,15 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
         {avgInRange != null && (
           <g>
             <line x1={L} x2={w - R} y1={Y(avgInRange)} y2={Y(avgInRange)} className="tj-grid-avg" />
-            <text x={w - R} y={Y(avgInRange) - 6} textAnchor="end" className="tj-axis tj-axis-avg">Rata-rata {pctText(avgInRange)}</text>
+            {!narrow && <text x={w - R} y={Y(avgInRange) - 6} textAnchor="end" className="tj-axis tj-axis-avg">Rata-rata {pctText(avgInRange)}</text>}
           </g>
         )}
         {area && <path d={area} fill="url(#tjArea)" className="tj-area" />}
         {line && <path d={line} className="tj-line" pathLength={1} />}
         {defined.map((p) => (
           <g key={`p${p.i}`}>
-            {p.i === lastIdx && <circle cx={X(p.i)} cy={Y(p.pct)} r={14} className="tj-pulse" />}
-            <circle cx={X(p.i)} cy={Y(p.pct)} r={p.i === lastIdx ? 6 : hover === p.i ? 6 : 4} className={p.i === lastIdx ? "tj-dot-last" : "tj-dot"} />
+            {p.i === lastIdx && <circle cx={X(p.i)} cy={Y(p.pct)} r={narrow ? 9 : 14} className="tj-pulse" />}
+            <circle cx={X(p.i)} cy={Y(p.pct)} r={p.i === lastIdx ? (narrow ? 4.5 : 6) : hover === p.i ? (narrow ? 4.5 : 6) : (narrow ? 3 : 4)} className={p.i === lastIdx ? "tj-dot-last" : "tj-dot"} />
           </g>
         ))}
         {points.map((p, i) => (i % labelEvery === 0 || i === points.length - 1) && (
@@ -226,7 +228,7 @@ function SlaTrendChart({ points, target, average }: { points: TrendPoint[]; targ
       </svg>
       <span className="tj-target-tag" style={{ top: Y(target) - 11 }}>Target {target}%</span>
       {hp && hover != null && (
-        <div className="tj-tooltip" style={{ left: Math.min(Math.max(X(hover), 90), w - 90), top: Math.max(0, (hp.pct != null ? Y(hp.pct) : H / 2) - 112) }}>
+        <div className="tj-tooltip" style={{ left: Math.min(Math.max(X(hover), tipHalf), Math.max(tipHalf, w - tipHalf)), top: Math.max(0, (hp.pct != null ? Y(hp.pct) : H / 2) - (narrow ? 92 : 112)) }}>
           <b>{hp.full}</b>
           <span><i>Capaian SLA</i>{pctText(hp.pct)}</span>
           <span><i>Target</i>{target}%</span>
