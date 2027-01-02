@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ICON_VERSION } from "@/lib/version";
 import { BrandLoader } from "@/components/dashboard/ui";
+import { usePresence } from "@/components/dashboard/useDialog";
 import { apiFetch } from "@/lib/client-api";
 import { PW_CHANGED_KEY, readSessionPref, removeSessionPref } from "@/components/dashboard/storage";
 import "./login.css";
@@ -268,6 +269,7 @@ function LoginForm() {
   const [entering, setEntering] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const loginModal = usePresence(loginOpen, 200);
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const router = useRouter();
@@ -493,9 +495,9 @@ function LoginForm() {
         Akun dikelola Superuser. Ganti password saat login pertama.
       </footer>
 
-      {loginOpen && (
+      {loginModal.mounted && (
         <div
-          className="fo-scrim"
+          className={`fo-scrim${loginModal.active ? "" : " is-closing"}`}
           role="presentation"
           onClick={(event) => { if (event.target === event.currentTarget) closeLogin(); }}
         >

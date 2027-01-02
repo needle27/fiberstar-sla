@@ -16,6 +16,7 @@ import {
 import type { TicketCategory } from "@/lib/sla";
 import type { Filter, Sort } from "@/lib/types";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
+import { usePresence } from "../useDialog";
 import { TicketCard, TicketRow } from "../TicketViews2";
 import { EmptyState, Icon, Skeleton } from "../ui";
 
@@ -33,6 +34,7 @@ export function TicketsPage() {
   const initialized = useRef(false);
   const [category, setCategory] = useState<"all" | TicketCategory>("all");
   const [showCategories, setShowCategories] = useState(false);
+  const categoriesPresence = usePresence(showCategories, 180);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -142,8 +144,8 @@ export function TicketsPage() {
         </div>
       </section>
 
-      {showCategories && (
-        <section id="ticket-category-breakdown" className="category-breakdown" aria-label="Rincian kategori tiket">
+      {categoriesPresence.mounted && (
+        <section id="ticket-category-breakdown" className={`category-breakdown${categoriesPresence.active ? "" : " is-closing"}`} aria-label="Rincian kategori tiket">
           <div className="category-breakdown-head">
             <div>
               <b>Rincian kategori tiket</b>

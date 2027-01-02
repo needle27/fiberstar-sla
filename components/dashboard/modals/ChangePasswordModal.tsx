@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/client-api";
-import { useDialog } from "../useDialog";
+import { DIALOG_EXIT_MS, useDialog } from "../useDialog";
 
 export function ChangePasswordModal({
   username,
@@ -45,8 +45,11 @@ export function ChangePasswordModal({
       // user to login and show a durable message there (toast would vanish on navigate).
       sessionStorage.setItem("fs_pw_changed", "1");
       onClose();
-      router.replace("/login");
-      router.refresh();
+      // Tunggu animasi tutup modal selesai sebelum berpindah ke /login.
+      window.setTimeout(() => {
+        router.replace("/login");
+        router.refresh();
+      }, DIALOG_EXIT_MS);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Gagal mengubah password.";
       setError(message);

@@ -385,6 +385,10 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 26px 70px rgba(0, 0, 0, 0.6);
   animation: fo-modal-in 460ms var(--spring) both;
 }
+.fo-scrim.is-closing { animation: fo-fade-out 200ms ease both; pointer-events: none; }
+.fo-scrim.is-closing .fo-modal { animation: fo-modal-out 200ms ease both; }
+@keyframes fo-fade-out { to { opacity: 0; } }
+@keyframes fo-modal-out { to { opacity: 0; transform: translateY(8px) scale(.97); filter: blur(4px); } }
 .fo-modal-close {
   position: absolute;
   top: 10px;

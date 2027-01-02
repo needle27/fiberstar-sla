@@ -8,6 +8,7 @@ import {
   isWarning, progress, toMapsLink, toWaLink,
 } from "@/lib/sla";
 import { useLiveNow } from "./useLiveNow";
+import { usePresence } from "./useDialog";
 import { Icon } from "./ui";
 import { useDashboard, useOverlayActions } from "./DashboardContext";
 import { canDeleteTickets } from "@/lib/permissions";
@@ -40,7 +41,7 @@ type Props = {
   toggleArchive: (id: string) => void;
 };
 
-function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement | null; onClose: () => void }) {
+function OverflowMenu({ i, anchor, onClose, closing }: { i: Incident; anchor: HTMLElement | null; onClose: () => void; closing?: boolean }) {
   const d = useDashboard();
   const overlay = useOverlayActions();
   const ref = useRef<HTMLDivElement>(null);
@@ -117,7 +118,7 @@ function OverflowMenu({ i, anchor, onClose }: { i: Incident; anchor: HTMLElement
 
   return createPortal(
     <div
-      className="overflow-menu"
+      className={`overflow-menu${closing ? " is-closing" : ""}`}
       ref={ref}
       role="group"
       aria-label={`Aksi tiket ${i.ticket}`}
@@ -153,6 +154,7 @@ export const TicketRow = memo(function TicketRow({
   const now = useLiveNow(live);
   const overlay = useOverlayActions();
   const [menu, setMenu] = useState(false);
+  const menuPresence = usePresence(menu, 140);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   const t = ticketTone(i, now);
@@ -214,7 +216,7 @@ export const TicketRow = memo(function TicketRow({
                 <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                   <Icon name="more" size={16} />
                 </button>
-                {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} />}
+                {menuPresence.mounted && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} closing={!menuPresence.active} />}
               </div>
             </>
           )}
@@ -242,6 +244,7 @@ export const TicketCard = memo(function TicketCard({
   const now = useLiveNow(live);
   const overlay = useOverlayActions();
   const [menu, setMenu] = useState(false);
+  const menuPresence = usePresence(menu, 140);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   const t = ticketTone(i, now);
@@ -294,7 +297,7 @@ export const TicketCard = memo(function TicketCard({
               <button ref={menuBtn} className="btn sm icon-only" onClick={() => setMenu((v) => !v)} aria-label="Aksi lainnya" aria-expanded={menu}>
                 <Icon name="more" size={16} />
               </button>
-              {menu && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} />}
+              {menuPresence.mounted && <OverflowMenu i={i} anchor={menuBtn.current} onClose={closeMenu} closing={!menuPresence.active} />}
             </div>
           </>
         )}

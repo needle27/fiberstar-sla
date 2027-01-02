@@ -2,8 +2,9 @@
 
 import { useLiveNow } from "./useLiveNow";
 import { useDashboard, useOverlay } from "./DashboardContext";
-import { useDialog } from "./useDialog";
+import { ModalPresence, useDialog } from "./useDialog";
 import { canDeleteTickets } from "@/lib/permissions";
+import type { Incident } from "@/lib/types";
 import { Icon } from "./ui";
 import { formatTeamDisplay } from "@/lib/teams";
 import {
@@ -16,14 +17,23 @@ import { RfoPanel } from "./RfoPanel";
 export function DetailDrawer() {
   const d = useDashboard();
   const o = useOverlay();
-  const i = o.detailId ? d.items.find((x) => x.id === o.detailId) ?? null : null;
-  const live = Boolean(i && !i.isResolved && !i.isArchived && !i.isPaused);
+  const active = o.detailId ? d.items.find((x) => x.id === o.detailId) ?? null : null;
+  return (
+    <ModalPresence value={active}>
+      {(incident) => <DetailDrawerBody incident={incident} />}
+    </ModalPresence>
+  );
+}
+
+function DetailDrawerBody({ incident: i }: { incident: Incident }) {
+  const d = useDashboard();
+  const o = useOverlay();
+  const live = Boolean(!i.isResolved && !i.isArchived && !i.isPaused);
   const now = useLiveNow(live);
   const teamDisplay = (code: string) => formatTeamDisplay(code, d.teamMap);
 
-  const { titleId, dialogProps } = useDialog(() => o.setDetailId(null), { open: Boolean(i) });
+  const { titleId, dialogProps } = useDialog(() => o.setDetailId(null));
 
-  if (!i) return null;
   const t = ticketTone(i, now);
   const done = i.isResolved || i.isArchived;
   const rem = signedRemaining(i, now);

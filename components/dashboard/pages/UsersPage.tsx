@@ -7,7 +7,7 @@ import { areaLabel, isAllAreaPlaceholder } from "@/lib/areas";
 import { apiFetch } from "@/lib/client-api";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { EmptyState, Icon } from "../ui";
-import { useDialog } from "../useDialog";
+import { ModalPresence, useDialog } from "../useDialog";
 import { ConfirmDialog } from "../ConfirmDialog";
 
 function fmtLastSeen(ts: number | null | undefined): string {
@@ -194,10 +194,12 @@ export function UsersPage() {
         </div>
       )}
 
-      {addOpen && canAll && <AddUserModal areas={d.areas} onClose={() => setAddOpen(false)} />}
-      {pwTarget && canAll && (
-        <SetPasswordModal user={pwTarget} onClose={() => setPwTarget(null)} />
-      )}
+      <ModalPresence value={addOpen && canAll ? true : null}>
+        {() => <AddUserModal areas={d.areas} onClose={() => setAddOpen(false)} />}
+      </ModalPresence>
+      <ModalPresence value={pwTarget && canAll ? pwTarget : null}>
+        {(user) => <SetPasswordModal user={user} onClose={() => setPwTarget(null)} />}
+      </ModalPresence>
     </div>
   );
 }
@@ -228,17 +230,19 @@ function DeactivateButton({ user, meId }: { user: UserPublic; meId: string }) {
   return (
     <>
       <button className="btn sm danger" onClick={() => setConfirming(true)} disabled={busy}>Nonaktifkan</button>
-      {confirming && (
-        <ConfirmDialog
-          title={`Nonaktifkan ${user.username}?`}
-          message="Pengguna tidak bisa masuk sampai diaktifkan lagi lewat Atur password."
-          confirmLabel="Nonaktifkan"
-          danger
-          busy={busy}
-          onConfirm={() => void run()}
-          onClose={() => setConfirming(false)}
-        />
-      )}
+      <ModalPresence value={confirming ? user : null}>
+        {(target) => (
+          <ConfirmDialog
+            title={`Nonaktifkan ${target.username}?`}
+            message="Pengguna tidak bisa masuk sampai diaktifkan lagi lewat Atur password."
+            confirmLabel="Nonaktifkan"
+            danger
+            busy={busy}
+            onConfirm={() => void run()}
+            onClose={() => setConfirming(false)}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }

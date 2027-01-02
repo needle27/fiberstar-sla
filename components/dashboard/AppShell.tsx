@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prepareRefreshChime } from "./alerts";
 import { readPref, writePref } from "./storage";
+import { ModalPresence, usePresence } from "./useDialog";
 import { useDashboard, useOverlay, useOverlayActions } from "./DashboardContext";
 import { BrandMark, Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
@@ -56,11 +57,12 @@ const PTR_CLASS: Record<PullPhase, string> = {
 function AppOverlays() {
   const d = useDashboard();
   const o = useOverlay();
+  const toast = usePresence(Boolean(o.toast));
 
   return (
     <>
-      {o.toast && (
-        <div className={`toast${o.toast.err ? " err" : ""}`} role="status" aria-live="polite">
+      {toast.mounted && o.toast && (
+        <div className={`toast${o.toast.err ? " err" : ""}${toast.active ? "" : " is-leaving"}`} role="status" aria-live="polite">
           <span className="toast-ico" aria-hidden="true"><BrandMark /></span>
           <div className="toast-body">
             <div className="toast-head">
@@ -88,60 +90,71 @@ function AppOverlays() {
         <AddTicketModal />
       </Suspense>
       <DetailDrawer />
-      {o.holdTarget && (
-        <HoldModal
-          incident={o.holdTarget}
-          onClose={() => o.setHoldTarget(null)}
-          onConfirm={(reason) => d.startHold(o.holdTarget!.id, reason)}
-        />
-      )}
-      {o.doneTarget && (
-        <DoneModal
-          incident={o.doneTarget}
-          onClose={() => o.setDoneTarget(null)}
-          onConfirm={(details) => d.completeTicket(o.doneTarget!.id, details)}
-        />
-      )}
-      {o.editTarget && (
-        <EditModal
-          incident={o.editTarget}
-          teams={d.teams}
-          areas={d.areas}
-          canReassignArea={d.me?.role === "SUPER_ADMIN"}
-          onClose={() => o.setEditTarget(null)}
-          onSave={d.saveEdit}
-        />
-      )}
-      {o.archiveTarget && (
-        <ConfirmArchiveModal
-          incident={o.archiveTarget}
-          onClose={() => o.setArchiveTarget(null)}
-          onConfirm={() => {
-            const id = o.archiveTarget!.id;
-            const ticket = o.archiveTarget!.ticket || id;
-            o.setArchiveTarget(null);
-            d.remove([id], `Tiket ${ticket} diarsipkan.`);
-          }}
-        />
-      )}
-      {o.permanentDeleteTarget && (
-        <ConfirmDeleteModal
-          incident={o.permanentDeleteTarget}
-          onClose={() => o.setPermanentDeleteTarget(null)}
-          onConfirm={() => {
-            const id = o.permanentDeleteTarget!.id;
-            o.setPermanentDeleteTarget(null);
-            d.deleteTickets([id]);
-          }}
-        />
-      )}
-      {o.passwordOpen && d.me && (
-        <ChangePasswordModal username={d.me.username} onClose={() => o.setPasswordOpen(false)} onError={(msg) => o.say(msg, true)} />
-      )}
-      {o.installHelpOpen && <InstallHelpModal onClose={() => o.setInstallHelpOpen(false)} />}
-      {o.signOutOpen && (
-        <ConfirmSignOutModal onClose={() => o.setSignOutOpen(false)} onConfirm={() => { o.setSignOutOpen(false); void d.logout(); }} />
-      )}
+      <ModalPresence value={o.holdTarget}>
+        {(incident) => (
+          <HoldModal
+            incident={incident}
+            onClose={() => o.setHoldTarget(null)}
+            onConfirm={(reason) => d.startHold(incident.id, reason)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.doneTarget}>
+        {(incident) => (
+          <DoneModal
+            incident={incident}
+            onClose={() => o.setDoneTarget(null)}
+            onConfirm={(details) => d.completeTicket(incident.id, details)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.editTarget}>
+        {(incident) => (
+          <EditModal
+            incident={incident}
+            teams={d.teams}
+            areas={d.areas}
+            canReassignArea={d.me?.role === "SUPER_ADMIN"}
+            onClose={() => o.setEditTarget(null)}
+            onSave={d.saveEdit}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.archiveTarget}>
+        {(incident) => (
+          <ConfirmArchiveModal
+            incident={incident}
+            onClose={() => o.setArchiveTarget(null)}
+            onConfirm={() => {
+              o.setArchiveTarget(null);
+              d.remove([incident.id], `Tiket ${incident.ticket || incident.id} diarsipkan.`);
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.permanentDeleteTarget}>
+        {(incident) => (
+          <ConfirmDeleteModal
+            incident={incident}
+            onClose={() => o.setPermanentDeleteTarget(null)}
+            onConfirm={() => {
+              o.setPermanentDeleteTarget(null);
+              d.deleteTickets([incident.id]);
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.passwordOpen && d.me ? d.me : null}>
+        {(me) => (
+          <ChangePasswordModal username={me.username} onClose={() => o.setPasswordOpen(false)} onError={(msg) => o.say(msg, true)} />
+        )}
+      </ModalPresence>
+      <ModalPresence value={o.installHelpOpen ? true : null}>
+        {() => <InstallHelpModal onClose={() => o.setInstallHelpOpen(false)} />}
+      </ModalPresence>
+      <ModalPresence value={o.signOutOpen ? true : null}>
+        {() => <ConfirmSignOutModal onClose={() => o.setSignOutOpen(false)} onConfirm={() => { o.setSignOutOpen(false); void d.logout(); }} />}
+      </ModalPresence>
     </>
   );
 }

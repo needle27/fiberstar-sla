@@ -8,7 +8,7 @@ import type { Incident, Team } from "@/lib/types";
 import { useDashboard, useOverlayActions } from "../DashboardContext";
 import { TeamMonitor } from "../TeamMonitor";
 import { EmptyState, Icon, Skeleton } from "../ui";
-import { useDialog } from "../useDialog";
+import { ModalPresence, useDialog, usePresence } from "../useDialog";
 
 type Tab = "ranking" | "monitoring" | "kelola";
 
@@ -321,31 +321,14 @@ export function TeamsPage() {
                       <span>{expanded ? "Sembunyikan tiket" : "Lihat tiket yang ditangani"}</span>
                       <b>{tickets.length}</b>
                     </button>
-                    {expanded && (
-                      <section className="rank-ticket-panel" id={ticketListId} aria-label={`Tiket yang ditangani ${t.team}`}>
-                        <div className="rank-ticket-panel-head">
-                          <b>Tiket periode {d.periodLabel.toLowerCase()}</b>
-                          <span>{tickets.length}</span>
-                        </div>
-                        {tickets.length === 0 ? (
-                          <p className="rank-ticket-empty">Tidak ada tiket untuk tim ini pada periode yang dipilih.</p>
-                        ) : (
-                          <ul className="rank-ticket-list">
-                            {tickets.map((ticket) => (
-                              <li key={ticket.id}>
-                                <button className="rank-ticket-row" onClick={() => overlay.setDetailId(ticket.id)}>
-                                  <span className="rank-ticket-main">
-                                    <b>{ticket.title || ticket.location || "—"}</b>
-                                    <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
-                                  </span>
-                                  <span className={`rank-ticket-status status-${ticketStatus(ticket).toLowerCase().replace(/\s+/g, "-")}`}>{ticketStatus(ticket)}</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </section>
-                    )}
+                    <RankTicketPanel
+                      expanded={expanded}
+                      id={ticketListId}
+                      label={`Tiket yang ditangani ${t.team}`}
+                      tickets={tickets}
+                      periodLabel={d.periodLabel}
+                      onOpen={overlay.setDetailId}
+                    />
                     <button className="btn sm" onClick={() => void d.copyTeamWA(t)}>
                       <Icon name="chat" size={14} /> Salin rekap WA
                     </button>
@@ -445,15 +428,56 @@ export function TeamsPage() {
         </>
       )}
 
-      {editing && d.canTeam && (
-        <TeamEditor
-          team={editing}
-          isNew={editing.id.startsWith("t-new-")}
-          onClose={() => setEditing(null)}
-          onSave={(next, msg) => { d.saveTeam(next, msg); setEditing(null); }}
-        />
-      )}
+      <ModalPresence value={editing && d.canTeam ? editing : null}>
+        {(team) => (
+          <TeamEditor
+            team={team}
+            isNew={team.id.startsWith("t-new-")}
+            onClose={() => setEditing(null)}
+            onSave={(next, msg) => { d.saveTeam(next, msg); setEditing(null); }}
+          />
+        )}
+      </ModalPresence>
     </div>
+  );
+}
+
+function RankTicketPanel({
+  expanded, id, label, tickets, periodLabel, onOpen,
+}: {
+  expanded: boolean;
+  id: string;
+  label: string;
+  tickets: Incident[];
+  periodLabel: string;
+  onOpen: (id: string) => void;
+}) {
+  const presence = usePresence(expanded, 160);
+  if (!presence.mounted) return null;
+  return (
+    <section className={`rank-ticket-panel${presence.active ? "" : " is-closing"}`} id={id} aria-label={label}>
+      <div className="rank-ticket-panel-head">
+        <b>Tiket periode {periodLabel.toLowerCase()}</b>
+        <span>{tickets.length}</span>
+      </div>
+      {tickets.length === 0 ? (
+        <p className="rank-ticket-empty">Tidak ada tiket untuk tim ini pada periode yang dipilih.</p>
+      ) : (
+        <ul className="rank-ticket-list">
+          {tickets.map((ticket) => (
+            <li key={ticket.id}>
+              <button className="rank-ticket-row" onClick={() => onOpen(ticket.id)}>
+                <span className="rank-ticket-main">
+                  <b>{ticket.title || ticket.location || "—"}</b>
+                  <small>{ticket.ticket || "Tanpa nomor tiket"} · {new Date(ticket.openedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}</small>
+                </span>
+                <span className={`rank-ticket-status status-${ticketStatus(ticket).toLowerCase().replace(/\s+/g, "-")}`}>{ticketStatus(ticket)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

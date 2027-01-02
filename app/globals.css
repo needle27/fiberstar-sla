@@ -834,6 +834,19 @@ dialog.modal-dialog[open] {
   flex-direction: column;
   animation: glass-rise 260ms var(--ease-out);
 }
+/* Satu aturan keluar untuk seluruh modal & drawer (dipicu useDialog sebelum close()). */
+dialog.modal-dialog[open].is-closing {
+  --exit-y: 22px;
+  --exit-scale: .99;
+  animation: glass-drop 220ms var(--ease-soft) both;
+  pointer-events: none;
+}
+dialog.modal-dialog[open].is-drawer.is-closing { --exit-y: 36px; --exit-scale: 1; }
+dialog.modal-dialog[open].is-compact.is-closing,
+dialog.modal-dialog[open].is-wide.is-closing,
+dialog.modal-dialog[open].is-alert.is-closing,
+dialog.modal-dialog[open].is-narrow.is-closing { --exit-y: 8px; --exit-scale: .97; }
+dialog.modal-dialog.is-closing::backdrop { animation: glass-fade-out 220ms var(--ease-soft) both; }
 dialog.modal-dialog.is-narrow { max-width: 440px; }
 dialog.modal-dialog.is-compact { width: calc(100% - 32px); max-width: 520px; margin: auto; border-radius: 24px; }
 dialog.modal-dialog.is-wide { width: calc(100% - 32px); max-width: 760px; margin: auto; border-radius: 24px; }
@@ -1079,10 +1092,21 @@ dialog.modal-dialog.is-drawer {
 
 /* ---------- Motion ---------- */
 @keyframes glass-fade { from { opacity: 0; } }
+@keyframes glass-fade-out { to { opacity: 0; } }
 @keyframes glass-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes glass-drop { to { opacity: 0; transform: translateY(var(--exit-y, 22px)) scale(var(--exit-scale, .99)); } }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes row-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-120%) scale(.96); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-120%) scale(.96); } }
+@keyframes menu-out { to { opacity: 0; transform: translateY(-4px) scale(.97); } }
+
+/* Animasi keluar overlay non-dialog memakai usePresence + .is-closing yang sama. */
+.toast.is-leaving { animation: toast-out 220ms var(--ease-soft) both; pointer-events: none; }
+.overflow-menu.is-closing { animation: menu-out 140ms var(--ease-soft) both; pointer-events: none; }
+.category-breakdown.is-closing,
+.rank-ticket-panel.is-closing { animation: row-out 180ms var(--ease-soft) both; pointer-events: none; }
 
 .content > .page { animation: page-in 420ms var(--ease-out) both; }
 .content > .page > * { animation: row-in 480ms var(--ease-out) both; }
