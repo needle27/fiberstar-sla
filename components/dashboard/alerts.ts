@@ -24,6 +24,31 @@ function getAlertAudioContext(): AudioContext | null {
   }
 }
 
+// Aktifkan audio saat touchend, sebelum menunggu respons server di iOS.
+export function prepareRefreshChime() {
+  const ctx = getAlertAudioContext();
+  return () => {
+    if (!ctx || ctx.state !== "running" || document.hidden) return;
+    try {
+      const now = ctx.currentTime;
+      for (const [hz, delay, volume, duration] of [[760, 0, 0.065, 0.18], [1140, 0.075, 0.045, 0.31], [2290, 0.075, 0.007, 0.1]]) {
+        const start = now + delay;
+        const tone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        tone.frequency.value = hz;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(volume, start + 0.009);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        tone.connect(gain).connect(ctx.destination);
+        tone.start(start);
+        tone.stop(start + duration);
+      }
+    } catch {
+      // Status pembaruan tetap tampil bila audio tidak tersedia.
+    }
+  };
+}
+
 export function playAlertTone(kind: "confirm" | AlertLevel) {
   try {
     const context = getAlertAudioContext();

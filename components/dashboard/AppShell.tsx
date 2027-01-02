@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { prepareRefreshChime } from "./alerts";
 import { readPref, writePref } from "./storage";
 import { useDashboard, useOverlay, useOverlayActions } from "./DashboardContext";
 import { BrandMark, Icon, type IconName } from "./ui";
@@ -257,6 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const cur = latestRef.current;
       refreshingRef.current = true;
       clearTimeout(ptrTimer.current);
+      const playChime = prepareRefreshChime();
       setPtr({ phase: "refreshing", height: PTR_HEIGHT });
       void (async () => {
         let phase: PullPhase = "error";
@@ -269,6 +271,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           refreshingRef.current = false;
         }
         setPtr({ phase, height: PTR_HEIGHT });
+        if (phase === "success") playChime();
         ptrTimer.current = setTimeout(collapse, phase === "success" ? PTR_SUCCESS_MS : PTR_ERROR_MS);
       })();
     };
