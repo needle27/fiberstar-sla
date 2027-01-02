@@ -261,7 +261,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <aside className="sidebar">
-        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard" title="TRIDENT JKT"><BrandMark /><span className="side-brand-text">TRIDENT <b>JKT</b></span></Link>
+        <div className="side-top">
+          <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard" title="TRIDENT JKT"><BrandMark /><span className="side-brand-text">TRIDENT <b>JKT</b></span></Link>
+          <button
+            type="button"
+            className="sidebar-toggle side-toggle"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+            aria-pressed={!sidebarCollapsed}
+            title={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+          >
+            <Icon name="list" size={18} />
+          </button>
+        </div>
         <nav className="side-nav" aria-label="Navigasi utama">
           {navItems.map((n) => {
             const active = pathname === n.href;

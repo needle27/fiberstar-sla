@@ -249,13 +249,17 @@ textarea.field { resize: vertical; line-height: 1.5; }
   filter: blur(1.2px);
   opacity: 0.7;
 }
+.side-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 60px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line);
+}
 .side-brand {
-  display: flex; align-items: center; gap: 10px;
-  height: 60px; padding: 0 16px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 10px; min-width: 0;
   font-family: var(--display);
   font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
   text-decoration: none; color: inherit;
 }
+.side-toggle { width: 34px; height: 34px; flex: none; }
 .side-brand b { color: var(--brand); }
 .side-brand:hover, .mh-brand:hover { opacity: 0.85; }
 .brand-mark {
@@ -1022,6 +1026,7 @@ dialog.modal-dialog.is-drawer {
   }
   .sidebar-toggle:hover { background: var(--hover); color: var(--ink); }
   .app-shell.sidebar-collapsed { --sidebar: var(--sidebar-collapsed); }
+  .app-shell.sidebar-collapsed .side-top { flex-direction: column; justify-content: center; padding: 10px 0; gap: 8px; }
   .app-shell.sidebar-collapsed .side-brand { justify-content: center; padding: 0; }
   .app-shell.sidebar-collapsed .side-brand-text,
   .app-shell.sidebar-collapsed .side-item-label,
