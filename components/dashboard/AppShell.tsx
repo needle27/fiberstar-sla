@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readPref, writePref } from "./storage";
 import { useDashboard, useOverlay, useOverlayActions } from "./DashboardContext";
 import { BrandMark, Icon, type IconName } from "./ui";
 import { AddTicketModal } from "./AddTicketModal";
@@ -135,8 +136,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navItems = NAV.filter((n) => (n.href !== "/" || canDashboard) && (n.href !== "/users" || d.canUsers));
   const current = navItems.find((n) => n.href === pathname) ?? navItems.find((n) => n.href === "/tickets") ?? navItems[0];
   const [pullHeight, setPullHeight] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pullPx = useRef(0);
   const refreshingRef = useRef(false);
+
+  useEffect(() => {
+    setSidebarCollapsed(readPref("trident_sidebar_collapsed_v1") === "1");
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((v) => {
+      const next = !v;
+      writePref("trident_sidebar_collapsed_v1", next ? "1" : "0");
+      return next;
+    });
+  }, []);
 
   const pendingUsers = useMemo(() => d.users.filter((u) => !u.active).length, [d.users]);
 
@@ -238,7 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const scopeLabel = areaLabel(d.me?.areaIds ?? [], d.areas);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       {pullHeight > 0 && (
         <div className="ptr" style={{ height: pullHeight }}>
           <span className={`ptr-ico${pullHeight >= PULL_TRIGGER ? " ready" : ""}`}>↓</span>
@@ -247,14 +261,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <aside className="sidebar">
-        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard"><BrandMark /><span>TRIDENT <b>JKT</b></span></Link>
+        <Link href="/" className="side-brand" aria-label="TRIDENT JKT, ke Dashboard" title="TRIDENT JKT"><BrandMark /><span className="side-brand-text">TRIDENT <b>JKT</b></span></Link>
         <nav className="side-nav" aria-label="Navigasi utama">
           {navItems.map((n) => {
             const active = pathname === n.href;
             return (
-              <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`}>
+              <Link key={n.href} href={n.href} className={`side-item${active ? " on" : ""}`} title={n.label} aria-label={n.label}>
                 <Icon name={n.icon} size={19} />
-                <span>{n.label}</span>
+                <span className="side-item-label">{n.label}</span>
                 {n.href === "/users" && pendingUsers > 0 && (
                   <span className="nav-badge mono" title={`${pendingUsers} akun menunggu aktivasi`}>{pendingUsers}</span>
                 )}
@@ -302,9 +316,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <header className="topbar">
-          <div className="tb-title">
-            <h1>{current.title}</h1>
-            <p>{current.sub}</p>
+          <div className="tb-left">
+            <button
+              type="button"
+              className="sidebar-toggle"
+              onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+              aria-pressed={!sidebarCollapsed}
+              title={sidebarCollapsed ? "Tampilkan sidebar" : "Sembunyikan sidebar"}
+            >
+              <Icon name="list" size={18} />
+            </button>
+            <div className="tb-title">
+              <h1>{current.title}</h1>
+              <p>{current.sub}</p>
+            </div>
           </div>
           <div className="tb-right">
             <span className="badge-role">{d.me ? roleLabel(d.me.role) : "—"} · {scopeLabel}</span>
