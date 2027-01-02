@@ -406,10 +406,15 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .ptr {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   overflow: hidden; color: var(--ink-2); font-size: 11.5px;
-  margin-top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
+  position: relative; top: calc(var(--mh-h) + env(safe-area-inset-top) + var(--mh-top-extra));
+  pointer-events: none;
 }
 .ptr-ico { display: inline-flex; align-items: center; font-family: var(--mono); transition: transform 120ms ease; }
 .ptr:not(.is-pull):not(.is-ready) { transition: height 180ms var(--ease-out); }
+.app-shell .ptr[aria-hidden="true"] {
+  opacity: 0;
+  transition: height 360ms cubic-bezier(.22, .68, .25, 1), opacity 150ms ease-out;
+}
 .ptr-ico.ready { transform: rotate(180deg); color: var(--brand); }
 .ptr.is-refreshing { color: var(--brand); font-weight: 600; }
 .ptr.is-success { color: #0E7C5A; font-weight: 600; }
@@ -1019,7 +1024,7 @@ dialog.modal-dialog.is-drawer {
   .workspace { margin-left: var(--sidebar); transition: margin-left 180ms var(--ease-soft); }
   .mobile-header { display: none; }
   .bottom-nav { display: none; }
-  .ptr { margin-top: 0; }
+  .ptr { top: 0; }
   .content { padding: 22px 28px 40px; }
   .topbar {
     position: sticky; top: 0; z-index: 30;

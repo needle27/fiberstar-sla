@@ -223,10 +223,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let startY: number | null = null;
+    const collapse = () => setPtr(prev => prev && { ...prev, height: 0 });
     const cancel = () => {
       startY = null;
       pullPx.current = 0;
-      if (!refreshingRef.current) setPtr(null);
+      if (!refreshingRef.current) collapse();
     };
     const onStart = (e: TouchEvent) => {
       if (refreshingRef.current || window.scrollY > 0 || e.touches.length !== 1) return;
@@ -252,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       startY = null;
       pullPx.current = 0;
       if (refreshingRef.current) return;
-      if (px < PULL_TRIGGER) { setPtr(null); return; }
+      if (px < PULL_TRIGGER) { collapse(); return; }
       const cur = latestRef.current;
       refreshingRef.current = true;
       clearTimeout(ptrTimer.current);
@@ -268,7 +269,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           refreshingRef.current = false;
         }
         setPtr({ phase, height: PTR_HEIGHT });
-        ptrTimer.current = setTimeout(() => setPtr(null), phase === "success" ? PTR_SUCCESS_MS : PTR_ERROR_MS);
+        ptrTimer.current = setTimeout(collapse, phase === "success" ? PTR_SUCCESS_MS : PTR_ERROR_MS);
       })();
     };
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -292,6 +293,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           className={`ptr ${PTR_CLASS[ptr.phase]}`}
           style={{ height: ptr.height }}
+          aria-hidden={ptr.height === 0}
+          onTransitionEnd={(event) => {
+            if (event.target === event.currentTarget && event.propertyName === "height" && !ptr.height) setPtr(null);
+          }}
           role={ptr.phase === "pull" || ptr.phase === "ready" ? undefined : "status"}
           aria-live={ptr.phase === "pull" || ptr.phase === "ready" ? "off" : "polite"}
         >
