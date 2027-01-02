@@ -261,38 +261,82 @@ const UPDATE_WINDOW_MS = 60 * 60_000; // Belum ada update baru setelah 1 jam tan
 
 const WAVE = Array.from({ length: 23 }, (_, j) => Math.round(4 + (1 + Math.sin(j * 1.05)) * 14 * Math.sin((Math.PI * j) / 23)));
 
-function BottleneckSummaryItem({
+type BottleneckTicketView = BottleneckTicket & {
+  area: string;
+  pic: string;
+  link: string;
+};
+
+function BottleneckRow({
   label,
   count,
+  duration,
+  longest = false,
+  percent,
   tickets,
   onOpen,
 }: {
   label: string;
   count: number;
-  tickets: BottleneckTicket[];
+  duration?: string | null;
+  longest?: boolean;
+  percent?: number;
+  tickets: BottleneckTicketView[];
   onOpen: (id: string) => void;
 }) {
+  const isStage = duration !== undefined;
   return (
     <li className="dash-bn-item">
-      <div className="dash-bn-row"><span>{label}</span><b className="mono">{nf0.format(count)} tiket</b></div>
-      <details className="dash-bn-ticket-details">
-        <summary>Lihat tiket ({nf0.format(tickets.length)})</summary>
-        <ul className="dash-bn-ticket-list">
-          {tickets.map((ticket) => {
-            const location = ticket.location && ticket.location !== ticket.title ? ticket.location : null;
-            const detail = [location, ticket.detail].filter(Boolean).join(" · ");
-            return (
-              <li key={ticket.id}>
-                <button type="button" className="dash-bn-ticket" onClick={() => onOpen(ticket.id)}>
-                  <b>{ticket.ticket || "Tanpa nomor tiket"}</b>
-                  <span>{ticket.title || ticket.location || "—"}</span>
-                  {detail && <small>{detail}</small>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      <details className="dash-bn-details">
+        <summary className="dash-bn-trigger">
+          <span className="dash-bn-name">
+            {label}
+            {isStage && count > 1 && <small className="dash-bn-caption">rata-rata</small>}
+          </span>
+          <span className="dash-bn-values">
+            {isStage ? (
+              <b className={`mono dash-bn-duration${longest ? " is-longest" : ""}`}>{duration ?? "—"}</b>
+            ) : (
+              <b className="mono dash-bn-pct">{percent != null ? `${nf0.format(percent)}%` : "—"}</b>
+            )}
+            <span className="mono dash-bn-count">{nf0.format(count)} tiket</span>
+            <span className="dash-bn-chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+          </span>
+        </summary>
+        <div className="dash-bn-panel">
+          <ul className="dash-bn-ticket-list">
+            {tickets.map((ticket) => {
+              const customer = ticket.title || ticket.pic || ticket.location || "—";
+              const who = ticket.pic && ticket.pic !== "-" && ticket.pic !== customer ? ` · ${ticket.pic}` : "";
+              const link = ticket.link && ticket.link !== ticket.ticket ? ` · ${ticket.link}` : "";
+              const place = [
+                ticket.area,
+                ticket.location && ticket.location !== ticket.title ? ticket.location : "",
+              ].filter(Boolean).join(" · ");
+              const td = ticket.bottleneck && Number.isFinite(ticket.bottleneck.ms) && ticket.bottleneck.ms > 0
+                ? dur(ticket.bottleneck.ms)
+                : "—";
+              return (
+                <li key={ticket.id}>
+                  <button type="button" className="dash-bn-ticket" onClick={() => onOpen(ticket.id)}>
+                    <span className="dash-bn-ticket-top">
+                      <b className="mono">{ticket.ticket || "Tanpa nomor tiket"}</b>
+                      <span className="mono dash-bn-ticket-dur">{td}</span>
+                    </span>
+                    <span className="dash-bn-ticket-meta">{customer}{who}{link}{place ? ` · ${place}` : ""}</span>
+                    {ticket.detail && <small className="dash-bn-ticket-detail">{ticket.detail}</small>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </details>
+      {!isStage && (
+        <span className="dash-bn-bar" aria-hidden="true">
+          <i style={{ width: `${Math.min(100, Math.max(0, percent ?? 0))}%` }} />
+        </span>
+      )}
     </li>
   );
 }
@@ -493,6 +537,31 @@ export function DashboardPage() {
     () => summarizeBottlenecks(filterByResolvedPeriod(d.items.filter((i) => i.isResolved && !i.isArchived), d.period, d.now)),
     [d.items, d.period, d.now],
   );
+  // Turunan tampilan saja: melengkapi field identitas dari sumber data yang sama,
+  // tanpa mengubah perhitungan bottleneck atau filter periode.
+  const bottleneckView = useMemo(() => {
+    const byId = new Map(d.items.map((i) => [i.id, i]));
+    const enrich = (t: BottleneckTicket): BottleneckTicketView => {
+      const item = byId.get(t.id);
+      return {
+        ...t,
+        area: item?.areaId?.toUpperCase() ?? "",
+        pic: item?.pic && item.pic !== "-" ? item.pic : "",
+        link: item?.secondaryTicket ?? "",
+      };
+    };
+    return {
+      ...bottleneck,
+      stages: bottleneck.byStage
+        .map((s) => ({
+          ...s,
+          avgMs: s.count > 0 && Number.isFinite(s.totalMs) && s.totalMs > 0 ? s.totalMs / s.count : null,
+          tickets: s.tickets.map(enrich),
+        }))
+        .sort((a, b) => (b.avgMs ?? -1) - (a.avgMs ?? -1)),
+      categories: bottleneck.byCategory.map((c) => ({ ...c, tickets: c.tickets.map(enrich) })),
+    };
+  }, [bottleneck, d.items]);
   const goQueue = (f: RiskKey, team = "all") => {
     setRiskFilter(f);
     setTeamFocus(team);
@@ -676,38 +745,53 @@ export function DashboardPage() {
       )}
 
       {d.loaded && (
-        <section className="tj-card dash-bn" aria-label="Ringkasan bottleneck tiket selesai">
+        <section className="tj-card dash-bn" aria-label="Analisis bottleneck tiket selesai">
           <div className="dash-bn-head">
             <div className="dash-bn-title">
-              <h3>Bottleneck tiket selesai</h3>
-              <small>Tiket selesai pada periode terpilih</small>
+              <h3>Analisis bottleneck</h3>
+              <small>Hambatan penanganan tiket yang telah selesai.</small>
             </div>
-            <span>{bottleneck.count} tiket · {bottleneck.overSla} over SLA</span>
+            <span className="dash-bn-summary mono">{nf0.format(bottleneckView.count)} tiket selesai · {nf0.format(bottleneckView.overSla)} Over SLA</span>
           </div>
-          {bottleneck.count === 0 ? (
+          {bottleneckView.count === 0 ? (
             <p className="dash-bn-empty">Belum ada tiket selesai pada periode ini.</p>
           ) : (
             <div className="dash-bn-grid">
-              <section className="dash-bn-group" aria-label="Distribusi bottleneck per tahap">
-                <h4>Tahap bottleneck</h4>
-                {bottleneck.byStage.length > 0 ? (
+              <section className="dash-bn-group" aria-label="Tahap terlama">
+                <h4>Tahap terlama</h4>
+                {bottleneckView.stages.length > 0 ? (
                   <ul className="dash-bn-list">
-                    {bottleneck.byStage.map((s) => (
-                      <BottleneckSummaryItem key={s.key} label={s.label} count={s.count} tickets={s.tickets} onOpen={overlay.setDetailId} />
+                    {bottleneckView.stages.map((s, idx) => (
+                      <BottleneckRow
+                        key={s.key}
+                        label={s.label}
+                        count={s.count}
+                        duration={s.avgMs != null ? dur(s.avgMs) : null}
+                        longest={idx === 0 && s.avgMs != null}
+                        tickets={s.tickets}
+                        onOpen={overlay.setDetailId}
+                      />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Durasi tahap belum dapat dianalisis.</p>}
               </section>
-              <section className="dash-bn-group" aria-label="Kategori penyebab">
-                <h4>Kategori penyebab terdeteksi</h4>
-                {bottleneck.byCategory.length > 0 ? (
+              <section className="dash-bn-group" aria-label="Penyebab hambatan">
+                <h4>Penyebab hambatan</h4>
+                {bottleneckView.categories.length > 0 ? (
                   <ul className="dash-bn-list">
-                    {bottleneck.byCategory.map((c) => (
-                      <BottleneckSummaryItem key={c.category} label={c.category} count={c.count} tickets={c.tickets} onOpen={overlay.setDetailId} />
+                    {bottleneckView.categories.map((c) => (
+                      <BottleneckRow
+                        key={c.category}
+                        label={c.category}
+                        count={c.count}
+                        percent={bottleneckView.count > 0 ? Math.round((c.count / bottleneckView.count) * 100) : 0}
+                        tickets={c.tickets}
+                        onOpen={overlay.setDetailId}
+                      />
                     ))}
                   </ul>
                 ) : <p className="dash-bn-empty">Belum ada kategori penyebab terdeteksi dari log.</p>}
-                <small className="dash-bn-note">Satu tiket bisa masuk lebih dari satu kategori.</small>
+                <small className="dash-bn-note">Satu tiket dapat masuk ke beberapa kategori, sehingga total persentase dapat melebihi 100%.</small>
               </section>
             </div>
           )}
